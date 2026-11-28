@@ -139,6 +139,15 @@ function shapeCheck(data,base,cat){
   const v=data.view;if(!exact(v,"gap px_per_mm zoom")||!num(v.gap,0,300)||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
   return data;
 }
-const api={clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
+// Repair the exact legacy default topology, not explicitly customized pairs.
+function repairLegacyThumbPairs(parts) {
+  const old={L_T0:"_T0",L_T1:"_T1",L_T2:null,R_T0:"_T0",R_T1:"_T1"};
+  const byId=Object.fromEntries(parts.map(p=>[p.id,p]));
+  if(!Object.entries(old).every(([id,pair])=>byId[id]?.kind==="thumb"&&byId[id].pair===pair))return false;
+  byId.L_T0.pair=null;
+  byId.L_T2.pair="_T0";
+  return true;
+}
+const api={repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.DesignerModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

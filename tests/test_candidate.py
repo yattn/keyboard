@@ -18,6 +18,14 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(len(parts), 56)
         self.assertEqual(diameter, 19)
 
+    def test_thumb_mirror_pairs(self):
+        by_id = {p["id"]: p for p in self.data["parts"]}
+        self.assertIsNone(by_id["L_T0"]["pair"])
+        self.assertIsNone(by_id["R_BALL"]["pair"])
+        self.assertEqual(by_id["L_T2"]["pair"], by_id["R_T0"]["pair"])
+        self.assertEqual(by_id["L_T1"]["pair"], by_id["R_T1"]["pair"])
+        self.assertNotEqual(by_id["L_T1"]["pair"], by_id["L_T2"]["pair"])
+
     def test_variable_parts_and_diameter(self):
         self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R0"]
         ball = next(p for p in self.data["parts"] if p["kind"] == "ball")

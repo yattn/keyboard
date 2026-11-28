@@ -9,6 +9,16 @@ test = r"""
 try {
   function check(ok, name) { if (!ok) throw Error(name); }
   check(document.querySelectorAll("#parts button").length === 56, "initial parts");
+  check(M.counterpart(data.parts,part("L_T2")).id==="R_T0","inner thumb pair");
+  check(M.counterpart(data.parts,part("L_T1")).id==="R_T1","middle thumb pair");
+  check(!M.counterpart(data.parts,part("L_T0"))&&!M.counterpart(data.parts,part("R_BALL")),"independent thumb and ball");
+  select("L_T2");render();
+  const thumbX=part("L_T2").x, independentX=part("L_T0").x, ballX=part("R_BALL").x;
+  const tx=document.querySelector('[data-prop="x"]');
+  tx.value=thumbX+2;tx.dispatchEvent(new Event("input"));$("applyProps").click();
+  check(part("R_T0").x===M.round(axis-thumbX-2),"inner thumb mirror movement");
+  check(part("L_T0").x===independentX&&part("R_BALL").x===ballX,"independent parts unchanged");
+  $("undo").click();
   document.querySelector("#parts button").click();
   const p = act(), old = p.x, q = M.counterpart(data.parts,p);
   const x = document.querySelector('[data-prop="x"]');

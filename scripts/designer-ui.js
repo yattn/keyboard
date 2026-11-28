@@ -7,7 +7,7 @@ const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人
 const storageKey="keyboard-designer-v2:"+base.revision;
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=M.clone(base),selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=Object.create(null),world={x:-35,y:-35,w:350,h:180};
-let storageOK=true,profiles=Object.create(null);
+let storageOK=true,profiles=Object.create(null),repaired=false;
 try{for(const [name,v] of Object.entries(JSON.parse(localStorage.getItem("keyboard-designer-monitors")||"{}")))if(typeof v==="number"&&v>=.5&&v<=30)profiles[name]=v}catch{}
 function profileOptions(){const el=$("profiles"),old=el.value;el.replaceChildren();option(el,"","選択");for(const name of Object.keys(profiles).sort())option(el,name);if(Object.hasOwn(profiles,old))el.value=old}
 function saveProfiles(){try{localStorage.setItem("keyboard-designer-monitors",JSON.stringify(profiles))}catch{notice("画面プロファイルを保存できません")}}
@@ -29,8 +29,8 @@ function persist(){
 }
 try{
  const saved=JSON.parse(localStorage.getItem(storageKey)||"null");
- if(saved){M.shapeCheck(saved.draft,base,cat);data=saved.draft;
-  for(const [k,v] of Object.entries(saved.variants||{})){try{variants[k]=M.shapeCheck(v,base,cat)}catch{}}
+ if(saved){M.shapeCheck(saved.draft,base,cat);data=saved.draft;repaired=M.repairLegacyThumbPairs(data.parts);
+  for(const [k,v] of Object.entries(saved.variants||{})){try{variants[k]=M.shapeCheck(v,base,cat);if(M.repairLegacyThumbPairs(v.parts))repaired=true}catch{}}
  }
 }catch{storageOK=false}
 function trimSelection(){selected=new Set([...selected].filter(id=>part(id)));if(!part(active))active=[...selected][0]||null;if(guideIndex!==null&&guideIndex>=data.guides.length)guideIndex=null}
@@ -287,7 +287,7 @@ on("save",()=>{
  notice("JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
 });
 on("load",()=>$("file").click());
-$("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");const incoming=JSON.parse(await file.text());M.shapeCheck(incoming,base,cat);change(()=>{data=incoming;selected.clear();active=null;guideIndex=null},true);updateSize();notice("試作案を読み込みました")}catch(e){notice(e.message)}finally{$("file").value=""}};
+$("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");const incoming=JSON.parse(await file.text());M.shapeCheck(incoming,base,cat);const fixed=M.repairLegacyThumbPairs(incoming.parts);change(()=>{data=incoming;selected.clear();active=null;guideIndex=null},true);updateSize();notice(fixed?"試作案を読み込み、旧親指ペアを修正しました（座標は維持）":"試作案を読み込みました")}catch(e){notice(e.message)}finally{$("file").value=""}};
 on("saveVariant",()=>{const name=$("name").value.trim()||"Prototype";if(name==="__proto__"||name==="constructor")return;if(Object.hasOwn(variants,name)&&!confirm("同名の案を上書きしますか？"))return;variants[name]=M.clone(data);persist();refreshVariants();$("variants").value="v:"+name;notice(storageOK?"試作案をブラウザに記録しました":"JSONを手動保存してください")});
 on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)change(()=>{data=M.clone(v);selected.clear();active=null;guideIndex=null;updateSize()},true)});
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
@@ -321,4 +321,5 @@ document.addEventListener("keydown",e=>{
  if(dirs[e.key]&&selected.size){e.preventDefault();const n=e.shiftKey?1:Number($("snap").value)||.1,[x,y]=dirs[e.key];change(()=>{M.move(data.parts,[...selected],x*n,y*n);sync()},true)}
 });
 refreshVariants();profileOptions();world=bounds();updateSize();render();
+if(repaired){persist();notice("旧親指ペアを修正しました（座標は維持）。")}
 if(!storageOK)notice("ブラウザ自動保存を利用できない場合はJSON保存を使用してください。");

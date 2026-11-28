@@ -33,7 +33,9 @@ def initial(design):
         m = re.fullmatch(r"[LR]_C(\d+)_R(\d+)", ident)
         match = next((k for k, v in cat["keycaps"].items()
                       if v == [p["width"], p["height"]]), None)
-        pair = ident[1:] if ident not in ("L_T2", "R_BALL") else None
+        # Thumb IDs run left to right on both halves; mirror the inner keys.
+        pair = {"L_T0": None, "L_T1": "_T1", "L_T2": "_T0",
+                "R_T0": "_T0", "R_T1": "_T1", "R_BALL": None}.get(ident, ident[1:])
         parts.append(dict(p, pair=pair, row=int(m[2]) if m else None,
                           column=int(m[1]) if m else None,
                           group="thumb" if p["kind"] == "thumb" else "",
