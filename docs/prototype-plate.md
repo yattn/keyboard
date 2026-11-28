@@ -18,6 +18,10 @@ OrcaSlicerで平置き、サポートなし、100%スケールで印刷する。
 
 冷却後、実スイッチを取り付ける。無理な力が必要なら中止する。着脱、保持力、ガタ、割れ、ノギスで測った穴の寸法を記録する。適切な寸法が決まったら design/case.yaml の prototype_plate.switch_cutout_mm を変更する。厚みが原因の場合は thickness_mm も調整してテスト片を再生成する。
 
+### 初回評価（2026-11-29）
+
+3種類のテスト片のうち、14.0mmが最も収まりが良かったとの使用者の暫定評価に基づき、次の配列試作には14.0mmを採用する。厚さは1.5mmのままとする。使用材料・印刷条件・実測寸法・着脱耐久性・保持力の詳細は未記録。最終寸法は配列試作で再評価する。
+
 ## 2. 配列試作プレート
 
 `mise run cad:plate` で prototype-left / prototype-right のSTL・STEPを生成する。左27、右26のMX角穴を持つ。パームと19mmボールは上面の浅い輪郭で位置だけ示す。機構・センサー・支持球はない。
@@ -28,4 +32,4 @@ OrcaSlicerで平置き、サポートなし、100%スケールで印刷する。
 
 ## 3. 記録
 
-列オフセット、親指位置、手首・小指の負担、左右間隔、ボールへの到達性、パームの誤押下しそうな位置を記録する。違和感があれば design/layout.yaml、design/trackball.yaml、design/palm.yaml を変更し、validate・preview・cad:plateを再実行する。現時点の寸法はすべて試作前の値であり、完成機のPCB発注には使わない。
+列オフセット、親指位置、手首・小指の負担、左右間隔、ボールへの到達性、パームの誤押下しそうな位置を記録する。違和感があれば design/layout.yaml、design/trackball.yaml、design/palm.yaml を変更し、validate・preview・cad:plateを再実行する。現時点の寸法は試作用の暫定値であり、完成機のPCB発注には使わない。
