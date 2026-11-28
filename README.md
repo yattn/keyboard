@@ -60,6 +60,12 @@ mise run cad:trial
 
 - [エディター操作ガイド](docs/designer.md)
 
+## 3D形状調整
+
+[Web版3D形状調整](https://yattn.github.io/keyboard/shape.html)。試作Bを初期表示し、2Dエディターの現在の案や候補JSONも読み込める。ケース高さ・幅と奥行きの余白・キートップ/PALM高さ・ボール露出高さ・表示間隔を調整する。部品のXY座標は変更しない。ブラウザに保存し、寸法JSONを出力できる。外形確認用の仮モデルであり、製造CADではない。
+
+ローカルでは `mise run calibrate:3d` で `generated/shape.html` を生成する。2D版と同じディレクトリで利用する。操作ガイドは [3D形状調整](docs/shape-preview.md)。
+
 ## 配列試作 B：Orbit 40mm
 
 次の実物評価には[試作B](docs/trial-orbit40-b.md)（41キー・手持ちのKensington Orbit 40mm球）を使用する。[試作A](docs/trial-ergonomic-a.md)（34mm）は比較用に保存。正式仕様は評価後に更新する。

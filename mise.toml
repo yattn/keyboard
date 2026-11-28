@@ -58,3 +58,7 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."cad:orbit-support"]
 description = "Orbit 40mmの3点支持テスト片を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.orbit_support"
+
+[tasks."calibrate:3d"]
+description = "3D形状調整HTMLを生成"
+run = "sh scripts/run-container.sh python -m scripts.shape_preview"

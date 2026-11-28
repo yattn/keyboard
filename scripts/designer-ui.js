@@ -334,3 +334,5 @@ document.addEventListener("keydown",e=>{
 refreshVariants();profileOptions();world=bounds();updateSize();render();
 if(repaired||migrated){persist();notice(migrated?"旧保存案を新カタログへ移行しました（座標・寸法は維持）。":"旧親指ペアを修正しました（座標は維持）。")}
 if(!storageOK)notice("ブラウザ自動保存を利用できない場合はJSON保存を使用してください。");
+
+on("open3d",()=>{persist();if(!storageOK){notice("保存できません。JSONを保存して3Dページで読み込んでください");return}location.href="shape.html?draft=1"});

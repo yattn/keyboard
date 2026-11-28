@@ -35,6 +35,11 @@ jobs:
           node --test tests_js/test_designer.cjs
       - name: Browser smoke test
         run: python3 tests_js/browser_smoke.py
+      - name: Generate 3D shape editor
+        run: |
+          sh scripts/run-container.sh python -m scripts.shape_preview
+          node --test tests_js/test_shape.cjs
+          python3 tests_js/shape_smoke.py
       - name: Generate trial candidate
         run: |
           sh scripts/run-container.sh python -m scripts.candidate example
@@ -84,6 +89,8 @@ jobs:
         run: |
           mkdir -p generated/pages
           cp generated/calibration.html generated/pages/index.html
+          cp generated/shape.html generated/pages/shape.html
+          test -s generated/pages/shape.html
           touch generated/pages/.nojekyll
           cmp generated/calibration.html generated/pages/index.html
           test -s generated/pages/index.html

@@ -48,9 +48,9 @@ try {
   check(act().width===24,"reject too small holder");
   field("diameter",40);$("applyProps").click();
   check(act().diameter===40&&act().width===45,"Orbit diameter");
-  const old=M.clone(base);old.revision=compatible[0];
-  const updated=M.upgradeRevision(old,base,cat,compatible);
-  check(updated.revision===base.revision&&JSON.stringify(updated.parts)===JSON.stringify(old.parts),"legacy revision");
+  const legacy=M.clone(base);legacy.revision=compatible[0];
+  const updated=M.upgradeRevision(legacy,base,cat,compatible);
+  check(updated.revision===base.revision&&JSON.stringify(updated.parts)===JSON.stringify(legacy.parts),"legacy revision");
   document.body.dataset.smoke="PASS";
 } catch(e) { document.body.dataset.smoke="FAIL "+e.message; }
 </script>
