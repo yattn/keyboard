@@ -1,0 +1,40 @@
+"""Exercise the generated standalone HTML using a headless browser."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+source = Path("generated/calibration.html").read_text(encoding="utf-8")
+test = r"""
+<script>
+try {
+  function check(ok, name) { if (!ok) throw Error(name); }
+  check(document.querySelectorAll("#parts button").length === 56, "initial parts");
+  document.querySelector("#parts button").click();
+  const p = act(), old = p.x, q = M.counterpart(data.parts,p);
+  const x = document.querySelector('[data-prop="x"]');
+  x.value = old-3; x.dispatchEvent(new Event("input"));
+  $("applyProps").click();
+  check(act().x === old-3 && M.counterpart(data.parts,act()).x === axis-old+3, "mirror");
+  $("undo").click(); check(act().x === old, "undo");
+  $("redo").click(); check(act().x === old-3, "redo");
+  $("undo").click();
+  $("duplicate").click(); check(data.parts.length === 58, "duplicate");
+  $("delete").click(); check(data.parts.length === 56, "delete mirrored");
+  $("actual").click(); check(data.view.zoom === 1, "actual size");
+  check(Math.abs($("ruler").getBoundingClientRect().width / 104 - data.view.px_per_mm)<.01,"ruler");
+  check([...$("diameter").options].map(o=>+o.value).join(",")==="19,25,34,36,55","ball catalog");
+  document.body.dataset.smoke="PASS";
+} catch(e) { document.body.dataset.smoke="FAIL "+e.message; }
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    page = Path(tmp) / "smoke.html"
+    page.write_text(source.replace("</body>", test+"</body>"), encoding="utf-8")
+    run = subprocess.run(["google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
+                          "--user-data-dir="+str(Path(tmp)/"profile"), "--dump-dom", page.as_uri()],
+                         capture_output=True, text=True, timeout=45)
+    if run.returncode or 'data-smoke="PASS"' not in run.stdout:
+        print(run.stderr[-2000:])
+        print(next((x for x in run.stdout.splitlines() if "<body" in x), "no body"))
+        raise SystemExit("browser smoke test failed")
+    print("browser smoke: PASS")

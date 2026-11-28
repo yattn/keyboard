@@ -42,6 +42,21 @@ class PlateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "build volume"):
             coupon(self.s.coupons[0], replace(self.s, build_volume=(10, 10, 10)))
 
+    def test_variable_trial(self):
+        from scripts.candidate import initial, validate_candidate
+        data = initial(ROOT / "design")
+        data["parts"] = [p for p in data["parts"] if p["pair"] != "_C0_R0"]
+        ball = next(p for p in data["parts"] if p["kind"] == "ball")
+        ball.update(x=45, y=145, diameter=34, width=39, height=39)
+        palm = next(p for p in data["parts"] if p["side"] == "left" and p["kind"] == "palm")
+        palm["radius"] = 5
+        parts, diameter = validate_candidate(data, ROOT / "design")
+        for side, count in (("left", 26), ("right", 25)):
+            shape = plate(parts, diameter, side, self.s, {palm["id"]: 5})
+            self.assertTrue(shape.is_valid)
+            face = min(shape.faces(), key=lambda f: f.center().Z)
+            self.assertEqual(len(face.wires()), count + 1)
+
     def test_exports(self):
         shape = coupon(self.s.coupons[0], self.s)
         with tempfile.TemporaryDirectory() as tmp:

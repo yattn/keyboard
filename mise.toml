@@ -33,8 +33,16 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 
 [tasks.calibrate]
 description = "配列キャリブレーションHTMLを生成"
-run = "sh scripts/run-container.sh python -m scripts.calibrate editor"
+run = "sh scripts/run-container.sh python -m scripts.candidate editor"
 
 [tasks."calibrate:apply"]
 description = "generated/calibration.json を設計YAMLに反映"
 run = "sh scripts/run-container.sh python -m scripts.calibrate apply"
+
+[tasks."calibrate:validate"]
+description = "試作案JSONを検証"
+run = "sh scripts/run-container.sh python -m scripts.candidate validate"
+
+[tasks."cad:trial"]
+description = "試作案JSONからSTL/STEPを生成（正式設計は変更しない）"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/layout-candidate.json"

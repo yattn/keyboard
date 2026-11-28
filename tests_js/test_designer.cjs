@@ -1,0 +1,35 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const M=require("../scripts/designer-model.js");
+const cat={keycaps:{"1U":[18,18],"2U":[37.05,18]},ball_diameters_mm:[19,34]};
+test("paired addition, mirror, rotation and removal",()=>{
+ const ps=[],p=M.add(ps,"left","key",10,20,cat,true,95.25);
+ const q=M.counterpart(ps,p);assert.equal(q.x,85.25);
+ M.move(ps,[p.id],5,3);p.angle=20;M.sync(ps,[p.id],95.25,"left");
+ assert.deepEqual([q.x,q.y,q.angle],[80.25,23,-20]);
+ assert.equal(M.remove(ps,[p.id],true).length,0);
+ assert.equal(M.remove(ps,[p.id],false)[0].pair,null);
+});
+test("ball stays unpaired and catalog default",()=>{
+ const ps=[],p=M.add(ps,"right","ball",0,0,cat,true,95.25);
+ assert.equal(ps.length,1);assert.equal(p.diameter,19);
+ assert.throws(()=>M.add(ps,"right","ball",0,0,cat,true,95.25));
+});
+test("geometry and rotated group",()=>{
+ const ps=[],a=M.add(ps,"left","key",0,0,cat,false,95.25),b=M.add(ps,"left","key",17,0,cat,false,95.25);
+ assert.equal(M.conflicts(ps).length,1);b.x=20;
+ assert.equal(M.conflicts(ps).length,0);
+ M.rotate(ps,[a.id,b.id],90);
+ assert.deepEqual([a.x,a.y,b.x,b.y],[10,-10,10,10]);
+ M.stretch(ps,[a.id,b.id],1,2);assert.equal(b.y-a.y,40);
+ M.distribute(ps,[a.id,b.id],"y",19.05);assert.equal(b.y-a.y,19.05);
+});
+test("mirror of both selected uses active side",()=>{
+ const ps=[],a=M.add(ps,"left","thumb",5,7,cat,true,95.25),b=M.counterpart(ps,a);
+ a.x=20;b.x=4;M.sync(ps,[a.id,b.id],95.25,"left");assert.equal(b.x,75.25);
+});
+test("candidate structural validation",()=>{
+ const ps=[];M.add(ps,"left","key",0,0,cat,true,95.25);
+ const d={version:2,revision:"r",name:"test",parts:ps,guides:[],view:{gap:65,px_per_mm:3.78,zoom:1}};
+ assert.equal(M.shapeCheck(d,d,cat),d);d.parts[0].width=19;
+ assert.throws(()=>M.shapeCheck(d,d,cat));
+});

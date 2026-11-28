@@ -1,5 +1,6 @@
 """Non-electrical fit-test parts. Coordinates: top-view x right, y toward user."""
 import argparse
+import json
 from dataclasses import dataclass, replace
 from itertools import combinations
 from math import pi
@@ -59,7 +60,23 @@ def coupon(size, s):
     return check_solid(shape, (width**2 - size**2) * s.thickness, s)
 
 
-def plate(parts, diameter, side, s):
+def rounded_box(w, d, h, r):
+    if r == 0:
+        return Box(w, d, h)
+    pieces = []
+    if w > 2*r:
+        pieces.append(Box(w-2*r, d, h))
+    if d > 2*r:
+        pieces.append(Box(w, d-2*r, h))
+    for x, y in sorted({(i*(w/2-r), j*(d/2-r)) for i in (-1, 1) for j in (-1, 1)}):
+        pieces.append(Pos(x, y) * Cylinder(r, h))
+    result = pieces[0]
+    for piece in pieces[1:]:
+        result += piece
+    return result
+
+
+def plate(parts, diameter, side, s, palm_radii=None):
     members = [p for p in parts if p.side == side]
     keys = [p for p in members if p.kind in ("key", "thumb")]
     if not keys:
@@ -99,8 +116,10 @@ def plate(parts, diameter, side, s):
             iw, ih = w-2*s.marker_width, d-2*s.marker_width
             if min(iw, ih) <= 0:
                 raise ValueError("palm marker too small")
-            ring = Box(w, d, h) - Box(iw, ih, h+2)
-            area = w*d-iw*ih
+            radius = (palm_radii or {}).get(p.id, 0)
+            inner_radius = max(0, radius-s.marker_width)
+            ring = rounded_box(w, d, h, radius) - rounded_box(iw, ih, h+2, inner_radius)
+            area = w*d-iw*ih-(4-pi)*(radius**2-inner_radius**2)
         elif p.kind == "ball":
             r, ir = diameter/2, diameter/2-s.marker_width
             if ir <= 0:
@@ -131,17 +150,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("coupon", "plate"))
     parser.add_argument("--design", type=Path, default=ROOT / "design")
-    parser.add_argument("--output", type=Path, default=ROOT / "generated" / "cad")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--candidate", type=Path)
     args = parser.parse_args()
     s = settings(args.design)
+    if args.candidate and args.command != "plate":
+        parser.error("--candidate requires plate")
+    args.output = args.output or ROOT / "generated" / ("trial-cad" if args.candidate else "cad")
     if args.command == "coupon":
         for size in s.coupons:
             # Dots in a stem would be replaced by Path.with_suffix.
             label = f"{size:.2f}".replace(".", "p")
             save(coupon(size, s), args.output / f"mx-{label}mm")
     else:
-        parts, diameter = load_parts(args.design)
-        models = [(side, plate(parts, diameter, side, s)) for side in ("left", "right")]
+        radii = {}
+        if args.candidate:
+            from scripts.candidate import validate_candidate
+            data = json.loads(args.candidate.read_text(encoding="utf-8"))
+            parts, diameter = validate_candidate(data, args.design)
+            radii = {p["id"]: p["radius"] for p in data["parts"] if p["kind"] == "palm"}
+        else:
+            parts, diameter = load_parts(args.design)
+        models = [(side, plate(parts, diameter, side, s, radii)) for side in ("left", "right")]
         for side, shape in models:
             save(shape, args.output / f"prototype-{side}")
 

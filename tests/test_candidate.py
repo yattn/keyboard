@@ -1,0 +1,51 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.candidate import initial, editor, validate_candidate
+from scripts.layout import ROOT
+
+
+class CandidateTests(unittest.TestCase):
+    def setUp(self):
+        self.design = ROOT / "design"
+        self.data = initial(self.design)
+
+    def test_initial(self):
+        parts, diameter = validate_candidate(self.data, self.design)
+        self.assertEqual(len(parts), 56)
+        self.assertEqual(diameter, 19)
+
+    def test_variable_parts_and_diameter(self):
+        self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R0"]
+        ball = next(p for p in self.data["parts"] if p["kind"] == "ball")
+        ball.update(x=45, y=145, diameter=34, width=39, height=39)
+        parts, diameter = validate_candidate(self.data, self.design)
+        self.assertEqual(len(parts), 54)
+        self.assertEqual(diameter, 34)
+
+    def test_reject_non_catalog(self):
+        ball = next(p for p in self.data["parts"] if p["kind"] == "ball")
+        ball["diameter"] = 19.5
+        with self.assertRaisesRegex(ValueError, "trackball"):
+            validate_candidate(self.data, self.design)
+
+    def test_reject_overlap_and_stale(self):
+        a, b = self.data["parts"][:2]
+        a.update(x=b["x"], y=b["y"])
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            validate_candidate(self.data, self.design)
+        self.data["revision"] = "old"
+        with self.assertRaisesRegex(ValueError, "revision"):
+            validate_candidate(self.data, self.design)
+
+    def test_editor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "designer.html"
+            editor(self.design, path)
+            s = path.read_text()
+            self.assertNotIn("__MODEL_JS__", s)
+            self.assertNotIn("__UI_JS__", s)
+            self.assertIn("application/json", s)

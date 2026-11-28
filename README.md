@@ -45,17 +45,16 @@ mise run env
 mise run calibrate
 ```
 
-`generated/calibration.html` をFirefoxで開く。キー・列・ボール・パームをドラッグし、数値入力で微調整できる。変更をJSONに保存し、`generated/calibration.json` に置く。
+`generated/calibration.html` をFirefoxで開く。自由配置、左右連動、実寸校正、紙上試作に対応する。JSON保存で `generated/layout-candidate.json` に置く。
 
 ```sh
-mise run calibrate:apply
-git diff -- design/
-mise run validate
-mise run preview
-mise run cad:plate
+mise run calibrate:validate
+mise run cad:trial
 ```
 
-CADイメージが未構築なら先に `mise run cad:env` を実行する。元の設計が変わった場合は古いJSONの適用を拒否する。ブラウザ上の干渉表示は上面の仮外形のみで、適用時に既存のPython検証も実行する。実寸表示や手の自動測定は行わない。適用前の変更はブラウザを閉じると失われるためJSONを保存する。
+試作プレートは `generated/trial-cad/` に生成する。CADイメージがなければ先に `mise run cad:env`。試作案は正式YAMLや既存のCAD出力を変更しない。正式採用は仕様との整合を確認した別の変更で行う。旧形式（v1）の `calibrate:apply` は互換用で、新形式には使用しない。
+
+- [エディター操作ガイド](docs/designer.md)
 
 ## 配列試作用CAD
 
