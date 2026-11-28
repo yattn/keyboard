@@ -1,2 +1,6 @@
 build123d==0.10.0
 PyYAML==6.0.3
+
+# build123d 0.10 uses OCP 7.8; ocp-gordon 0.3 uses OCP 8 APIs.
+cadquery-ocp==7.8.1.1.post1
+ocp-gordon==0.2.2
