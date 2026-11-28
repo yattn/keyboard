@@ -1,0 +1,13 @@
+# Orbit球を使った水平面上の静的3点支持テスト片。すべて暫定。
+# センサー基板、保持リング、筐体への固定は別途設計する。
+ball_diameter_mm: 40
+outer_diameter_mm: 45
+support_ball_diameter_mm: 3
+support_seat_diameter_mm: 3.2
+support_angle_below_equator_deg: 55
+ball_bottom_clearance_mm: 5
+support_center_above_rim_mm: 0.4
+sphere_clearance_at_rim_mm: 0.8
+mount_hole_diameter_mm: 3.4
+mount_hole_center_radius_mm: 19
+min_web_mm: 1

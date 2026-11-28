@@ -32,7 +32,7 @@ try {
   $("delete").click(); check(data.parts.length === 56, "delete mirrored");
   $("actual").click(); check(data.view.zoom === 1, "actual size");
   check(Math.abs($("ruler").getBoundingClientRect().width / 104 - data.view.px_per_mm)<.01,"ruler");
-  check([...$("diameter").options].map(o=>+o.value).join(",")==="19,25,34,36,55","ball catalog");
+  check([...$("diameter").options].map(o=>+o.value).join(",")==="19,25,34,36,40,55","ball catalog");
   select("R_BALL");render();
   function field(k,v){const el=document.querySelector('[data-prop="'+k+'"]');el.value=v;el.dispatchEvent(new Event("input"))}
   field("diameter",55);$("applyProps").click();
@@ -46,6 +46,11 @@ try {
   check(act().diameter===19&&act().width===24,"explicit width");
   field("width",18);$("applyProps").click();
   check(act().width===24,"reject too small holder");
+  field("diameter",40);$("applyProps").click();
+  check(act().diameter===40&&act().width===45,"Orbit diameter");
+  const old=M.clone(base);old.revision=compatible[0];
+  const updated=M.upgradeRevision(old,base,cat,compatible);
+  check(updated.revision===base.revision&&JSON.stringify(updated.parts)===JSON.stringify(old.parts),"legacy revision");
   document.body.dataset.smoke="PASS";
 } catch(e) { document.body.dataset.smoke="FAIL "+e.message; }
 </script>

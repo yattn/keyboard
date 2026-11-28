@@ -53,6 +53,10 @@ jobs:
           sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad
           test -s generated/trial-a-cad/prototype-left.stl && test -s generated/trial-a-cad/prototype-right.stl
           test -s generated/trial-a-cad/prototype-left.step && test -s generated/trial-a-cad/prototype-right.step
+          sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/orbit40-B.json --output generated/trial-b-cad
+          sh scripts/run-container.sh python -m scripts.orbit_support
+          test -s generated/trial-b-cad/prototype-left.stl && test -s generated/trial-b-cad/prototype-right.stl
+          test -s generated/orbit-support/orbit-support.stl && test -s generated/orbit-support/orbit-support.step
       - name: Upload prototype files
         uses: actions/upload-artifact@v4
         with:
@@ -65,6 +69,15 @@ jobs:
         with:
           name: ergonomic-A-cad
           path: generated/trial-a-cad/
+          if-no-files-found: error
+
+      - name: Upload trial B files
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit40-B-cad
+          path: |
+            generated/trial-b-cad/
+            generated/orbit-support/
           if-no-files-found: error
 
       - name: Stage public editor

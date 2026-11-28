@@ -156,6 +156,12 @@ function ballDimensions(p, values, catalog) {
   if (!Number.isFinite(width) || width < diameter || width > 200) throw Error("ホルダー外径はボール径以上・200mm以下にしてください");
   return {diameter, width, height: width};
 }
-const api={ballDimensions,repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
+function upgradeRevision(data,base,cat,compatible) {
+  if(data?.revision!==base.revision && !compatible.includes(data?.revision))throw Error("試作案の元設計が一致しません");
+  // Validate using the current catalog before accepting the migration.
+  const next={...data,revision:base.revision};
+  return shapeCheck(next,base,cat);
+}
+const api={upgradeRevision,ballDimensions,repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.DesignerModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

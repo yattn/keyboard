@@ -60,9 +60,18 @@ mise run cad:trial
 
 - [エディター操作ガイド](docs/designer.md)
 
-## 配列試作 A
+## 配列試作 B：Orbit 40mm
 
-次の実物評価には[試作A](docs/trial-ergonomic-a.md)（41キー・34mmボール）を使用する。正式仕様は評価後に更新する。
+次の実物評価には[試作B](docs/trial-orbit40-b.md)（41キー・手持ちのKensington Orbit 40mm球）を使用する。[試作A](docs/trial-ergonomic-a.md)（34mm）は比較用に保存。正式仕様は評価後に更新する。
+
+```sh
+mise run cad:trial-b
+mise run cad:orbit-support
+```
+
+出力は `generated/trial-b-cad/` と `generated/orbit-support/`。後者は3点支持の開放型テスト片で、完成ホルダーではない。Web版では [試作B JSON](trials/orbit40-B.json) をJSON読込から開く。
+
+## 配列試作 A（比較用）
 
 ```sh
 mise run cad:trial-a

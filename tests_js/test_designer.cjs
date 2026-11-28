@@ -64,3 +64,13 @@ test("ball holder follows diameter both ways and honors explicit width",()=>{
  assert.throws(()=>M.ballDimensions(p,{diameter:19.5},catalog));
  assert.deepEqual(M.ballDimensions(p,{x:10},catalog),p);
 });
+
+test("additive catalog revision migration preserves geometry",()=>{
+ const ps=[];M.add(ps,"left","key",0,0,cat,true,95.25);
+ const old={version:2,revision:"old",name:"test",parts:ps,guides:[],view:{gap:65,px_per_mm:3.78,zoom:1}};
+ const base={revision:"new"};
+ const out=M.upgradeRevision(old,base,cat,["old"]);
+ assert.equal(out.revision,"new");assert.equal(old.revision,"old");
+ assert.deepEqual(out.parts,old.parts);
+ assert.throws(()=>M.upgradeRevision(old,base,cat,[]));
+});
