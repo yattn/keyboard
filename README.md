@@ -60,6 +60,16 @@ mise run cad:trial
 
 - [エディター操作ガイド](docs/designer.md)
 
+## 配列試作 A
+
+次の実物評価には[試作A](docs/trial-ergonomic-a.md)（41キー・34mmボール）を使用する。正式仕様は評価後に更新する。
+
+```sh
+mise run cad:trial-a
+```
+
+CADイメージの構築後に実行すると `generated/trial-a-cad/` に試作プレートを生成する。Web版では [試作案JSON](trials/ergonomic-A.json) をダウンロードし、JSON読込から開ける。
+
 ## 配列試作用CAD
 
 ```sh
