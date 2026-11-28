@@ -1,15 +1,19 @@
 # 配列エディター
 
-試作案を作り、紙や3Dプリントで手との相性を確認するためのローカルツール。正式設計のYAMLとは独立する。操作結果が良くても、正式採用は別の変更としてSPEC・回路・機構と整合させる。
+試作案を作り、紙や3Dプリントで手との相性を確認するためのブラウザツール。正式設計のYAMLとは独立する。操作結果が良くても、正式採用は別の変更としてSPEC・回路・機構と整合させる。
 
 ## 起動と保存
+
+[Web版](https://yattn.github.io/keyboard/) はインストール不要。試作案はブラウザ内またはJSONファイルに保存され、リポジトリには送信されない。Web版とローカルHTMLは保存領域が異なるため、JSONで移行する。
+
+ローカルで使う場合：
 
 ```sh
 mise run env
 mise run calibrate
 ```
 
-generated/calibration.html をブラウザで開く。インターネット・Webサーバー・npmは不要。
+generated/calibration.html をブラウザで開く。ローカルHTMLの利用時はインターネット・Webサーバー・npmは不要。
 
 - JSON保存: layout-candidate.json（v2、部品一覧とガイド・表示設定）。generated/ に保存する。
 - JSON読込: 同じ元設計のv2試作案を再開する。旧v1の座標差分は対象外。
@@ -57,3 +61,17 @@ mise run cad:trial
 generated/trial-cad/ にSTL/STEPを生成。両側に1個以上のMXキーが必要で、同じ側の部品干渉・規格外の寸法・古い設計からの試作案を拒否する。CADで角穴間の材料幅・造形範囲・ソリッドを検証する。矩形の試作板、MX角穴、PALMとボールの浅い輪郭のみ。PALMの押下機構・ボール支持機構・スタビライザー・PCB・回路は含まない。試作案に問題があってもJSONとして保存できるがCADは生成できない。
 
 正式な配列・既存のcad:plate・旧v1のcalibrate:applyは変更しない。試作案を採用すると決めた段階で別PRを作り、正式仕様に反映する。
+
+## Web版の公開（管理者向け）
+
+初回のみリポジトリの Settings → Pages → Build and deployment → Source で GitHub Actions を選択する。既存のワークフローを使うため、テンプレートの追加は不要。
+
+mainへのpushまたはmainを指定した手動実行で、Layout checkが既存のPython・JavaScript・ブラウザ・CADテストを実行する。全工程成功後に生成済みHTMLだけをPagesへ公開する。PRからの公開は行わない。公開先には試作案JSONやCAD成果物を含めない。
+
+初回設定後は Actions → Layout check → Run workflow（main）から実行できる。CLIの場合：
+
+```sh
+gh workflow run check.yml --ref main
+```
+
+公開URLと結果はdeployジョブのenvironmentで確認する。Pages未設定の場合はdeployが失敗するため、初回設定後に手動実行する。

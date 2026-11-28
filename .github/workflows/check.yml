@@ -1,10 +1,14 @@
 name: Layout check
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: layout-check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -52,3 +56,34 @@ jobs:
           name: prototype-cad
           path: generated/cad/
           if-no-files-found: error
+
+      - name: Stage public editor
+        run: |
+          mkdir -p generated/pages
+          cp generated/calibration.html generated/pages/index.html
+          touch generated/pages/.nojekyll
+          cmp generated/calibration.html generated/pages/index.html
+          test -s generated/pages/index.html
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: generated/pages
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

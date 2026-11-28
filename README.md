@@ -40,6 +40,10 @@ mise run preview
 
 ## 配列キャリブレーション
 
+[ブラウザで配列エディターを開く](https://yattn.github.io/keyboard/)（GitHub Pages）。インストール不要で、編集・保存・実寸印刷ができる。試作案はブラウザ内に保存され、GitHubへ送信されない。STL/STEPの生成はローカルで行う。
+
+ローカルで使う場合：
+
 ```sh
 mise run env
 mise run calibrate
