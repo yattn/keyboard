@@ -1,0 +1,23 @@
+name: Layout check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build development image
+        run: podman build -t localhost/keyboard-dev:phase0 -f Containerfile .
+      - name: Validate
+        run: sh scripts/run-container.sh python scripts/layout.py validate
+      - name: Test
+        run: sh scripts/run-container.sh python -m unittest discover -s tests -v
+      - name: Generate preview
+        run: sh scripts/run-container.sh python scripts/layout.py preview
+      - name: Check output
+        run: test -s generated/layout.svg && test -s generated/layout.html

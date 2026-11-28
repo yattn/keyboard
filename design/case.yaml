@@ -1,0 +1,8 @@
+# 形状・固定寸法はPhase 1以降に設計する。
+structure: top_bottom
+mount: top_mount
+plate: separate
+fasteners: heat_set_inserts
+modules_target: [trackball, palm]
+fallback: integrated
+printer_build_volume_mm: [180, 180, 180]
