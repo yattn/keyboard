@@ -21,3 +21,19 @@ jobs:
         run: sh scripts/run-container.sh python scripts/layout.py preview
       - name: Check output
         run: test -s generated/layout.svg && test -s generated/layout.html
+
+      - name: Build CAD image
+        run: podman build -t localhost/keyboard-dev:cad -f Containerfile.cad .
+      - name: CAD tests
+        run: KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m unittest discover -s tests_cad -v
+      - name: Generate CAD
+        run: |
+          export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
+          sh scripts/run-container.sh python -m scripts.plate coupon
+          sh scripts/run-container.sh python -m scripts.plate plate
+      - name: Upload prototype files
+        uses: actions/upload-artifact@v4
+        with:
+          name: prototype-cad
+          path: generated/cad/
+          if-no-files-found: error

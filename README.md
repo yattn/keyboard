@@ -38,6 +38,20 @@ mise run preview
 
 - [ツール選定メモ](docs/tooling.md)
 
+## 配列試作用CAD
+
+```sh
+mise run env
+mise run cad:env
+mise run cad:test
+mise run cad:coupon
+mise run cad:plate
+```
+
+`generated/cad/` にSTLとSTEPを出力する。先にテスト片を印刷し、実際のスイッチで角穴寸法を確認してから、左右の試作プレートを印刷する。
+
+- [試作手順・注意事項](docs/prototype-plate.md)
+
 ## 参考
 
 - [コードベースのキーボード設計事例](https://sizu.me/imaimai17468/posts/cve6x01isdfs)

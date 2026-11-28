@@ -13,3 +13,20 @@ run = "sh scripts/run-container.sh python scripts/layout.py preview"
 [tasks.test]
 description = "自動テスト"
 run = "sh scripts/run-container.sh python -m unittest discover -s tests -v"
+
+
+[tasks."cad:env"]
+description = "CAD用コンテナを構築（先にmise run env）"
+run = "podman build -t localhost/keyboard-dev:cad -f Containerfile.cad ."
+
+[tasks."cad:test"]
+description = "CAD形状・出力のテスト"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m unittest discover -s tests_cad -v"
+
+[tasks."cad:coupon"]
+description = "MX固定寸法のテスト片を生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate coupon"
+
+[tasks."cad:plate"]
+description = "左右の配列試作プレートを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate"
