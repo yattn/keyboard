@@ -21,6 +21,23 @@
 - [開発計画](ROADMAP.md)
 - [開発規約](AGENTS.md)
 
+## 配列プレビュー
+
+必要なホストツール：rootless Podman、mise。
+
+```sh
+mise run env
+mise run validate
+mise run test
+mise run preview
+```
+
+生成された `generated/layout.html` または `generated/layout.svg` をブラウザで開く。設計データを変更して再実行する。コンテナ構築時のみネットワークを利用し、生成・検証はネットワークなしで実行する。
+
+現時点で検証するのは上面視の配列と部品の仮外形のみ。回路、筐体、実部品の干渉、印刷公差は未検証。製造には使用しない。
+
+- [ツール選定メモ](docs/tooling.md)
+
 ## 参考
 
 - [コードベースのキーボード設計事例](https://sizu.me/imaimai17468/posts/cve6x01isdfs)

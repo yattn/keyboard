@@ -1,0 +1,19 @@
+# 上面視、単位mm。各半分の左上を原点とし、右・手前を正とする。
+# 実寸・列オフセット・親指位置は試作前の仮値。
+pitch_mm: [19.05, 19.05]
+rows: 4
+columns: 6
+# 左右とも外側から内側への順序
+column_offsets_mm: [8, 8, 2, 0, 4, 7]
+keycap_mm: [18, 18]  # 1Uキーキャップの仮の外形
+left:
+  thumb:
+    - {id: L_T0, x: 55, y: 92}
+    - {id: L_T1, x: 78, y: 92}
+    - {id: L_T2, x: 101, y: 92}
+right:
+  thumb:
+    - {id: R_T0, x: 0, y: 92}
+    - {id: R_T1, x: 23, y: 92}
+# キーIDごとに x, y, width, height, angle を上書き可能。
+overrides: {}
