@@ -33,3 +33,19 @@ test("candidate structural validation",()=>{
  assert.equal(M.shapeCheck(d,d,cat),d);d.parts[0].width=19;
  assert.throws(()=>M.shapeCheck(d,d,cat));
 });
+
+test("legacy thumb pairs repair without moving parts",()=>{
+ const old={L_T0:"_T0",L_T1:"_T1",L_T2:null,R_T0:"_T0",R_T1:"_T1"};
+ const ps=Object.entries(old).map(([id,pair],i)=>({id,pair,kind:"thumb",x:i*20,y:92}));
+ const xy=ps.map(p=>[p.x,p.y]);
+ assert.equal(M.repairLegacyThumbPairs(ps),true);
+ assert.equal(ps[0].pair,null);
+ assert.equal(M.counterpart(ps,ps[2]).id,"R_T0");
+ assert.deepEqual(ps.map(p=>[p.x,p.y]),xy);
+ assert.equal(M.repairLegacyThumbPairs(ps),false);
+ const custom=Object.entries(old).map(([id,pair])=>({id,pair,kind:"thumb"}));
+ custom[0].pair=custom[3].pair="custom";
+ const before=M.clone(custom);
+ assert.equal(M.repairLegacyThumbPairs(custom),false);
+ assert.deepEqual(custom,before);
+});
