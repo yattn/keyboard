@@ -148,6 +148,14 @@ function repairLegacyThumbPairs(parts) {
   byId.L_T2.pair="_T0";
   return true;
 }
-const api={repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
+function ballDimensions(p, values, catalog) {
+  const diameter = values.diameter ?? p.diameter;
+  if (!catalog.ball_diameters_mm.includes(diameter)) throw Error("ボール径はカタログから選択");
+  // Preserve the diametral allowance unless the holder was explicitly edited.
+  const width = Object.hasOwn(values, "width") ? values.width : round(diameter + p.width - p.diameter);
+  if (!Number.isFinite(width) || width < diameter || width > 200) throw Error("ホルダー外径はボール径以上・200mm以下にしてください");
+  return {diameter, width, height: width};
+}
+const api={ballDimensions,repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.DesignerModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

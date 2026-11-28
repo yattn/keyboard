@@ -156,6 +156,7 @@ function render(){
  const gl=$("guideList");gl.replaceChildren();option(gl,"","ガイドを選択");for(const [i,g] of data.guides.entries())option(gl,String(i),g.side+" / "+g.name+" / "+g.kind);gl.value=guideIndex===null?"":String(guideIndex);
  $("undo").disabled=!undo.length;$("redo").disabled=!redo.length;
  const p=act(),ps=data.parts.filter(q=>selected.has(q.id));
+ $("widthLabel").textContent=ps.length&&ps.every(q=>q.kind==="ball")?"ホルダー外径 mm":"幅 mm";
  $("selection").textContent=p?p.id+" / "+ps.length+" selected"+(p.pair?" ↔ "+p.pair:""):"選択なし";
  for(const input of document.querySelectorAll("[data-prop]")){
   const k=input.dataset.prop,all=(fn)=>ps.length>0&&ps.every(fn);
@@ -253,10 +254,10 @@ on("applyProps",()=>{
  }
  change(()=>{
   for(const p of data.parts.filter(p=>selected.has(p.id))){
-   Object.assign(p,values);
+   const dimensions=p.kind==="ball"?M.ballDimensions(p,values,cat):{};
+   Object.assign(p,values,dimensions);
    if("angle" in values)p.angle=M.angle(p.angle);if("direction" in values)p.direction=M.angle(p.direction);
    if("cap" in values)[p.width,p.height]=cat.keycaps[p.cap];
-   if(p.kind==="ball"){p.width=Math.max(p.diameter,p.width);p.height=p.width}
    if(p.kind==="palm")p.radius=Math.min(p.radius,p.width/2,p.height/2);
   }
   sync();

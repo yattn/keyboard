@@ -28,8 +28,8 @@
 <div id="props" class="stack">
 <label class="field">X mm <input data-prop="x" type="number" step=".1"></label><label class="field">Y mm <input data-prop="y" type="number" step=".1"></label><label class="field">角度 ° <input data-prop="angle" type="number" step="1"></label>
 <label class="field">キーサイズ <select data-prop="cap" id="cap"></select></label>
-<label class="field">幅 mm <input data-prop="width" type="number" min="1" max="200" step=".5"></label><label class="field">奥行 mm <input data-prop="height" type="number" min="1" max="200" step=".5"></label><label class="field">角丸 mm <input data-prop="radius" type="number" min="0" step=".5"></label><label class="field">押下方向 ° <input data-prop="direction" type="number" step="1"></label>
-<label class="field">ボール径 <select data-prop="diameter" id="diameter"></select></label>
+<label class="field"><span id="widthLabel">幅 mm</span> <input data-prop="width" type="number" min="1" max="200" step=".5"></label><label class="field">奥行 mm <input data-prop="height" type="number" min="1" max="200" step=".5"></label><label class="field">角丸 mm <input data-prop="radius" type="number" min="0" step=".5"></label><label class="field">押下方向 ° <input data-prop="direction" type="number" step="1"></label>
+<label class="field">ボール径 <select data-prop="diameter" id="diameter"></select></label><small>ボール径の変更時はホルダー外径との差を維持。外径も入力した場合はその値を優先。</small>
 <label class="field">行 <input data-prop="row" type="number" min="0" max="99" step="1"></label><label class="field">列 <input data-prop="column" type="number" min="0" max="99" step="1"></label><label class="field">グループ <input data-prop="group" type="text" maxlength="64"></label>
 <button id="applyProps">変更した項目を反映</button>
 </div>
