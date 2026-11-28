@@ -1,0 +1,5 @@
+FROM localhost/keyboard-dev:phase0
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglu1-mesa libxrender1 libxext6 && rm -rf /var/lib/apt/lists/*
+COPY requirements-cad.txt /tmp/requirements-cad.txt
+RUN uv pip install --system --no-cache --only-binary :all: -r /tmp/requirements-cad.txt && uv pip check
+RUN python -c 'from build123d import Box, import_step; assert Box(1, 1, 1).is_valid'

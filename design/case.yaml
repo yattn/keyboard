@@ -6,3 +6,13 @@ fasteners: heat_set_inserts
 modules_target: [trackball, palm]
 fallback: integrated
 printer_build_volume_mm: [180, 180, 180]
+
+# 配列試作専用。完成機プレートの仕様ではない。
+prototype_plate:
+  thickness_mm: 1.5
+  switch_cutout_mm: 14.2  # テスト片で確認後に変更
+  coupon_cutouts_mm: [14.0, 14.2, 14.4]
+  edge_margin_mm: 3
+  min_web_mm: 1
+  marker_width_mm: 1
+  marker_depth_mm: 0.3
