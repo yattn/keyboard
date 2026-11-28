@@ -38,6 +38,25 @@ mise run preview
 
 - [ツール選定メモ](docs/tooling.md)
 
+## 配列キャリブレーション
+
+```sh
+mise run env
+mise run calibrate
+```
+
+`generated/calibration.html` をFirefoxで開く。キー・列・ボール・パームをドラッグし、数値入力で微調整できる。変更をJSONに保存し、`generated/calibration.json` に置く。
+
+```sh
+mise run calibrate:apply
+git diff -- design/
+mise run validate
+mise run preview
+mise run cad:plate
+```
+
+CADイメージが未構築なら先に `mise run cad:env` を実行する。元の設計が変わった場合は古いJSONの適用を拒否する。ブラウザ上の干渉表示は上面の仮外形のみで、適用時に既存のPython検証も実行する。実寸表示や手の自動測定は行わない。適用前の変更はブラウザを閉じると失われるためJSONを保存する。
+
 ## 配列試作用CAD
 
 ```sh
