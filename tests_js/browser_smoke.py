@@ -33,6 +33,19 @@ try {
   $("actual").click(); check(data.view.zoom === 1, "actual size");
   check(Math.abs($("ruler").getBoundingClientRect().width / 104 - data.view.px_per_mm)<.01,"ruler");
   check([...$("diameter").options].map(o=>+o.value).join(",")==="19,25,34,36,55","ball catalog");
+  select("R_BALL");render();
+  function field(k,v){const el=document.querySelector('[data-prop="'+k+'"]');el.value=v;el.dispatchEvent(new Event("input"))}
+  field("diameter",55);$("applyProps").click();
+  check(act().diameter===55&&act().width===60&&act().height===60,"grow holder");
+  field("diameter",19);$("applyProps").click();
+  check(act().diameter===19&&act().width===24&&act().height===24,"restore holder");
+  field("width",28);$("applyProps").click();
+  field("diameter",34);$("applyProps").click();
+  check(act().width===43,"custom allowance");
+  field("diameter",19);field("width",24);$("applyProps").click();
+  check(act().diameter===19&&act().width===24,"explicit width");
+  field("width",18);$("applyProps").click();
+  check(act().width===24,"reject too small holder");
   document.body.dataset.smoke="PASS";
 } catch(e) { document.body.dataset.smoke="FAIL "+e.message; }
 </script>

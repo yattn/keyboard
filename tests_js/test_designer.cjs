@@ -49,3 +49,18 @@ test("legacy thumb pairs repair without moving parts",()=>{
  assert.equal(M.repairLegacyThumbPairs(custom),false);
  assert.deepEqual(custom,before);
 });
+
+test("ball holder follows diameter both ways and honors explicit width",()=>{
+ const catalog={ball_diameters_mm:[19,25,34,36,55]};
+ const p={diameter:19,width:24,height:24};
+ Object.assign(p,M.ballDimensions(p,{diameter:55},catalog));
+ assert.deepEqual(p,{diameter:55,width:60,height:60});
+ Object.assign(p,M.ballDimensions(p,{diameter:19},catalog));
+ assert.deepEqual(p,{diameter:19,width:24,height:24});
+ Object.assign(p,M.ballDimensions(p,{width:28},catalog));
+ assert.equal(M.ballDimensions(p,{diameter:34},catalog).width,43);
+ assert.deepEqual(M.ballDimensions(p,{diameter:34,width:40},catalog),{diameter:34,width:40,height:40});
+ assert.throws(()=>M.ballDimensions(p,{diameter:34,width:20},catalog));
+ assert.throws(()=>M.ballDimensions(p,{diameter:19.5},catalog));
+ assert.deepEqual(M.ballDimensions(p,{x:10},catalog),p);
+});
