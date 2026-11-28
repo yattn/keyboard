@@ -30,3 +30,11 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."cad:plate"]
 description = "左右の配列試作プレートを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate"
+
+[tasks.calibrate]
+description = "配列キャリブレーションHTMLを生成"
+run = "sh scripts/run-container.sh python -m scripts.calibrate editor"
+
+[tasks."calibrate:apply"]
+description = "generated/calibration.json を設計YAMLに反映"
+run = "sh scripts/run-container.sh python -m scripts.calibrate apply"

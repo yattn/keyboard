@@ -1,4 +1,6 @@
 import tempfile
+import shutil
+import yaml
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -21,19 +23,33 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(self.diameter, 19)
 
     def test_mirror(self):
-        by_id = {p.id: p for p in self.parts}
+        # Check the base grid, not the independently calibrated key overrides.
+        with tempfile.TemporaryDirectory() as tmp:
+            design = Path(tmp)
+            for name in ("layout.yaml", "trackball.yaml", "palm.yaml"):
+                shutil.copyfile(DESIGN / name, design / name)
+            # Use only the unmodified grid calculation; thumb/palm positions may
+            # no longer fit that grid, so test the actual generator in isolation.
+            from unittest.mock import patch
+            layout = read_yaml(design / "layout.yaml")
+            layout["overrides"] = {}
+            (design / "layout.yaml").write_text(yaml.safe_dump(layout), encoding="utf-8")
+            with patch("scripts.layout.validate"):
+                parts, _ = load_parts(design)
+        by_id = {p.id: p for p in parts}
+        pitch = layout["pitch_mm"][0]
         for col in range(6):
             for row in range(4):
                 left = by_id[f"L_C{col}_R{row}"]
                 right = by_id[f"R_C{col}_R{row}"]
-                self.assertAlmostEqual(left.x + right.x, 5 * 19.05)
+                self.assertAlmostEqual(left.x + right.x, 5 * pitch)
                 self.assertEqual(left.y, right.y)
 
     def test_right_order(self):
         right = sorted((p for p in self.parts if p.side == "right" and p.kind in ("thumb", "ball")),
                        key=lambda p: p.x)
         self.assertEqual([p.kind for p in right], ["thumb", "thumb", "ball"])
-        invalid = [replace(p, x=-30) if p.kind == "ball" else p for p in self.parts]
+        invalid = [replace(p, x=min(q.x for q in right)-30) if p.kind == "ball" else p for p in self.parts]
         with self.assertRaisesRegex(ValueError, "right thumb order"):
             validate(invalid)
 

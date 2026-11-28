@@ -22,6 +22,12 @@ jobs:
       - name: Check output
         run: test -s generated/layout.svg && test -s generated/layout.html
 
+      - name: Generate calibration editor
+        run: sh scripts/run-container.sh python -m scripts.calibrate editor
+      - name: Check editor JavaScript syntax
+        run: |
+          python3 -c 'from pathlib import Path; s=Path("generated/calibration.html").read_text(); Path("/tmp/calibration.js").write_text(s.split("<script>")[1].split("</script>")[0])'
+          node --check /tmp/calibration.js
       - name: Build CAD image
         run: podman build -t localhost/keyboard-dev:cad -f Containerfile.cad .
       - name: CAD tests
