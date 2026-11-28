@@ -1,5 +1,5 @@
 # パドルの外形・位置・角度は仮値。機構は別途試作する。
-left: {id: L_PALM, x: 12, y: 92, width: 34, height: 22, angle: 0}
-right: {id: R_PALM, x: 85, y: 92, width: 34, height: 22, angle: 0}
+left: {id: L_PALM, x: 9.5, y: 102.0, width: 34, height: 22, angle: 0}
+right: {id: R_PALM, x: 85.5, y: 103.0, width: 34, height: 22, angle: 0}
 mechanism: hinged_microswitch
 press_direction: diagonal

@@ -3,7 +3,7 @@ side: right
 id: R_BALL
 diameter_mm: 19
 holder_diameter_mm: 24
-x: 46
-y: 92
+x: 27.5
+y: 88.5
 sensor: PMW3610
 support: ceramic_3point

@@ -16,4 +16,9 @@ right:
     - {id: R_T0, x: 0, y: 92}
     - {id: R_T1, x: 23, y: 92}
 # キーIDごとに x, y, width, height, angle を上書き可能。
-overrides: {}
+overrides:
+  L_T0: {x: 82.5, y: 85.5}
+  L_T1: {x: 102.5, y: 86.0}
+  L_T2: {x: 122.0, y: 86.5}
+  R_T0: {x: -20.5, y: 85.5}
+  R_T1: {x: -0.5, y: 85.5}
