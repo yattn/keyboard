@@ -6,8 +6,11 @@ const ns="http://www.w3.org/2000/svg", colors={key:"#777",thumb:"#b050ff",palm:"
 const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人差し指":"#00f050","親指":"#b050ff","手のひら":"#009dff"};
 const storageKey="keyboard-designer-v2:"+base.revision;
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
-let data=M.clone(base),selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants={},world={x:-35,y:-35,w:350,h:180};
-let storageOK=true;
+let data=M.clone(base),selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=Object.create(null),world={x:-35,y:-35,w:350,h:180};
+let storageOK=true,profiles=Object.create(null);
+try{for(const [name,v] of Object.entries(JSON.parse(localStorage.getItem("keyboard-designer-monitors")||"{}")))if(typeof v==="number"&&v>=.5&&v<=30)profiles[name]=v}catch{}
+function profileOptions(){const el=$("profiles"),old=el.value;el.replaceChildren();option(el,"","選択");for(const name of Object.keys(profiles).sort())option(el,name);if(Object.hasOwn(profiles,old))el.value=old}
+function saveProfiles(){try{localStorage.setItem("keyboard-designer-monitors",JSON.stringify(profiles))}catch{notice("画面プロファイルを保存できません")}}
 function notice(t){$("notice").textContent=t}
 function part(id){return data.parts.find(p=>p.id===id)}
 function act(){return part(active)||data.parts.find(p=>selected.has(p.id))}
@@ -37,7 +40,7 @@ function remember(before){
 function change(fn,refit=false){
  const before=M.clone(data);
  try{fn();M.shapeCheck(data,base,cat);remember(before);trimSelection();dirty.clear();if(refit)expand();render()}
- catch(e){data=before;trimSelection();notice(e.message);render()}
+ catch(e){data=before;trimSelection();updateSize();notice(e.message);render()}
 }
 function perSide(fn){
  for(const side of ["left","right"]){const ids=[...selected].filter(id=>part(id)?.side===side);if(ids.length)fn(ids)}
@@ -89,7 +92,7 @@ function setZoom(z,cx=null,cy=null){
  canvas.scrollLeft=ox*data.view.zoom/old-x;canvas.scrollTop=oy*data.view.zoom/old-y;persist();
 }
 function drawRuler(){
- const r=$("ruler"),w=100*data.view.px_per_mm;r.replaceChildren();r.setAttribute("width",w+12);r.setAttribute("viewBox","-2 0 104 8");
+ const r=$("ruler"),z=data.view.px_per_mm;r.replaceChildren();r.style.width=104*z+"px";r.style.height=8*z+"px";r.setAttribute("viewBox","-2 0 104 8");
  element("path",{d:"M0 1 H100",stroke:"#eee","stroke-width":.3},r);
  for(let i=0;i<=100;i++){element("path",{d:"M"+i+" 1 v"+(i%10===0?3:i%5===0?2:1),stroke:"#eee","stroke-width":.2},r);if(i%10===0)element("text",{x:i,y:6,"font-size":2,"text-anchor":"middle",fill:"#eee"},r).textContent=i}
 }
@@ -150,6 +153,7 @@ function render(){
  trimSelection();const bad=draw();const list=$("parts");list.replaceChildren();
  for(const p of data.parts){const b=document.createElement("button");b.textContent=p.id+" · "+(p.kind==="ball"?"Ø"+p.diameter:p.kind)+(p.pair?" ↔":"");b.style.color=colors[p.kind];b.classList.toggle("active",selected.has(p.id));b.classList.toggle("bad",bad.has(p.id));b.onclick=e=>{select(p.id,e.shiftKey);render()};list.append(b)}
  $("count").textContent=data.parts.length;$("name").value=data.name;
+ const gl=$("guideList");gl.replaceChildren();option(gl,"","ガイドを選択");for(const [i,g] of data.guides.entries())option(gl,String(i),g.side+" / "+g.name+" / "+g.kind);gl.value=guideIndex===null?"":String(guideIndex);
  $("undo").disabled=!undo.length;$("redo").disabled=!redo.length;
  const p=act(),ps=data.parts.filter(q=>selected.has(q.id));
  $("selection").textContent=p?p.id+" / "+ps.length+" selected"+(p.pair?" ↔ "+p.pair:""):"選択なし";
@@ -264,6 +268,7 @@ for(const [id,k] of [["pitchX","x"],["pitchY","y"]])on(id,()=>change(()=>{const 
 for(const [id,k] of [["alignX","x"],["alignY","y"]])on(id,()=>change(()=>{perSide(ids=>{const ps=ids.map(part),n=M.round(ps.reduce((s,p)=>s+p[k],0)/ps.length);ps.forEach(p=>p[k]=n)});sync()},true));
 for(const kind of ["home","reach"])on(kind,()=>setTool({kind,side:$("guideSide").value,label:"ガイド位置をクリック"}));
 on("deleteGuide",()=>change(()=>{if(guideIndex!==null)data.guides.splice(guideIndex,1);guideIndex=null}));
+$("guideList").onchange=()=>{guideIndex=$("guideList").value===""?null:Number($("guideList").value);if(guideIndex!==null){const g=data.guides[guideIndex];$("guideSide").value=g.side;$("guideName").value=g.name;$("guideRadius").value=g.radius;selected.clear();active=null}render()};
 for(const id of ["guideName","guideRadius"])$(id).addEventListener("change",()=>{if(guideIndex!==null)change(()=>{const g=data.guides[guideIndex];g.name=$("guideName").value;g.radius=g.kind==="reach"?finite("guideRadius",0,200):0},true)});
 $("showGuides").onchange=draw;
 $("ghost").onchange=draw;$("name").addEventListener("change",()=>change(()=>{data.name=$("name").value.trim()||"Prototype"}));
@@ -272,6 +277,9 @@ $("zoom").oninput=()=>setZoom(Number($("zoom").value));
 on("fit",fit);on("actual",()=>{world=bounds();setZoom(1);canvas.scrollLeft=0;canvas.scrollTop=0;draw()});
 $("cal").onchange=()=>change(()=>{data.view.px_per_mm=finite("cal",.5,30);updateSize()});
 on("calibrate",()=>change(()=>{data.view.px_per_mm=M.round(data.view.px_per_mm*100/finite("measured",1,1000));updateSize()}));
+on("profileSave",()=>{const name=$("profileName").value.trim();if(!name)return;profiles[name]=data.view.px_per_mm;saveProfiles();profileOptions();$("profiles").value=name});
+on("profileLoad",()=>{const name=$("profiles").value;if(Object.hasOwn(profiles,name))change(()=>{data.view.px_per_mm=profiles[name];$("profileName").value=name;updateSize()})});
+on("profileDelete",()=>{const name=$("profiles").value;if(Object.hasOwn(profiles,name)){delete profiles[name];saveProfiles();profileOptions()}});
 on("save",()=>{
  const out=M.clone(data);out.name=$("name").value.trim()||"Prototype";
  try{M.shapeCheck(out,base,cat)}catch(e){notice(e.message);return}
@@ -286,7 +294,9 @@ on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(va
 on("print",()=>{
  const area=$("printArea");area.replaceChildren();
  for(const side of ["left","right"]){
-  const ps=data.parts.filter(p=>p.side===side);if(!ps.length)continue;const b=M.bounds(ps),w=Math.max(110,b.w+10),h=b.h+25;
+  const ps=data.parts.filter(p=>p.side===side);if(!ps.length)continue;
+  const guideBounds=$("showGuides").checked?data.guides.filter(g=>g.side===side).map(g=>({x:g.x,y:g.y,width:Math.max(6,2*g.radius),height:Math.max(6,2*g.radius),angle:0})):[];
+  const b=M.bounds([...ps,...guideBounds]),w=Math.max(110,b.w+10),h=b.h+25;
   if(w>190||h>255){notice("A4実寸印刷範囲を超えています: "+side);return}
   const page=document.createElement("section");page.className="print-page";area.append(page);
   const label=document.createElement("p");label.textContent=data.name+" / "+side+" / 100%・余白10mm・拡大縮小なし";page.append(label);
@@ -310,5 +320,5 @@ document.addEventListener("keydown",e=>{
  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
  if(dirs[e.key]&&selected.size){e.preventDefault();const n=e.shiftKey?1:Number($("snap").value)||.1,[x,y]=dirs[e.key];change(()=>{M.move(data.parts,[...selected],x*n,y*n);sync()},true)}
 });
-refreshVariants();world=bounds();updateSize();render();
+refreshVariants();profileOptions();world=bounds();updateSize();render();
 if(!storageOK)notice("ブラウザ自動保存を利用できない場合はJSON保存を使用してください。");

@@ -115,13 +115,14 @@ function link(parts,a,b){
   a.pair=b.pair=newId(parts,"PAIR");
 }
 function shapeCheck(data,base,cat){
+  const exact=(obj,fields)=>obj&&Object.keys(obj).sort().join(",")===fields.split(" ").sort().join(",");
   const validId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(x);
   const num=(x,l,h)=>typeof x==="number"&&Number.isFinite(x)&&x>=l&&x<=h;
-  if(!data||data.version!==2||data.revision!==base.revision||typeof data.name!=="string"||!data.name.length||data.name.length>100||
+  if(!exact(data,"version revision name parts guides view")||data.version!==2||data.revision!==base.revision||typeof data.name!=="string"||!data.name.length||data.name.length>100||
     !Array.isArray(data.parts)||!data.parts.length||data.parts.length>200||!Array.isArray(data.guides)||data.guides.length>100)throw Error("試作案の形式または元設計が一致しません");
   const ids=new Set(),pairs=new Map();let balls=0;
   for(const p of data.parts){
-    if(!p||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
+    if(!exact(p,"id side kind x y width height angle pair row column group cap diameter radius direction")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
       !num(p.x,-1000,1000)||!num(p.y,-1000,1000)||!num(p.width,1,200)||!num(p.height,1,200)||!num(p.angle,-360,360)||
       !num(p.radius,0,Math.min(p.width,p.height)/2)||!num(p.direction,-360,360)||
       ![p.row,p.column].every(v=>v===null||Number.isInteger(v)&&num(v,0,99))||typeof p.group!=="string"||p.group.length>64)throw Error("不正な部品");
@@ -134,8 +135,8 @@ function shapeCheck(data,base,cat){
     }else if(p.diameter!==null)throw Error("不正なボール径");
   }
   for(const ps of pairs.values())if(ps.length!==2||ps[0].side===ps[1].side||ps[0].kind!==ps[1].kind)throw Error("不正な左右ペア");
-  for(const g of data.guides)if(!g||!["left","right"].includes(g.side)||!["home","reach"].includes(g.kind)||typeof g.name!=="string"||g.name.length>80||!num(g.x,-1000,1000)||!num(g.y,-1000,1000)||!num(g.radius,0,200))throw Error("不正なガイド");
-  const v=data.view;if(!v||!num(v.gap,0,300)||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
+  for(const g of data.guides)if(!exact(g,"side kind name x y radius")||!["left","right"].includes(g.side)||!["home","reach"].includes(g.kind)||typeof g.name!=="string"||g.name.length>80||!num(g.x,-1000,1000)||!num(g.y,-1000,1000)||!num(g.radius,0,200))throw Error("不正なガイド");
+  const v=data.view;if(!exact(v,"gap px_per_mm zoom")||!num(v.gap,0,300)||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
   return data;
 }
 const api={clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
