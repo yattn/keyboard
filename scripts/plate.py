@@ -131,16 +131,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("coupon", "plate"))
     parser.add_argument("--design", type=Path, default=ROOT / "design")
-    parser.add_argument("--output", type=Path, default=ROOT / "generated" / "cad")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--candidate", type=Path)
     args = parser.parse_args()
     s = settings(args.design)
+    if args.candidate and args.command != "plate":
+        parser.error("--candidate requires plate")
+    args.output = args.output or ROOT / "generated" / ("trial-cad" if args.candidate else "cad")
     if args.command == "coupon":
         for size in s.coupons:
             # Dots in a stem would be replaced by Path.with_suffix.
             label = f"{size:.2f}".replace(".", "p")
             save(coupon(size, s), args.output / f"mx-{label}mm")
     else:
-        parts, diameter = load_parts(args.design)
+        if args.candidate:
+            from scripts.candidate import load_candidate
+            parts, diameter = load_candidate(args.candidate, args.design)
+        else:
+            parts, diameter = load_parts(args.design)
         models = [(side, plate(parts, diameter, side, s)) for side in ("left", "right")]
         for side, shape in models:
             save(shape, args.output / f"prototype-{side}")

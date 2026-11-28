@@ -1,0 +1,175 @@
+"""Independent layout candidates, not a replacement for the official YAML."""
+import argparse
+from dataclasses import asdict
+from hashlib import sha256
+from itertools import combinations
+import json
+from pathlib import Path
+import re
+
+from scripts.calibrate import snapshot
+from scripts.layout import ROOT, Part, number, overlaps, read_yaml
+
+ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
+          "pair", "row", "column", "group", "cap", "diameter", "radius", "direction"}
+
+
+def catalog(design):
+    return read_yaml(design / "catalog.yaml")
+
+
+def revision(design):
+    return sha256(snapshot(design)["revision"].encode()
+                  + (design / "catalog.yaml").read_bytes()).hexdigest()
+
+
+def initial(design):
+    base = snapshot(design)
+    cat = catalog(design)
+    parts = []
+    for p in base["parts"]:
+        ident = p["id"]
+        m = re.fullmatch(r"[LR]_C(\d+)_R(\d+)", ident)
+        match = next((k for k, v in cat["keycaps"].items()
+                      if v == [p["width"], p["height"]]), None)
+        pair = ident[1:] if ident not in ("L_T2", "R_BALL") else None
+        parts.append(dict(p, pair=pair, row=int(m[2]) if m else None,
+                          column=int(m[1]) if m else None,
+                          group="thumb" if p["kind"] == "thumb" else "",
+                          cap=match if p["kind"] in ("key", "thumb") else None,
+                          diameter=base["diameter"] if p["kind"] == "ball" else None,
+                          radius=0, direction=0))
+    return dict(version=2, revision=revision(design), name="Prototype",
+                parts=parts, guides=[], view={"gap": 65, "px_per_mm": 3.78, "zoom": 1})
+
+
+def bounded(value, name, lo, hi):
+    v = number(value, name)
+    if not lo <= v <= hi:
+        raise ValueError(f"{name}: out of range")
+    return v
+
+
+def validate_candidate(data, design):
+    if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "guides", "view"}:
+        raise ValueError("invalid candidate format")
+    if type(data["version"]) is not int or data["version"] != 2 or data["revision"] != revision(design):
+        raise ValueError("candidate version or source revision mismatch")
+    if not isinstance(data["name"], str) or not 1 <= len(data["name"]) <= 100:
+        raise ValueError("invalid candidate name")
+    cat = catalog(design)
+    raw = data["parts"]
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 200:
+        raise ValueError("expected 1..200 parts")
+    parts, ids, pairs = [], set(), {}
+    diameter = 0
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != FIELDS:
+            raise ValueError("invalid part fields")
+        ident, side, kind = item["id"], item["side"], item["kind"]
+        if not isinstance(ident, str) or not ID.fullmatch(ident) or ident in ids:
+            raise ValueError("invalid or duplicate part ID")
+        ids.add(ident)
+        if side not in ("left", "right") or kind not in ("key", "thumb", "palm", "ball"):
+            raise ValueError("invalid side or kind")
+        for k in ("x", "y"):
+            bounded(item[k], k, -1000, 1000)
+        for k in ("width", "height"):
+            bounded(item[k], k, 1, 200)
+        bounded(item["angle"], "angle", -360, 360)
+        bounded(item["direction"], "direction", -360, 360)
+        bounded(item["radius"], "radius", 0, min(item["width"], item["height"])/2)
+        for k in ("row", "column"):
+            if item[k] is not None and (type(item[k]) is not int or not 0 <= item[k] <= 99):
+                raise ValueError("invalid row or column")
+        if not isinstance(item["group"], str) or len(item["group"]) > 64:
+            raise ValueError("invalid group")
+        pair = item["pair"]
+        if pair is not None:
+            if not isinstance(pair, str) or not ID.fullmatch(pair) or kind == "ball":
+                raise ValueError("invalid mirror pair")
+            pairs.setdefault(pair, []).append((side, kind))
+        if kind in ("key", "thumb"):
+            if not isinstance(item["cap"], str) or cat["keycaps"].get(item["cap"]) != [item["width"], item["height"]]:
+                raise ValueError("keycap must use catalog dimensions")
+        elif item["cap"] is not None:
+            raise ValueError("unexpected keycap")
+        if kind == "ball":
+            d = number(item["diameter"], "ball diameter", True)
+            if diameter or side != "right" or d not in cat["ball_diameters_mm"] or item["width"] != item["height"] or item["width"] < d or item["angle"] != 0:
+                raise ValueError("invalid or multiple trackballs")
+            diameter = d
+        elif item["diameter"] is not None:
+            raise ValueError("unexpected diameter")
+        p = Part(**{k: item[k] for k in asdict(Part("", "", "", 0, 0, 1, 1))})
+        p.check()
+        parts.append(p)
+    for pair in pairs.values():
+        if len(pair) != 2 or pair[0][0] == pair[1][0] or pair[0][1] != pair[1][1]:
+            raise ValueError("mirror pair must contain matching kinds on opposite sides")
+    for side in ("left", "right"):
+        if not any(p.side == side and p.kind in ("key", "thumb") for p in parts):
+            raise ValueError(f"{side}: at least one MX key required")
+    for a, b in combinations(parts, 2):
+        if a.side == b.side and overlaps(a, b):
+            raise ValueError(f"overlap: {a.id} / {b.id}")
+    guides = data["guides"]
+    if not isinstance(guides, list) or len(guides) > 100:
+        raise ValueError("invalid guides")
+    for g in guides:
+        if not isinstance(g, dict) or set(g) != {"side", "kind", "name", "x", "y", "radius"} or g["side"] not in ("left", "right") or g["kind"] not in ("home", "reach") or not isinstance(g["name"], str) or len(g["name"]) > 80:
+            raise ValueError("invalid guide")
+        bounded(g["x"], "guide x", -1000, 1000)
+        bounded(g["y"], "guide y", -1000, 1000)
+        bounded(g["radius"], "guide radius", 0, 200)
+    v = data["view"]
+    if not isinstance(v, dict) or set(v) != {"gap", "px_per_mm", "zoom"}:
+        raise ValueError("invalid view")
+    bounded(v["gap"], "display separation", 0, 300)
+    bounded(v["px_per_mm"], "monitor calibration", 0.5, 30)
+    bounded(v["zoom"], "zoom", 0.1, 5)
+    return parts, diameter
+
+
+def load_candidate(path, design):
+    return validate_candidate(json.loads(path.read_text(encoding="utf-8")), design)
+
+
+def editor(design, output):
+    data = json.dumps({"initial": initial(design), "catalog": catalog(design),
+                       "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]},
+                      ensure_ascii=True).replace("<", "\\u003c")
+    scripts = ROOT / "scripts"
+    template = (scripts / "designer.html").read_text(encoding="utf-8")
+    html = template.replace("__DESIGN_DATA__", data)
+    for marker, name in (("__MODEL_JS__", "designer-model.js"), ("__UI_JS__", "designer-ui.js")):
+        html = html.replace(marker, (scripts / name).read_text(encoding="utf-8"))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(html, encoding="utf-8")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("command", choices=("editor", "validate", "example"))
+    p.add_argument("--design", type=Path, default=ROOT / "design")
+    p.add_argument("--output", type=Path)
+    p.add_argument("--input", type=Path, default=ROOT / "generated" / "layout-candidate.json")
+    args = p.parse_args()
+    if args.command == "editor":
+        out = args.output or ROOT / "generated" / "calibration.html"
+        editor(args.design, out)
+        print(out)
+    elif args.command == "example":
+        out = args.output or args.input
+        data = initial(args.design)
+        validate_candidate(data, args.design)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    else:
+        parts, diameter = load_candidate(args.input, args.design)
+        print(f"Trial: {len(parts)} parts, ball {diameter} mm")
+
+
+if __name__ == "__main__":
+    main()
