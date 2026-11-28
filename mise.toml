@@ -46,3 +46,7 @@ run = "sh scripts/run-container.sh python -m scripts.candidate validate"
 [tasks."cad:trial"]
 description = "試作案JSONからSTL/STEPを生成（正式設計は変更しない）"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/layout-candidate.json"
+
+[tasks."cad:trial-a"]
+description = "試作基準AのSTL/STEPを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad"

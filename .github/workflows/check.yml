@@ -50,11 +50,21 @@ jobs:
           sh scripts/run-container.sh python -m scripts.plate plate
           sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/layout-candidate.json
           test -s generated/trial-cad/prototype-left.stl && test -s generated/trial-cad/prototype-right.stl
+          sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad
+          test -s generated/trial-a-cad/prototype-left.stl && test -s generated/trial-a-cad/prototype-right.stl
+          test -s generated/trial-a-cad/prototype-left.step && test -s generated/trial-a-cad/prototype-right.step
       - name: Upload prototype files
         uses: actions/upload-artifact@v4
         with:
           name: prototype-cad
           path: generated/cad/
+          if-no-files-found: error
+
+      - name: Upload trial A files
+        uses: actions/upload-artifact@v4
+        with:
+          name: ergonomic-A-cad
+          path: generated/trial-a-cad/
           if-no-files-found: error
 
       - name: Stage public editor
