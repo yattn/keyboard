@@ -35,6 +35,11 @@ jobs:
           node --test tests_js/test_designer.cjs
       - name: Browser smoke test
         run: python3 tests_js/browser_smoke.py
+      - name: Generate 3D shape editor
+        run: |
+          sh scripts/run-container.sh python -m scripts.shape_preview
+          node --test tests_js/test_shape.cjs
+          python3 tests_js/shape_smoke.py
       - name: Generate trial candidate
         run: |
           sh scripts/run-container.sh python -m scripts.candidate example
@@ -53,6 +58,10 @@ jobs:
           sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad
           test -s generated/trial-a-cad/prototype-left.stl && test -s generated/trial-a-cad/prototype-right.stl
           test -s generated/trial-a-cad/prototype-left.step && test -s generated/trial-a-cad/prototype-right.step
+          sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/orbit40-B.json --output generated/trial-b-cad
+          sh scripts/run-container.sh python -m scripts.orbit_support
+          test -s generated/trial-b-cad/prototype-left.stl && test -s generated/trial-b-cad/prototype-right.stl
+          test -s generated/orbit-support/orbit-support.stl && test -s generated/orbit-support/orbit-support.step
       - name: Upload prototype files
         uses: actions/upload-artifact@v4
         with:
@@ -67,10 +76,21 @@ jobs:
           path: generated/trial-a-cad/
           if-no-files-found: error
 
+      - name: Upload trial B files
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit40-B-cad
+          path: |
+            generated/trial-b-cad/
+            generated/orbit-support/
+          if-no-files-found: error
+
       - name: Stage public editor
         run: |
           mkdir -p generated/pages
           cp generated/calibration.html generated/pages/index.html
+          cp generated/shape.html generated/pages/shape.html
+          test -s generated/pages/shape.html
           touch generated/pages/.nojekyll
           cmp generated/calibration.html generated/pages/index.html
           test -s generated/pages/index.html

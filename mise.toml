@@ -50,3 +50,15 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."cad:trial-a"]
 description = "試作基準AのSTL/STEPを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad"
+
+[tasks."cad:trial-b"]
+description = "Orbit 40mmの試作基準BのSTL/STEPを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/orbit40-B.json --output generated/trial-b-cad"
+
+[tasks."cad:orbit-support"]
+description = "Orbit 40mmの3点支持テスト片を生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.orbit_support"
+
+[tasks."calibrate:3d"]
+description = "3D形状調整HTMLを生成"
+run = "sh scripts/run-container.sh python -m scripts.shape_preview"

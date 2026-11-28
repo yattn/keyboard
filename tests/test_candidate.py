@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import initial, editor, validate_candidate
+from scripts.candidate import initial, editor, validate_candidate, compatible_revisions, revision
 from scripts.layout import ROOT
 
 
@@ -25,6 +25,16 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(by_id["L_T2"]["pair"], by_id["R_T0"]["pair"])
         self.assertEqual(by_id["L_T1"]["pair"], by_id["R_T1"]["pair"])
         self.assertNotEqual(by_id["L_T1"]["pair"], by_id["L_T2"]["pair"])
+
+    def test_orbit_trials_and_compatibility(self):
+        a = json.loads((ROOT / "trials/ergonomic-A.json").read_text(encoding="utf-8"))
+        b = json.loads((ROOT / "trials/orbit40-B.json").read_text(encoding="utf-8"))
+        self.assertIn(a["revision"], compatible_revisions(self.design))
+        self.assertEqual(b["revision"], revision(self.design))
+        self.assertEqual(validate_candidate(a, self.design)[1], 34)
+        self.assertEqual(validate_candidate(b, self.design)[1], 40)
+        self.assertEqual([p for p in a["parts"] if p["kind"] != "ball"],
+                         [p for p in b["parts"] if p["kind"] != "ball"])
 
     def test_variable_parts_and_diameter(self):
         self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R0"]

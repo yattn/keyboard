@@ -24,6 +24,17 @@ def revision(design):
                   + (design / "catalog.yaml").read_bytes()).hexdigest()
 
 
+# The 40mm addition changes only the catalog; geometry and old dimensions are identical.
+# Bind compatibility to the exact source hashes, not to arbitrary old designs.
+COMPATIBLE_REVISIONS = {
+    "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215": ("72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976",),
+}
+
+
+def compatible_revisions(design):
+    return COMPATIBLE_REVISIONS.get(revision(design), ())
+
+
 def initial(design):
     base = snapshot(design)
     cat = catalog(design)
@@ -56,7 +67,7 @@ def bounded(value, name, lo, hi):
 def validate_candidate(data, design):
     if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "guides", "view"}:
         raise ValueError("invalid candidate format")
-    if type(data["version"]) is not int or data["version"] != 2 or data["revision"] != revision(design):
+    if type(data["version"]) is not int or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
         raise ValueError("candidate version or source revision mismatch")
     if not isinstance(data["name"], str) or not 1 <= len(data["name"]) <= 100:
         raise ValueError("invalid candidate name")
@@ -140,6 +151,7 @@ def load_candidate(path, design):
 
 def editor(design, output):
     data = json.dumps({"initial": initial(design), "catalog": catalog(design),
+                       "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
