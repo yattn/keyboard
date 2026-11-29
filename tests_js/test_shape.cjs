@@ -3,13 +3,15 @@ const assert = require("node:assert/strict");
 const S = require("../scripts/shape-model.js");
 const Designer = require("../scripts/designer-model.js");
 const { parts } = require("../trials/orbit40-B.json");
+const axis = 95.25; // same mirror coordinate as the trial fixtures
+const layout = (parts, dims) => S.layout(parts, dims, axis);
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " ≠ " + b);
 
 test("rounded outlines keep the part footprints and the requested outside dimensions", () => {
   const before = JSON.stringify(parts);
-  const model = S.layout(parts, S.defaults);
-  const expanded = S.layout(parts, { ...S.defaults, side: 8, front: 10 });
+  const model = layout(parts, S.defaults);
+  const expanded = layout(parts, { ...S.defaults, side: 8, front: 10 });
   for (const [i, half] of model.halves.entries()) {
     const vertices = half.members.flatMap(p => p.kind === "ball"
       ? S.circle(p.x, p.y, p.width / 2) : Designer.corners(p));
@@ -39,7 +41,7 @@ test("combined depth keeps the imported front/back offset when possible", () => 
 });
 
 test("ball clearance and the opening through the plate use the full sphere", () => {
-  const m = S.layout(parts, S.defaults);
+  const m = layout(parts, S.defaults);
   assert.equal(m.exposure, 16);
   assert.equal(m.ballBottom, 4);
   assert.equal(m.ballAboveKeys, 4);
@@ -47,14 +49,14 @@ test("ball clearance and the opening through the plate use the full sphere", () 
   const center = m.ballBottom + r;
   close(S.ballOpening(m, m.d.height - 1.6, m.d.height),
     Math.sqrt(r ** 2 - (m.d.height - 1.6 - center) ** 2) + .45);
-  assert.equal(S.layout(parts, { ...S.defaults, exposure: 55 }).exposure, 40);
-  assert.equal(S.layout(parts, { ...S.defaults, height: 12, exposure: 4 }).ballBottom, -24);
-  assert.equal(S.layout(parts.filter(p => p.kind !== "ball"), S.defaults).ballBottom, null);
+  assert.equal(layout(parts, { ...S.defaults, exposure: 55 }).exposure, 40);
+  assert.equal(layout(parts, { ...S.defaults, height: 12, exposure: 4 }).ballBottom, -24);
+  assert.equal(layout(parts.filter(p => p.kind !== "ball"), S.defaults).ballBottom, null);
 });
 
 test("a one-sided layout fits from its own outline", () => {
   const rightOnly = parts.filter(part => part.side === "right");
-  const model = S.layout(rightOnly, S.defaults);
+  const model = layout(rightOnly, S.defaults);
   assert.equal(model.halves.length, 1);
   assert.equal(model.halves[0].side, "right");
   assert.equal(model.halves[0].x0 + model.halves[0].dx, 0);
@@ -64,7 +66,7 @@ test("a one-sided layout fits from its own outline", () => {
 
 test("balanced C preview uses the agreed geometry and dimensions", () => {
   const c = require("../trials/balanced-C.json");
-  const m = S.layout(c.candidate.parts, c.dimensions);
+  const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.height, 20);
   assert.equal(m.exposure, 25);
   assert.equal(m.ballBottom, 5);
@@ -72,4 +74,42 @@ test("balanced C preview uses the agreed geometry and dimensions", () => {
   assert.equal(m.ball.x, 27.35);
   assert.equal(m.ball.y, 89.4);
   assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
+});
+
+
+test("case outlines are exact mirrors even for asymmetric part placement", () => {
+  const c = require("../trials/balanced-C.json");
+  // Deliberately extend the left-only key and right ball in different directions.
+  const asymmetric = c.candidate.parts.map(p => p.id === "L_T0"
+    ? { ...p, y: p.y + 35 } : p.id === "R_BALL"
+    ? { ...p, x: p.x + 5, width: 55, height: 55 } : p);
+  const before = JSON.stringify(asymmetric);
+  for (const members of [c.candidate.parts, asymmetric]) {
+    for (const d of [c.dimensions, { ...c.dimensions, side: 7, front: 9, back: 2 }]) {
+      const [l, r] = layout(members, d).halves;
+      close(l.width, r.width);
+      close(l.depth, r.depth);
+      close(l.y0, r.y0);
+      close(l.y1, r.y1);
+      assert.deepEqual(r.outline, l.outline.slice().reverse().map(([x,y]) => [axis-x,y]));
+      const center = (l.x1 + l.dx + r.x0 + r.dx) / 2;
+      for (const [i, [x,y]] of l.outline.entries()) {
+        const [rx,ry] = r.outline[r.outline.length - i - 1];
+        close(x + l.dx + rx + r.dx, 2 * center);
+        close(y, ry);
+      }
+      for (const half of [l,r]) {
+        for (const p of half.members) {
+          const points = p.kind === "ball" ? S.circle(p.x,p.y,p.width/2) : Designer.corners(p);
+          for (const [i,[x,y]] of half.outline.entries()) {
+            const [u,v] = half.outline[(i+1)%half.outline.length];
+            assert.ok(points.every(([a,b]) => (u-x)*(b-y)-(v-y)*(a-x) >= -1e-8));
+          }
+        }
+      }
+      assert.equal(l.members.filter(p => p.kind === "ball").length, 0);
+      assert.equal(r.members.filter(p => p.kind === "ball").length, 1);
+    }
+  }
+  assert.equal(JSON.stringify(asymmetric), before);
 });
