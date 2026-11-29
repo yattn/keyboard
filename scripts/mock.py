@@ -208,7 +208,7 @@ class Mock:
                 faces.extend([[a+i, a+j, b+j], [a+i, b+j, b+i]])
         faces.extend([[4, 5, 6], [4, 6, 7], [12, 14, 13], [12, 15, 14]])
         mesh = trimesh.Trimesh(vertices, faces, process=True)
-        mesh.fix_normals()
+        # Face winding is explicit; no optional scipy-based repair is needed.
         mesh.apply_transform(trimesh.transformations.rotation_matrix(
             math.pi-math.radians(self.tilt), [1, 0, 0]))
         return origin(mesh)
