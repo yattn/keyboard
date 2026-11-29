@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from scripts.candidate import initial, catalog, compatible_revisions, validate_candidate
+from scripts.candidate import default_shape, catalog, compatible_revisions, validate_candidate
 from scripts.layout import ROOT, read_yaml
 
 
@@ -15,8 +15,10 @@ def generate(output):
         data = json.loads((ROOT / "trials" / filename).read_text(encoding="utf-8"))
         validate_candidate(data, design)
         trials[name] = data
+    default = default_shape(design)
+    trials["C"] = default["candidate"]
     case = read_yaml(design / "case.yaml")
-    boot = dict(initial=initial(design), catalog=catalog(design),
+    boot = dict(initial=default["candidate"], default_dimensions=default["dimensions"], catalog=catalog(design),
                 compatible=compatible_revisions(design), trials=trials,
                 build_volume=case["printer_build_volume_mm"],
                 switch_cutout=case["prototype_plate"]["switch_cutout_mm"])
