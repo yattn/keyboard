@@ -49,7 +49,7 @@ mise run env
 mise run calibrate
 ```
 
-`generated/calibration.html` をFirefoxで開く。自由配置、左右連動、実寸校正、紙上試作に対応する。2D・3D共通の `keyboard-shape.json` を保存し、CAD用に `generated/layout-candidate.json` に置く。
+`generated/calibration.html` をFirefoxで開く。自由配置、左右連動、実寸校正、紙上試作に対応する。2D・3D共通の `keyboard-shape.json` を `generated/` に保存する。旧 `generated/layout-candidate.json` は新しいファイルがない場合に使用する。
 
 ```sh
 mise run calibrate:validate

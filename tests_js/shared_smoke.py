@@ -13,7 +13,18 @@ three = Path("generated/shape.html").read_text()
 scripts = [
     ("2d", two, """
 const next=snapshot();next.candidate.name="C3 round trip";
-next.candidate.parts[0].angle=2;next.dimensions.height=23;
+const rows=[
+[[1.1642,19.1554],[1.1642,38.4554],[1.1642,57.7554]],
+[[22.12,15.0772],[21.4465,34.3654],[20.7729,53.6537]],
+[[43.5334,14.1448],[42.0192,33.3853],[40.5049,52.6258]],
+[[64.6349,13.1178],[62.4501,32.2937],[60.2653,51.4697]],
+[[85.0586,18.2359],[82.2059,37.3239],[79.3531,56.4119]],
+[[104.3603,27.0731],[101.0089,46.0799],[97.6575,65.0867]]];
+for(const p of next.candidate.parts.filter(p=>p.kind==="key")){
+ const [x,y]=rows[p.column][p.row-1],a=[0,2,4.5,6.5,8.5,10][p.column];
+ Object.assign(p,{x:p.side==="left"?x:M.round(axis-x),y,angle:p.side==="left"?a:-a});
+}
+next.dimensions.height=23;
 next.palm_caps={left:"B",right:"B"};
 const transfer=new DataTransfer();
 transfer.items.add(new File([JSON.stringify(next)],"keyboard-shape.json",{type:"application/json"}));
@@ -35,7 +46,7 @@ $("palm-cap").value="D";$("palm-cap").dispatchEvent(new Event("change"));
 if(!persist())throw Error("3D save");
 """),
     ("2d-return", two, """
-if(data.name!=="C3 round trip"||dimensions.height!==24||palmPreset!=="D"||data.parts[0].angle!==2||Math.abs(data.parts[0].x-base.parts[0].x-.5)>1e-8)throw Error("3D to 2D");
+if(data.name!=="C3 round trip"||dimensions.height!==24||palmPreset!=="D"||data.parts.find(p=>p.id==="L_C5_R2").angle!==10||Math.abs(data.parts[0].x-1.6642)>1e-8)throw Error("3D to 2D");
 let blob,filename;
 const url=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;
 URL.createObjectURL=b=>{blob=b;return url(b)};

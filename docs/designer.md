@@ -53,12 +53,12 @@ generated/calibration.html をブラウザで開く。ローカルHTMLの利用�
 ```sh
 # CADイメージ未構築・更新時
 mise run cad:env
-# 保存した keyboard-shape.json を generated/layout-candidate.json に置いてから
+# 保存した keyboard-shape.json を generated/ に置いてから
 mise run calibrate:validate
 mise run cad:trial
 ```
 
-共通JSON・旧配列v2のどちらも受け付け、配列のみを使用する。generated/trial-cad/ にSTL/STEPを生成。両側に1個以上のMXキーが必要で、同じ側の部品干渉・規格外の寸法・古い設計からの試作案を拒否する。CADで角穴間の材料幅・造形範囲・ソリッドを検証する。矩形の試作板、MX角穴、PALMとボールの浅い輪郭のみ。PALMの押下機構・ボール支持機構・スタビライザー・PCB・回路は含まない。試作案に問題があってもJSONとして保存できるがCADは生成できない。
+共通JSON・旧配列v2のどちらも受け付け、配列のみを使用する。generated/keyboard-shape.json がなければ旧 generated/layout-candidate.json を使う。generated/trial-cad/ にSTL/STEPを生成。両側に1個以上のMXキーが必要で、同じ側の部品干渉・規格外の寸法・古い設計からの試作案を拒否する。CADで角穴間の材料幅・造形範囲・ソリッドを検証する。矩形の試作板、MX角穴、PALMとボールの浅い輪郭のみ。PALMの押下機構・ボール支持機構・スタビライザー・PCB・回路は含まない。試作案に問題があってもJSONとして保存できるがCADは生成できない。
 
 正式な配列・既存のcad:plate・旧v1のcalibrate:applyは変更しない。試作案を採用すると決めた段階で別PRを作り、正式仕様に反映する。
 

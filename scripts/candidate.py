@@ -195,20 +195,24 @@ def main():
     p.add_argument("command", choices=("editor", "validate", "example"))
     p.add_argument("--design", type=Path, default=ROOT / "design")
     p.add_argument("--output", type=Path)
-    p.add_argument("--input", type=Path, default=ROOT / "generated" / "layout-candidate.json")
+    p.add_argument("--input", type=Path)
     args = p.parse_args()
     if args.command == "editor":
         out = args.output or ROOT / "generated" / "calibration.html"
         editor(args.design, out)
         print(out)
     elif args.command == "example":
-        out = args.output or args.input
-        data = default_candidate(args.design)
-        validate_candidate(data, args.design)
+        out = args.output or args.input or ROOT / "generated/keyboard-shape.json"
+        data = default_shape(ROOT / "design")
+        data["candidate"] = default_candidate(args.design)
+        validate_candidate(data["candidate"], args.design)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     else:
-        parts, diameter = load_candidate(args.input, args.design)
+        path = args.input or ROOT / "generated/keyboard-shape.json"
+        if args.input is None and not path.exists():
+            path = ROOT / "generated/layout-candidate.json"
+        parts, diameter = load_candidate(path, args.design)
         print(f"Trial: {len(parts)} parts, ball {diameter} mm")
 
 
