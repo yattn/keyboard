@@ -2,3 +2,6 @@
 numpy==2.3.5
 shapely==2.1.2
 trimesh==4.11.1
+
+# Lightweight graph backend for connected-solid validation.
+networkx==3.6.1
