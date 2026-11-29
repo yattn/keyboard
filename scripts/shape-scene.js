@@ -26,6 +26,10 @@ const ShapeView = (() => {
     result.ball = new T.MeshPhysicalMaterial({
       color: color.ball, roughness: .25, metalness: .08, clearcoat: .75, clearcoatRoughness: .18,
     });
+    // A flat cap at 0 mm sits on the plate. Bias its depth to keep it visible.
+    result.palm.polygonOffset = true;
+    result.palm.polygonOffsetFactor = -1;
+    result.palm.polygonOffsetUnits = -1;
     result.section = new T.MeshBasicMaterial({ color: 0x126191, toneMapped: false });
     result.sectionEdge = new T.MeshBasicMaterial({ color: 0x53c8ff, toneMapped: false });
     result.cut = new T.MeshBasicMaterial({ color: 0x70777e, toneMapped: false });
@@ -41,7 +45,10 @@ const ShapeView = (() => {
 
   function profile(rings) {
     const n = rings[0].points.length;
-    const positions = rings.flatMap(ring => ring.points.flatMap(([x, y]) => [x, ring.height, y]));
+    const positions = rings.flatMap(({ points, height }) => {
+      const heightAt = typeof height === "function" ? height : () => height;
+      return points.flatMap(([x, y]) => [x, heightAt(y), y]);
+    });
     const triangles = [];
     for (let level = 0; level < rings.length - 1; level++) {
       for (let i = 0; i < n; i++) {
@@ -165,18 +172,18 @@ const ShapeView = (() => {
   }
 
   function palmPad(part, model, mat) {
-    const { d } = model;
+    const { scale, heightAt, frontHeight } = model.palms.get(part.id);
     const radius = Math.max(.06, part.radius);
     const points = S.roundedRect(-part.width / 2, -part.height / 2, part.width / 2, part.height / 2, radius);
-    const top = Math.max(.035, d.palm);
-    const scale = 1 - Math.min(.045, top * .025);
+    // Below-plate surfaces remain at their requested height for inspection.
+    const bottom = Math.min(0, frontHeight - .035);
     const cap = profile([
-      { points, height: 0 },
-      { points, height: top * .72 },
-      { points: points.map(([x, y]) => [x * scale, y * scale]), height: top },
+      { points, height: bottom },
+      { points, height: y => bottom + .72 * (heightAt(y * scale) - bottom) },
+      { points: points.map(([x, y]) => [x * scale, y * scale]), height: heightAt },
     ]);
     const pad = makeMesh(cap, mat.palm);
-    pad.position.set(part.x, d.height, part.y);
+    pad.position.set(part.x, model.d.height, part.y);
     pad.rotation.y = -S.radians(part.angle);
     return pad;
   }

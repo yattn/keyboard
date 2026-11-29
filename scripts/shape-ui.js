@@ -12,6 +12,7 @@ const canvas = $("scene");
 const plan = $("plan");
 const fields = new Map();
 let source = "C", candidate = validate(boot.trials.C), imported = null;
+let palmPreset = S.defaultPalmPreset;
 let dims = { ...defaultDimensions }, focus = "both", section = false, previousAxis;
 let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
 
@@ -34,7 +35,11 @@ function designDraft() {
 function readShape(data) {
   if (data?.version !== 1 || !data.candidate || !data.dimensions ||
       typeof data.dimensions !== "object" || Array.isArray(data.dimensions)) throw Error("寸法JSONの形式が違います");
-  return { candidate: validate(data.candidate), dimensions: S.dimensions(data.dimensions) };
+  return {
+    candidate: validate(data.candidate),
+    dimensions: S.dimensions(data.dimensions),
+    palmPreset: S.readPalmPreset(data.palm_caps),
+  };
 }
 
 function showImported(data) {
@@ -50,6 +55,7 @@ function restore() {
       const state = readShape(saved);
       candidate = state.candidate;
       dims = state.dimensions;
+      palmPreset = state.palmPreset;
       source = sourceKeys.includes(saved.source) ? saved.source : "imported";
       if (source === "imported") showImported(candidate);
       break;
@@ -70,7 +76,7 @@ function restore() {
 }
 
 function output() {
-  return { version: 1, candidate, dimensions: dims };
+  return { version: 1, candidate, dimensions: dims, palm_caps: { left: palmPreset, right: palmPreset } };
 }
 
 function persist() {
@@ -152,6 +158,15 @@ function configureFields() {
   const [endMin, endMax] = S.spec.front;
   makeField("depth", "奥行きの余白", 2 * endMin, 2 * endMax, d => d.front + d.back, S.setDepth, "fields");
   for (const key of ["front", "back", "key", "palm", "exposure", "gap"]) direct(key, "advanced");
+  for (const [id, cap] of Object.entries(S.palmPresets)) {
+    $("palm-cap").add(new Option(id + " · " + cap.label + " (" + cap.angle + "°)", id));
+  }
+  syncFields();
+}
+
+function resetDimensions() {
+  dims = { ...defaultDimensions };
+  palmPreset = S.defaultPalmPreset;
   syncFields();
 }
 
@@ -187,6 +202,8 @@ function updateStats() {
   if (ball && dims.exposure > ball.diameter) warnings.push(["球の露出は球径までに制限されます"]);
   if (ball && ballBottom < 0) warnings.push(["球がケース底面より下に出ます", "error"]);
   else if (ball && ballBottom < 5) warnings.push(["球底とケース底の差が5 mm未満です"]);
+  const lowPalms = [...model.palms].filter(([, surface]) => surface.frontHeight < 0).map(([id]) => id);
+  if (lowPalms.length) warnings.push(["PALMの接触面がプレートより下に入ります（" + lowPalms.join("、") + "）", "error"]);
   const [maxW, maxD, maxH] = boot.build_volume;
   if (model.halves.some(half => half.width > maxW || half.depth > maxD || dims.height > maxH)) {
     warnings.push(["ケース外形が造形範囲 " + boot.build_volume.join(" × ") + " mm を超えます"]);
@@ -244,6 +261,8 @@ function updatePreset(view) {
 }
 
 function updateControls() {
+  $("palm-controls").hidden = !model.palms.size;
+  $("palm-cap").value = palmPreset;
   const shown = section ? "right" : model.halves.length === 1 ? model.halves[0].side : focus;
   for (const button of $("focus").querySelectorAll("button")) {
     const side = button.dataset.half;
@@ -261,7 +280,7 @@ function updateControls() {
 function applyModel(fit = false) {
   cancelAnimationFrame(drawFrame);
   drawFrame = 0;
-  model = S.layout(candidate.parts, dims, boot.mirror_axis);
+  model = S.layout(candidate.parts, dims, boot.mirror_axis, palmPreset);
   if (!model.ball) section = false;
   if (focus !== "both" && !model.halves.some(half => half.side === focus)) focus = "both";
   updateStats();
@@ -315,21 +334,22 @@ function bindControls() {
     const value = event.target.value;
     try {
       const next = value === "draft" ? designDraft() : value === "imported" ? imported : validate(boot.trials[value]);
-      if (value === "C") {
-        dims = { ...defaultDimensions };
-        syncFields();
-      }
+      if (value === "C") resetDimensions();
       updateCandidate(next, value);
     } catch (error) {
       $("source").value = source;
       note(error.message);
     }
   });
-  $("reset").addEventListener("click", () => {
-    dims = { ...defaultDimensions };
-    syncFields();
+  $("palm-cap").addEventListener("change", event => {
+    palmPreset = event.target.value;
     applyModel();
-    if (persist()) note("寸法を初期値に戻しました");
+    persist();
+  });
+  $("reset").addEventListener("click", () => {
+    resetDimensions();
+    applyModel();
+    if (persist()) note("寸法とPALMキャップを初期値に戻しました");
   });
   for (const view of views) $(view).addEventListener("click", () => viewer.preset(view));
   for (const button of $("focus").querySelectorAll("button")) {
@@ -355,8 +375,11 @@ function bindControls() {
       if (!file) return;
       if (file.size > 2_000_000) throw Error("JSONファイルが大きすぎます");
       const json = JSON.parse(await file.text());
-      const state = json?.version === 1 ? readShape(json) : { candidate: validate(json), dimensions: dims };
+      const state = json?.version === 1 ? readShape(json) : {
+        candidate: validate(json), dimensions: dims, palmPreset: S.readPalmPreset(),
+      };
       dims = state.dimensions;
+      palmPreset = state.palmPreset;
       showImported(state.candidate);
       syncFields();
       updateCandidate(state.candidate, "imported");

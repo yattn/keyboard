@@ -111,6 +111,10 @@ h1, h2, p { margin: 0; }
   gap: 5px 10px; margin: 0 0 13px;
 }
 .field label { font-size: 13px; }
+.palm-controls {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 6px 10px; margin-top: 13px;
+}
 .number {
   position: relative; display: flex; align-items: center; background: #1a1a1a;
   border: 1px solid #363636; border-radius: 6px;
@@ -234,10 +238,14 @@ td[data-edited="true"] { color: #ffbc7e; }
       <div class="panel-head"><h2>ケース寸法</h2><button id="reset" type="button">初期値に戻す</button></div>
       <div id="fields"></div>
       <p class="hint">左右の外形は自動で対称になります。余白は共通外周に足す寸法の合計。</p>
+      <div class="palm-controls" id="palm-controls" hidden>
+        <label for="palm-cap">PALMキャップ</label>
+        <select id="palm-cap"></select>
+      </div>
       <details>
         <summary>細かい調整</summary>
         <div id="advanced"></div>
-        <p class="hint">キー・PALM・ボールの高さはプレート上面から。</p>
+        <p class="hint">高さはプレート上面から。PALMは接触面の中央が基準。</p>
       </details>
     </section>
     <section class="panel">
