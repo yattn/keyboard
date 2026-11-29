@@ -178,6 +178,9 @@ test("D36 screens the reference MX envelope through the full stroke", () => {
   assert.ok(s.fit.minimumHeight > 14 && s.fit.minimumHeight < 15);
   const raised = S.layout(c.candidate.parts, { ...c.dimensions, palm: 15 }, axis, "D");
   assert.ok(raised.palms.get("L_PALM").fit.housingClearance > 0);
+  close(raised.palms.get("L_PALM").fit.minimumHeight, s.fit.minimumHeight);
+  const flush = S.layout(c.candidate.parts, { ...c.dimensions, palm: 0 }, axis, "D");
+  close(flush.palms.get("L_PALM").fit.minimumHeight, s.fit.minimumHeight);
   const shallow = S.layout(c.candidate.parts, { ...c.dimensions, height: 12 }, axis, "D");
   close(shallow.palms.get("L_PALM").fit.pinClearance, 1.2);
 });

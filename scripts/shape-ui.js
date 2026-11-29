@@ -7,12 +7,13 @@ const M = DesignerModel;
 const views = ["iso", "top", "front", "right"];
 const sourceKeys = ["C", "B", "A", "draft", "imported"];
 const defaultDimensions = S.dimensions(boot.default_dimensions);
+const defaultPalm = S.readPalmPreset(boot.default_palm_caps);
 const storageKey = "keyboard-shape-v1:" + boot.initial.revision;
 const canvas = $("scene");
 const plan = $("plan");
 const fields = new Map();
 let source = "C", candidate = validate(boot.trials.C), imported = null;
-let palmPreset = S.defaultPalmPreset, palmPressed = false;
+let palmPreset = defaultPalm, palmPressed = false;
 let dims = { ...defaultDimensions }, focus = "both", section = false, previousAxis;
 let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
 
@@ -166,7 +167,7 @@ function configureFields() {
 
 function resetDimensions() {
   dims = { ...defaultDimensions };
-  palmPreset = S.defaultPalmPreset;
+  palmPreset = defaultPalm;
   palmPressed = false;
   syncFields();
 }

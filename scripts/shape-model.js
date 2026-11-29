@@ -54,11 +54,19 @@ function palmFit(part, surface, caseHeight) {
   const stemClearance = surface.heightAt(Math.min(depth, mx.stem) / 2) - mx.roof - mx.stemTop;
   const housingClearance = surface.heightAt(Math.min(depth, mx.housing) / 2) - mx.roof - mx.travel - mx.housingTop;
   const plateClearance = surface.frontHeight - mx.roof - mx.travel;
+  // Any feasible height exceeds the point at which the cap scale saturates.
+  // Calculate the lower bound independently of the currently displayed height.
+  const slope = surface.heightAt(0) - surface.heightAt(1);
+  const fitDepth = part.height * .955;
+  const minimumHeight = Math.max(
+    mx.stemTop + mx.roof + slope * Math.min(fitDepth, mx.stem) / 2,
+    mx.housingTop + mx.travel + mx.roof + slope * Math.min(fitDepth, mx.housing) / 2,
+    mx.travel + mx.roof + slope * fitDepth / 2);
   const pcbClearance = caseHeight - mx.pcbDepth - mx.pcbThickness - mx.floor;
   const pinClearance = caseHeight - mx.pinDepth - mx.floor;
   return { stemClearance, housingClearance, plateClearance, pcbClearance, pinClearance,
     stemCovered: Math.min(depth, width) >= mx.stem,
-    minimumHeight: surface.heightAt(0) + Math.max(0, -stemClearance, -housingClearance, -plateClearance) };
+    minimumHeight };
 }
 
 function dimensions(input) {

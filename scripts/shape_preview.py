@@ -18,7 +18,7 @@ def generate(output):
     default = default_shape(design)
     trials["C"] = default["candidate"]
     case = read_yaml(design / "case.yaml")
-    boot = dict(initial=default["candidate"], default_dimensions=default["dimensions"], catalog=catalog(design),
+    boot = dict(initial=default["candidate"], default_dimensions=default["dimensions"], default_palm_caps=default["palm_caps"], catalog=catalog(design),
                 compatible=compatible_revisions(design), trials=trials,
                 mirror_axis=5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
                 build_volume=case["printer_build_volume_mm"],
