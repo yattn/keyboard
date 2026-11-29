@@ -1,39 +1,91 @@
-"""Smoke test generated 3D editor without WebGL."""
+"""Exercise the generated WebGL editor and its non-WebGL fallback."""
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
 source = Path("generated/shape.html").read_text(encoding="utf-8")
+chrome = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
+if not chrome:
+    raise SystemExit("Set CHROME_BIN to a Chromium browser executable.")
+
 test = r"""
 <script>
 try {
- function check(ok,name){if(!ok)throw Error(name)}
- check(candidate.parts.length===44,"trial B");
- check(Number(c.dataset.faces)>700,"canvas geometry");
- const before=JSON.stringify(candidate.parts);
- $("dim-height").value="18";$("dim-height").dispatchEvent(new Event("input"));
- check(dims.height===18&&$("warning").textContent.includes("下に出る"),"height warning");
- $("dim-exposure").value="25";$("dim-exposure").dispatchEvent(new Event("input"));
- check($("stats").textContent.includes("3.0 mm"),"ball clearance");
- check(JSON.stringify(candidate.parts)===before,"layout unchanged");
- $("source").value="A";$("source").dispatchEvent(new Event("change"));
- check(candidate.parts.find(p=>p.kind==="ball").diameter===34,"switch A");
- $("top").click();$("half").value="left";$("half").dispatchEvent(new Event("change"));
- check(Number(c.dataset.faces)<700,"left mode");
- $("reset").click();check(dims.height===28,"reset");
- const saved=JSON.parse(localStorage.getItem(key));check(saved.dimensions.height===28,"persist");
- document.body.dataset.smoke="PASS";
-} catch(e){document.body.dataset.smoke="FAIL "+e.message}
+  function check(ok, label) { if (!ok) throw Error(label); }
+  function input(id, value) {
+    $(id).value = value;
+    $(id).dispatchEvent(new Event("input"));
+    applyModel();
+  }
+  const expectedWebGL = __EXPECT_WEBGL__;
+  check(gpu === expectedWebGL, "renderer");
+  check(candidate.parts.length === 44 && model.ball.diameter === 40, "trial B");
+  check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
+
+  const before = JSON.stringify(candidate.parts);
+  const width = model.halves[0].width;
+  input("value-width", 14);
+  check(Math.abs(model.halves[0].width - width - 6) < 1e-8, "numeric input and width");
+  input("dim-height", 18);
+  check($("warning").textContent.includes("下に出ます"), "height warning");
+  input("dim-exposure", 25);
+  check($("ball-clearance").textContent === "+3.0 mm", "ball clearance");
+  check(JSON.stringify(candidate.parts) === before, "layout unchanged");
+
+  if (gpu) {
+    $("top").click();
+    viewer.draw();
+    check($("top").getAttribute("aria-pressed") === "true", "top preset");
+    check(viewer.renderer.info.render.triangles > 1000, "WebGL triangles");
+    const half = model.halves[1];
+    const ball = model.ball;
+    const position = new Shape3D.Vector3(ball.x + half.dx, dims.height + model.exposure, ball.y);
+    position.project(viewer.camera);
+    const gl = viewer.renderer.getContext();
+    const pixel = new Uint8Array(4);
+    gl.readPixels(Math.round((position.x + 1) * gl.drawingBufferWidth / 2),
+      Math.round((position.y + 1) * gl.drawingBufferHeight / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    check(pixel[2] > pixel[0] + 30 && pixel[3] > 0, "rendered trackball");
+
+    document.querySelector('[data-half="left"]').click();
+    check(viewer.halves.length === 1 && viewer.halves[0].side === "left", "left view");
+    $("section").click();
+    check(section && viewer.halves[0].side === "right" && viewer.renderer.clippingPlanes.length === 1, "section");
+    $("section").click();
+    check(!section && viewer.halves[0].side === "left", "return from section");
+  } else {
+    check(!plan.hidden && !($("fallback").hidden) && $("section").disabled, "2D fallback");
+  }
+
+  $("source").value = "A";
+  $("source").dispatchEvent(new Event("change"));
+  check(model.ball.diameter === 34, "switch A");
+  $("reset").click();
+  check(dims.height === 28, "reset");
+  const saved = readShape(JSON.parse(localStorage.getItem(storageKey)));
+  check(saved.dimensions.height === 28 && saved.candidate.parts.length === 44, "compatible persistence");
+  document.body.dataset.smoke = "PASS";
+} catch (error) {
+  document.body.dataset.smoke = "FAIL " + error.message;
+}
 </script>
 """
 with tempfile.TemporaryDirectory() as tmp:
-    p=Path(tmp)/"shape.html"
-    p.write_text(source.replace("</body>",test+"</body>"),encoding="utf-8")
-    r=subprocess.run(["google-chrome","--headless","--no-sandbox","--disable-gpu",
-                      "--user-data-dir="+str(Path(tmp)/"profile"),"--dump-dom",p.as_uri()],
-                     capture_output=True,text=True,timeout=45)
-    if r.returncode or 'data-smoke="PASS"' not in r.stdout:
-        print(r.stderr[-2000:])
-        print(next((s for s in r.stdout.splitlines() if "<body" in s),"no body"))
-        raise SystemExit("3D browser smoke failed")
-    print("3D browser smoke: PASS")
+    for webgl in (True, False):
+        mode = "webgl" if webgl else "fallback"
+        path = Path(tmp) / (mode + ".html")
+        html = test.replace("__EXPECT_WEBGL__", str(webgl).lower())
+        path.write_text(source.replace("</body>", html + "</body>"), encoding="utf-8")
+        flags = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] if webgl else ["--disable-webgl"]
+        result = subprocess.run(
+            [chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", *flags,
+             "--user-data-dir=" + str(Path(tmp) / mode), "--dump-dom", path.as_uri()],
+            capture_output=True, text=True, timeout=45,
+        )
+        if result.returncode or 'data-smoke="PASS"' not in result.stdout:
+            print(result.stderr[-2000:])
+            print(next((line for line in result.stdout.splitlines() if "<body" in line), "no body"))
+            raise SystemExit("3D browser smoke failed: " + mode)
+        print("3D browser smoke: " + mode + " PASS")

@@ -1,86 +1,392 @@
-/* Dependency-free orthographic Canvas preview. */
 "use strict";
-const $=id=>document.getElementById(id),boot=JSON.parse($("boot").textContent),S=ShapeModel,M=DesignerModel;
-const c=$("scene"),ctx=c.getContext("2d"),key="keyboard-shape-v1:"+boot.initial.revision;
-let source="B",candidate=M.upgradeRevision(boot.trials.B,boot.initial,boot.catalog,boot.compatible),dims={...S.defaults},yaw=-.25,pitch=.85,zoom=1,drag=null,imported=null;
-function note(s){$("notice").textContent=s}
-function validate(data){const p=M.upgradeRevision(data,boot.initial,boot.catalog,boot.compatible);if(!["left","right"].every(s=>p.parts.some(q=>q.side===s)))throw Error("左右の部品が必要");return p}
-function draft(){
- for(const r of [boot.initial.revision,...boot.compatible]){
-  const raw=localStorage.getItem("keyboard-designer-v2:"+r);
-  if(raw)return validate(JSON.parse(raw).draft);
- }
- throw Error("2D保存案がありません。JSON読込も利用できます");
+
+const $ = id => document.getElementById(id);
+const boot = JSON.parse($("boot").textContent);
+const S = ShapeModel;
+const M = DesignerModel;
+const views = ["iso", "top", "front", "right"];
+const sourceKeys = ["B", "A", "draft", "imported"];
+const storageKey = "keyboard-shape-v1:" + boot.initial.revision;
+const canvas = $("scene");
+const plan = $("plan");
+const fields = new Map();
+let source = "B", candidate = validate(boot.trials.B), imported = null;
+let dims = { ...S.defaults }, focus = "both", section = false, previousAxis;
+let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
+
+const note = text => { $("notice").textContent = text; };
+const mm = n => n.toFixed(1);
+const signed = n => (n > 0 ? "+" : "") + mm(n) + " mm";
+
+function validate(data) {
+  return M.upgradeRevision(data, boot.initial, boot.catalog, boot.compatible);
 }
-function persist(){try{localStorage.setItem(key,JSON.stringify({version:1,source,candidate,dimensions:dims}))}catch{note("ブラウザ保存不可。寸法JSONを保存してください")}}
-function applySource(v){
- try{candidate=v==="draft"?draft():v==="imported"?validate(imported):validate(boot.trials[v]);source=v;$("source").value=v;persist();draw();note("配列: "+candidate.name)}
- catch(e){$("source").value=source;note(e.message)}
+
+function designDraft() {
+  for (const revision of [boot.initial.revision, ...boot.compatible]) {
+    const raw = localStorage.getItem("keyboard-designer-v2:" + revision);
+    if (raw) return validate(JSON.parse(raw).draft);
+  }
+  throw Error("2Dの保存案が見つかりません。配列JSONも読み込めます");
 }
-try{
- const saved=JSON.parse(localStorage.getItem(key)||"null");
- if(saved?.version===1){const next=validate(saved.candidate),d=S.dimensions(saved.dimensions);candidate=next;dims=d;source="imported";imported=next;$("source").querySelector('[value="imported"]').hidden=false}
-}catch{}
-if(new URLSearchParams(location.search).get("draft")==="1"){
- try{candidate=draft();source="draft"}catch(e){note(e.message)}
+
+function readShape(data) {
+  if (data?.version !== 1 || !data.candidate || !data.dimensions ||
+      typeof data.dimensions !== "object" || Array.isArray(data.dimensions)) throw Error("寸法JSONの形式が違います");
+  return { candidate: validate(data.candidate), dimensions: S.dimensions(data.dimensions) };
 }
-$("source").value=source;
-for(const [k,[lo,hi,v,label]] of Object.entries(S.spec)){
- const el=document.createElement("label");el.className="field";
- const span=document.createElement("span");span.textContent=label;
- const out=document.createElement("output");out.id="out-"+k;
- const input=document.createElement("input");input.id="dim-"+k;input.type="range";input.min=lo;input.max=hi;input.step=".5";input.value=dims[k];input.setAttribute("aria-label",label);
- input.oninput=()=>{dims[k]=Number(input.value);persist();draw()};
- el.append(span,out,input);$("fields").append(el);
+
+function showImported(data) {
+  imported = data;
+  $("source").querySelector('[value="imported"]').hidden = false;
 }
-function refreshFields(){for(const k of Object.keys(S.spec)){$("dim-"+k).value=dims[k];$("out-"+k).textContent=dims[k].toFixed(1)}}
-const shade=(color,light)=>"#"+[1,3,5].map(i=>Math.round(Math.max(0,Math.min(255,parseInt(color.slice(i,i+2),16)*light))).toString(16).padStart(2,"0")).join("");
-function draw(){
- refreshFields();const {faces,model:m}=S.mesh(candidate.parts,dims,$("half").value);
- const fmt=n=>n.toFixed(1);
- $("stats").textContent=m.halves.map(h=>(h.side==="left"?"左":"右")+": "+fmt(h.width)+" × "+fmt(h.depth)+" × "+fmt(dims.height)+" mm").join("\n")+(m.ball?"\n球の実効露出: "+fmt(m.exposure)+" mm\n球底とケース底: "+fmt(m.ballBottom)+" mm\n球頂とキートップ: "+fmt(m.ballAboveKeys)+" mm":"");
- const warnings=[];
- if(m.ball&&dims.exposure>m.ball.diameter)warnings.push("露出高さは球径までに制限");
- if(m.ball&&m.ballBottom<0)warnings.push("球がケース底面より下に出る");
- else if(m.ball&&m.ballBottom<5)warnings.push("球底の余裕が5mm未満。センサー・支持部の空間は未検証");
- if(m.halves.some(h=>h.width>180||h.depth>180))warnings.push("180mm造形範囲を超える外形");
- if(M.conflicts(candidate.parts).length)warnings.push("元の2D配列に干渉あり");
- $("warning").textContent=warnings.join(" / ");
- const w=c.clientWidth,h=c.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
- if(!w||!h)return;
- c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
- const project=([x,y,z])=>{const a=x*cy-y*sy,b=x*sy+y*cy;return [a,b*sp-z*cp,b*cp+z*sp]};
- const transformed=faces.map(f=>({f,p:f.v.map(project)}));
- const vertices=transformed.flatMap(f=>f.p);
- const xmin=Math.min(...vertices.map(p=>p[0])),xmax=Math.max(...vertices.map(p=>p[0])),ymin=Math.min(...vertices.map(p=>p[1])),ymax=Math.max(...vertices.map(p=>p[1]));
- const scale=Math.min((w-36)/Math.max(xmax-xmin,1),(h-36)/Math.max(ymax-ymin,1))*zoom;
- const ox=w/2-scale*(xmin+xmax)/2,oy=h/2-scale*(ymin+ymax)/2;
- transformed.sort((a,b)=>a.p.reduce((s,p)=>s+p[2],0)/a.p.length-b.p.reduce((s,p)=>s+p[2],0)/b.p.length);
- for(const {f,p} of transformed){
-  const a=f.v[0],b=f.v[1],q=f.v[2],u=b.map((v,i)=>v-a[i]),v=q.map((v,i)=>v-a[i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;
-  const light=.53+.47*Math.abs((-.3*n[0]-.4*n[1]+.866*n[2])/len);
-  ctx.beginPath();p.forEach(([x,y],i)=>i?ctx.lineTo(ox+x*scale,oy+y*scale):ctx.moveTo(ox+x*scale,oy+y*scale));ctx.closePath();ctx.fillStyle=shade(f.c,light);ctx.fill();
-  if(f.c!=="#009dff"){ctx.strokeStyle="rgba(0,0,0,.12)";ctx.lineWidth=.4;ctx.stroke()}
- }
- c.dataset.faces=String(faces.length);
+
+function restore() {
+  try {
+    for (const revision of [boot.initial.revision, ...boot.compatible]) {
+      const saved = JSON.parse(localStorage.getItem("keyboard-shape-v1:" + revision));
+      if (saved === null) continue;
+      const state = readShape(saved);
+      candidate = state.candidate;
+      dims = state.dimensions;
+      source = sourceKeys.includes(saved.source) ? saved.source : "imported";
+      if (source === "imported") showImported(candidate);
+      break;
+    }
+  } catch {
+    note("ブラウザの保存データを読み込めませんでした");
+  }
+  if (new URLSearchParams(location.search).get("draft") === "1") {
+    try {
+      candidate = designDraft();
+      source = "draft";
+      persist();
+    } catch (error) {
+      note(error.message);
+    }
+  }
+  $("source").value = source;
 }
-$("source").onchange=e=>applySource(e.target.value);
-$("half").onchange=()=>{zoom=1;draw()};
-$("reset").onclick=()=>{dims={...S.defaults};persist();draw()};
-for(const [id,a,b] of [["iso",-.25,.85],["top",0,Math.PI/2],["front",0,0],["right",Math.PI/2,0]])$(id).onclick=()=>{yaw=a;pitch=b;zoom=1;draw()};
-function magnify(f){zoom=Math.max(.4,Math.min(4,zoom*f));draw()}
-$("zoomIn").onclick=()=>magnify(1.2);$("zoomOut").onclick=()=>magnify(1/1.2);
-c.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.001))};
-c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
-c.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.008;pitch=Math.max(-.2,Math.min(Math.PI/2,pitch+(e.clientY-drag[1])*.008));drag=[e.clientX,e.clientY];draw()};
-c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{drag=null};
-$("load").onclick=()=>$("file").click();
-$("file").onchange=async()=>{try{
- const f=$("file").files[0];if(!f)return;if(f.size>2e6)throw Error("JSONが大きすぎます");
- const obj=JSON.parse(await f.text()),isShape=obj.version===1&&obj.candidate&&obj.dimensions;
- const next=validate(isShape?obj.candidate:obj),d=isShape?S.dimensions(obj.dimensions):dims;
- imported=next;candidate=next;dims=d;source="imported";$("source").querySelector('[value="imported"]').hidden=false;$("source").value=source;persist();draw();note("読み込みました: "+candidate.name);
- }catch(e){note(e.message)}finally{$("file").value=""}};
-$("save").onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,candidate,dimensions:dims},null,2)+"\n"],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="keyboard-shape.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-new ResizeObserver(draw).observe(c);draw();
+
+function output() {
+  return { version: 1, candidate, dimensions: dims };
+}
+
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({ ...output(), source }));
+    return true;
+  } catch {
+    note("ブラウザに保存できません。寸法JSONを保存してください");
+    return false;
+  }
+}
+
+function makeField(id, label, min, max, read, write, target) {
+  const field = document.createElement("div");
+  field.className = "field";
+  const title = document.createElement("label");
+  title.htmlFor = "value-" + id;
+  title.textContent = label;
+  const box = document.createElement("div");
+  box.className = "number";
+  const number = document.createElement("input");
+  number.type = "number";
+  number.id = "value-" + id;
+  number.inputMode = "decimal";
+  const units = document.createElement("span");
+  units.className = "units";
+  units.textContent = "mm";
+  box.append(number, units);
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.id = "dim-" + id;
+  slider.setAttribute("aria-label", label + "（mm）");
+  for (const input of [number, slider]) {
+    input.min = min;
+    input.max = max;
+    input.step = .5;
+    input.addEventListener("input", () => {
+      const value = input.valueAsNumber;
+      if (!Number.isFinite(value) || value < min || value > max) return;
+      dims = S.dimensions(write(dims, value));
+      syncFields(input === number ? number : null);
+      requestModel();
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(persist, 180);
+    });
+  }
+  number.addEventListener("blur", () => syncFields());
+  number.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      syncFields();
+      persist();
+    }
+  });
+  slider.addEventListener("change", persist);
+  field.append(title, box, slider);
+  $(target).append(field);
+  fields.set(id, { number, slider, read });
+}
+
+function syncFields(except) {
+  for (const { number, slider, read } of fields.values()) {
+    const n = Number(read(dims).toFixed(4));
+    if (number !== except) number.value = n;
+    slider.value = n;
+  }
+}
+
+function configureFields() {
+  const direct = (id, target) => {
+    const [min, max, , label] = S.spec[id];
+    makeField(id, label, min, max, d => d[id], (d, n) => ({ ...d, [id]: n }), target);
+  };
+  direct("height", "fields");
+  const [sideMin, sideMax] = S.spec.side;
+  makeField("width", "幅の余白", 2 * sideMin, 2 * sideMax, d => 2 * d.side,
+    (d, value) => ({ ...d, side: value / 2 }), "fields");
+  const [endMin, endMax] = S.spec.front;
+  makeField("depth", "奥行きの余白", 2 * endMin, 2 * endMax, d => d.front + d.back, S.setDepth, "fields");
+  for (const key of ["front", "back", "key", "palm", "exposure", "gap"]) direct(key, "advanced");
+  syncFields();
+}
+
+function updateStats() {
+  for (const side of ["left", "right"]) {
+    $(side + "-width").closest("tr").hidden = !model.halves.some(half => half.side === side);
+  }
+  for (const half of model.halves) {
+    const measures = [
+      ["width", half.width, dims.side !== S.defaults.side],
+      ["depth", half.depth, dims.front !== S.defaults.front || dims.back !== S.defaults.back],
+      ["height", dims.height, dims.height !== S.defaults.height],
+    ];
+    for (const [name, value, edited] of measures) {
+      const cell = $(half.side + "-" + name);
+      cell.textContent = mm(value);
+      cell.dataset.edited = edited;
+    }
+  }
+  const { ball, exposure, ballBottom, ballAboveKeys } = model;
+  $("ball-metrics").hidden = !ball;
+  $("legend").classList.toggle("section-legend", section);
+  $("ball-legend").hidden = !ball || (focus === "left" && !section);
+  if (ball) {
+    const diameter = "Ø" + ball.diameter + " mm";
+    $("ball-diameter").textContent = diameter;
+    $("ball-label").textContent = diameter + " 球";
+    $("ball-exposure").textContent = mm(exposure) + " mm";
+    $("ball-clearance").textContent = signed(ballBottom);
+    $("ball-above").textContent = signed(ballAboveKeys);
+  }
+  const warnings = [];
+  if (ball && dims.exposure > ball.diameter) warnings.push(["球の露出は球径までに制限されます"]);
+  if (ball && ballBottom < 0) warnings.push(["球がケース底面より下に出ます", "error"]);
+  else if (ball && ballBottom < 5) warnings.push(["球底とケース底の差が5 mm未満です"]);
+  const [maxW, maxD, maxH] = boot.build_volume;
+  if (model.halves.some(half => half.width > maxW || half.depth > maxD || dims.height > maxH)) {
+    warnings.push(["ケース外形が造形範囲 " + boot.build_volume.join(" × ") + " mm を超えます"]);
+  }
+  if (conflicts) warnings.push(["元の2D配列に部品の重なりがあります"]);
+  const list = $("warning");
+  if (list.textContent !== warnings.map(([message]) => message).join("")) {
+    list.replaceChildren(...warnings.map(([message, level]) => {
+      const line = document.createElement("li");
+      if (level) line.className = level;
+      line.textContent = message;
+      return line;
+    }));
+  }
+}
+
+function paintPlan() {
+  if (!model) return;
+  const width = plan.clientWidth, height = plan.clientHeight;
+  if (!width || !height) return;
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  plan.width = Math.round(width * ratio);
+  plan.height = Math.round(height * ratio);
+  const ctx = plan.getContext("2d");
+  ctx.scale(ratio, ratio);
+  const halves = model.halves.filter(half => focus === "both" || half.side === focus);
+  const x0 = Math.min(...halves.map(h => h.x0 + h.dx)), x1 = Math.max(...halves.map(h => h.x1 + h.dx));
+  const y0 = Math.min(...halves.map(h => h.y0)), y1 = Math.max(...halves.map(h => h.y1));
+  const scale = Math.min((width - 48) / (x1 - x0), (height - 112) / (y1 - y0));
+  ctx.translate((width - scale * (x0 + x1)) / 2, (height - scale * (y0 + y1)) / 2 + 12);
+  ctx.scale(scale, scale);
+  const draw = (points, color) => {
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const point of points.slice(1)) ctx.lineTo(...point);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  for (const half of halves) {
+    ctx.save();
+    ctx.translate(half.dx, 0);
+    draw(half.outline, "#414141");
+    for (const part of half.members) {
+      const points = part.kind === "ball" ? S.circle(part.x, part.y, part.diameter / 2)
+        : M.corners({ ...part, width: part.width * .95, height: part.height * .95 });
+      draw(points, { ball: "#009dff", palm: "#00e87c", thumb: "#b866ef" }[part.kind] ?? "#bfc2c7");
+    }
+    ctx.restore();
+  }
+}
+
+function updatePreset(view) {
+  for (const name of views) $(name).setAttribute("aria-pressed", String(name === view));
+}
+
+function updateControls() {
+  const shown = section ? "right" : model.halves.length === 1 ? model.halves[0].side : focus;
+  for (const button of $("focus").querySelectorAll("button")) {
+    const side = button.dataset.half;
+    const available = side === "both" ? model.halves.length === 2 : model.halves.some(half => half.side === side);
+    button.setAttribute("aria-pressed", String(side === shown));
+    button.disabled = section || !available;
+  }
+  $("section").disabled = !gpu || !model.ball;
+  $("section").setAttribute("aria-pressed", String(section));
+  for (const name of views) $(name).disabled = !gpu || (section && name !== "front");
+  for (const name of ["measure", "zoomIn", "zoomOut", "fit"]) $(name).disabled = !gpu;
+  if (!gpu) updatePreset("top");
+}
+
+function applyModel(fit = false) {
+  cancelAnimationFrame(drawFrame);
+  drawFrame = 0;
+  model = S.layout(candidate.parts, dims);
+  if (!model.ball) section = false;
+  if (focus !== "both" && !model.halves.some(half => half.side === focus)) focus = "both";
+  updateStats();
+  updateControls();
+  if (gpu) {
+    viewer.controls.enableRotate = !section;
+    viewer.setModel(model, section ? "right" : focus, section, fit);
+  } else {
+    paintPlan();
+  }
+}
+
+function requestModel() {
+  if (!drawFrame) drawFrame = requestAnimationFrame(() => applyModel());
+}
+
+function updateCandidate(next, nextSource) {
+  const leftSection = section && !next.parts.some(part => part.kind === "ball");
+  candidate = next;
+  source = nextSource;
+  conflicts = M.conflicts(candidate.parts).length;
+  $("source").value = source;
+  applyModel(true);
+  if (gpu && leftSection) viewer.fit(previousAxis);
+  if (persist()) note(candidate.name);
+}
+
+function setGPU(available) {
+  gpu = available;
+  if (!gpu) section = false;
+  if (viewer) viewer.controls.enabled = available;
+  canvas.hidden = !available;
+  plan.hidden = available;
+  $("guides").hidden = !available;
+  $("fallback").hidden = available;
+  $("gestures").hidden = !available;
+  if (gpu) viewer.resize();
+  applyModel(true);
+}
+
+function setSection(active) {
+  if (active) previousAxis = viewer.cameraDirection();
+  section = active;
+  applyModel(false);
+  if (section) viewer.preset("front");
+  else viewer.fit(previousAxis);
+}
+
+function bindControls() {
+  $("source").addEventListener("change", event => {
+    const value = event.target.value;
+    try {
+      const next = value === "draft" ? designDraft() : value === "imported" ? imported : validate(boot.trials[value]);
+      updateCandidate(next, value);
+    } catch (error) {
+      $("source").value = source;
+      note(error.message);
+    }
+  });
+  $("reset").addEventListener("click", () => {
+    dims = { ...S.defaults };
+    syncFields();
+    applyModel();
+    if (persist()) note("寸法を初期値に戻しました");
+  });
+  for (const view of views) $(view).addEventListener("click", () => viewer.preset(view));
+  for (const button of $("focus").querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      focus = button.dataset.half;
+      applyModel(true);
+    });
+  }
+  $("section").addEventListener("click", () => setSection(!section));
+  $("measure").addEventListener("click", event => {
+    viewer.measures = !viewer.measures;
+    event.currentTarget.setAttribute("aria-pressed", String(viewer.measures));
+    viewer.requestFrame();
+  });
+  $("fit").addEventListener("click", () => viewer.fit());
+  $("zoomIn").addEventListener("click", () => viewer.zoom(1.2));
+  $("zoomOut").addEventListener("click", () => viewer.zoom(1 / 1.2));
+  $("load").addEventListener("click", () => $("file").click());
+  $("file").addEventListener("change", async event => {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    try {
+      if (!file) return;
+      if (file.size > 2_000_000) throw Error("JSONファイルが大きすぎます");
+      const json = JSON.parse(await file.text());
+      const state = json?.version === 1 ? readShape(json) : { candidate: validate(json), dimensions: dims };
+      dims = state.dimensions;
+      showImported(state.candidate);
+      syncFields();
+      updateCandidate(state.candidate, "imported");
+    } catch (error) {
+      note(error.message);
+    } finally {
+      input.value = "";
+    }
+  });
+  $("save").addEventListener("click", () => {
+    const contents = JSON.stringify(output(), null, 2) + "\n";
+    const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "keyboard-shape.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  window.addEventListener("pagehide", () => { if (saveTimer) persist(); });
+  canvas.addEventListener("webglcontextlost", () => setGPU(false));
+  canvas.addEventListener("webglcontextrestored", () => setGPU(true));
+  new ResizeObserver(() => gpu ? viewer.resize() : paintPlan()).observe($("stage"));
+}
+
+if (location.protocol === "file:") $("designer").href = "calibration.html";
+if (matchMedia("(pointer: coarse)").matches) {
+  $("gestures").textContent = "1本指で回転 · 2本指で移動・拡大";
+}
+restore();
+configureFields();
+conflicts = M.conflicts(candidate.parts).length;
+try {
+  viewer = new ShapeView(canvas, $("guides"), boot.switch_cutout, updatePreset);
+} catch (error) {
+  console.warn("3D rendering unavailable:", error.message);
+}
+setGPU(Boolean(viewer));
+bindControls();

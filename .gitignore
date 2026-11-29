@@ -1,4 +1,5 @@
 /generated/
 /.venv/
+/web/node_modules/
 __pycache__/
 *.pyc

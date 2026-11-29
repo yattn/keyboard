@@ -1,6 +1,271 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Keyboard / 3D Shape</title><style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#080808;color:#eee;font:14px system-ui,sans-serif}header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid #333}h1{font-size:19px;margin:0}a{color:#009dff}button,select,input{font:inherit;color:inherit;background:#202020;border:1px solid #444;border-radius:5px;padding:7px}button{cursor:pointer}button:hover{border-color:#009dff}main{display:grid;grid-template-columns:minmax(0,1fr) 290px;min-height:calc(100dvh - 70px)}section{min-width:0;display:flex;flex-direction:column}.toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:10px}canvas{width:100%;height:clamp(350px,72dvh,850px);display:block;touch-action:none;cursor:grab;background:#080808}canvas:active{cursor:grabbing}aside{padding:15px;background:#141414;border-left:1px solid #333}h2{font-size:14px;color:#ddd;margin:8px 0 14px}.field{display:grid;grid-template-columns:1fr auto;gap:4px;margin:12px 0}.field input{grid-column:1/-1;width:100%;padding:0;accent-color:#009dff}.field output{font-variant-numeric:tabular-nums;color:#8dd5ff}#stats{white-space:pre-line;line-height:1.7;font-variant-numeric:tabular-nums;color:#ccc;border-top:1px solid #333;padding:10px 0}#warning{color:#ffe500;line-height:1.5}#notice{color:#aaa;padding:8px 12px;min-height:36px}.muted{color:#aaa;font-size:12px;line-height:1.6}.legend{padding:0 12px;color:#aaa;font-size:12px}@media(max-width:760px){main{grid-template-columns:1fr}canvas{height:48dvh}aside{border-left:none;border-top:1px solid #333}}
-</style></head><body>
-<header><h1>Keyboard / 3D形状調整</h1><a href="index.html">2D配列</a><select id="source" aria-label="配列"><option value="B">試作B / Orbit 40mm</option><option value="A">試作A / 34mm</option><option value="draft">2Dの保存案</option><option value="imported" hidden>読込案</option></select><button id="load">JSON読込</button><input type="file" id="file" accept=".json,application/json" hidden><button id="save">寸法JSON保存</button></header>
-<main><section><div class="toolbar"><button id="iso">斜め</button><button id="top">上面</button><button id="front">正面</button><button id="right">右側面</button><button id="zoomOut">−</button><button id="zoomIn">＋</button><select id="half" aria-label="表示範囲"><option value="both">左右</option><option value="left">左のみ</option><option value="right">右のみ</option></select></div><canvas id="scene" aria-label="3Dキーボード外形"></canvas><div class="legend">ドラッグ：回転 ／ ホイール：拡大縮小 ／ 紫：親指 ／ 緑：PALM ／ 青：ボール</div><div id="notice" role="status"></div></section><aside><h2>全体寸法（mm）</h2><div id="fields"></div><button id="reset">寸法を初期値に戻す</button><div id="stats"></div><div id="warning" role="status"></div><p class="muted">外形検討用の仮モデル。キーのXY・角度・球径は元の配列を維持する。ケースは矩形の占有形状、内部・支持機構・公差・強度は未評価。球の地下部分は描画せず、底面との隙間を数値表示する。</p></aside></main>
-<script id="boot" type="application/json">__SHAPE_BOOT__</script><script>__MODEL_JS__</script><script>__SHAPE_JS__</script><script>__VIEW_JS__</script></body></html>
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D形状調整 · Keyboard</title>
+<style>
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, "Noto Sans CJK JP", sans-serif;
+  color: #f1f1f1;
+  background: #080808;
+  --panel: #101010;
+  --line: #2b2b2b;
+  --muted: #a7a7a7;
+  --accent: #ff9a35;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-width: 280px; font-size: 13px; }
+button, select, input { font: inherit; color: inherit; }
+button, select {
+  min-height: 34px; padding: 0 11px; border: 1px solid var(--line);
+  border-radius: 7px; background: #181818; white-space: nowrap;
+}
+button, select, summary { cursor: pointer; }
+button:hover, select:hover { background: #242424; border-color: #555; }
+button:disabled { opacity: .4; cursor: default; }
+button[aria-pressed="true"] { color: #ffbc7e; background: #2d2015; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--muted); text-decoration: none; }
+a:hover { color: #fff; }
+h1, h2, p { margin: 0; }
+.header {
+  min-height: 68px; display: flex; align-items: center; gap: 18px;
+  padding: 12px clamp(12px, 2vw, 28px); border-bottom: 1px solid #222;
+}
+.back { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.back span:first-child { font-size: 17px; }
+.title {
+  display: flex; align-items: center; gap: 9px;
+  padding-left: 18px; border-left: 1px solid var(--line);
+  font-size: 19px; letter-spacing: .025em; white-space: nowrap;
+}
+.title-mark { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; }
+.header-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-left: auto; }
+#source { max-width: 210px; }
+.primary { background: #ff9a35; color: #170d04; border-color: #ff9a35; font-weight: 650; }
+.primary:hover { background: #ffb05e; border-color: #ffb05e; }
+.workspace {
+  max-width: 1920px; margin: 0 auto; padding: 14px clamp(12px, 2vw, 28px) 22px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(284px, 322px); gap: 14px; align-items: start;
+}
+.viewport { min-width: 0; position: sticky; top: 14px; }
+.stage {
+  position: relative; isolation: isolate; overflow: hidden;
+  height: max(540px, calc(100dvh - 139px)); max-height: 1160px;
+  border: 1px solid var(--line); border-radius: 13px;
+  background: radial-gradient(ellipse at 50% 38%, #202020, #111 67%, #0d0d0d);
+}
+.stage canvas { width: 100%; height: 100%; position: absolute; inset: 0; display: block; }
+#scene { touch-action: none; cursor: grab; }
+#scene:active { cursor: grabbing; }
+#scene:focus-visible { outline-offset: -3px; }
+#guides { pointer-events: none; }
+.stage-top, .stage-bottom {
+  position: absolute; left: 14px; right: 14px; display: flex; flex-wrap: wrap;
+  align-items: center; gap: 8px; pointer-events: none;
+}
+.stage-top { top: 14px; align-items: flex-start; }
+.stage-bottom { bottom: 14px; }
+.stage-top > *, .stage-bottom button { pointer-events: auto; }
+.view-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-left: auto; }
+.buttons {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px;
+  background: #101010; border: 1px solid var(--line);
+}
+.buttons button { border: 0; background: transparent; min-height: 29px; border-radius: 5px; }
+.buttons button:hover { background: #242424; }
+.buttons button[aria-pressed="true"] { background: #302216; }
+#section, #measure { background-color: #161616; }
+#section[aria-pressed="true"], #measure[aria-pressed="true"] { background-color: #302216; }
+.zoom { margin-left: auto; }
+.zoom button { min-width: 29px; padding: 0 7px; }
+.legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 11px; list-style: none;
+  margin: 0; padding: 0; color: #c1c1c1; font-size: 11px;
+}
+.legend li { display: flex; align-items: center; gap: 5px; }
+.section-legend li:not(#ball-legend) { display: none; }
+.dot { width: 7px; height: 7px; border-radius: 50%; }
+.viewport-caption {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px;
+  color: var(--muted); font-size: 11px; line-height: 1.6; padding: 9px 3px 0;
+}
+#notice { color: #ffbb79; }
+.fallback {
+  position: absolute; top: 61px; left: 14px; right: 14px; color: #ffd38e; pointer-events: none;
+}
+.aside { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; }
+.panel { padding: 16px 17px; }
+.panel + .panel { border-top: 1px solid #282828; }
+.panel-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 14px; }
+.panel-head h2 { font-size: 15px; letter-spacing: .025em; }
+#reset {
+  min-height: 28px; padding: 0 7px; font-size: 11px; color: var(--muted); background: transparent;
+}
+.units { font-size: 11px; color: var(--muted); font-weight: 400; }
+.field {
+  display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 77px;
+  gap: 5px 10px; margin: 0 0 13px;
+}
+.field label { font-size: 13px; }
+.number {
+  position: relative; display: flex; align-items: center; background: #1a1a1a;
+  border: 1px solid #363636; border-radius: 6px;
+}
+.number input {
+  appearance: textfield; width: 100%; min-height: 31px; padding: 0 27px 0 4px;
+  border: 0; border-radius: 6px; background: transparent; text-align: right; font-variant-numeric: tabular-nums;
+}
+.number input::-webkit-inner-spin-button, .number input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.number .units { pointer-events: none; position: absolute; right: 6px; }
+input[type="range"] {
+  grid-column: 1 / -1; accent-color: var(--accent); width: 100%; height: 17px; margin: 0; cursor: pointer;
+}
+.hint { font-size: 11px; color: var(--muted); line-height: 1.6; }
+details { margin-top: 13px; border-top: 1px solid #292929; }
+details summary { padding: 12px 0 1px; color: #d0d0d0; }
+details[open] summary { margin-bottom: 14px; }
+.stats { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: right; }
+.stats th { color: var(--muted); font-size: 11px; font-weight: 400; padding: 0 0 6px; }
+.stats tbody tr { border-top: 1px solid #242424; }
+.stats tbody th { padding: 8px 0; color: #d0d0d0; font-size: 12px; }
+.stats th:first-child { text-align: left; width: 27px; }
+.stats td { font-variant-numeric: tabular-nums; font-weight: 550; }
+td[data-edited="true"] { color: #ffbc7e; }
+.metrics { margin: 0; }
+.metrics div { display: flex; align-items: baseline; justify-content: space-between; padding: 4px 0; gap: 8px; }
+.metrics dt { color: #c1c1c1; font-size: 12px; }
+.metrics dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#warning { color: #ffd166; font-size: 12px; line-height: 1.5; margin: 0; padding-left: 15px; }
+#warning:not(:empty) { padding-top: 9px; }
+#warning li + li { margin-top: 4px; }
+#warning .error { color: #ff807c; }
+.aside > .hint { padding: 0 17px 15px; }
+@media (max-width: 900px) {
+  .stage-top, .stage-bottom { left: 9px; right: 9px; }
+  .stage-top { top: 9px; }
+  .stage-bottom { bottom: 9px; }
+  .view-actions { margin-left: 0; }
+  .buttons button { padding: 0 8px; }
+}
+@media (max-width: 720px) {
+  .header { gap: 9px 12px; flex-wrap: wrap; }
+  .title { padding-left: 10px; font-size: 17px; }
+  .header-tools { margin-left: 0; flex: 1 0 100%; }
+  #source { flex: 1 1 0; min-width: 0; max-width: 210px; }
+  .workspace { grid-template-columns: 1fr; gap: 11px; padding-top: 10px; }
+  .viewport { z-index: 1; top: 0; background: #080808; padding-bottom: 5px; }
+  .stage { height: clamp(265px, 49svh, 460px); }
+  .viewport-caption { padding-top: 5px; }
+}
+@media (max-width: 410px) {
+  .stage-top, .stage-bottom { gap: 4px; }
+  .view-actions { gap: 4px; }
+  .stage-top button { padding-inline: 6px; font-size: 12px; }
+  .legend { gap: 6px; font-size: 10px; }
+  .zoom button { min-width: 24px; padding-inline: 5px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<header class="header">
+  <a class="back" id="designer" href="index.html"><span aria-hidden="true">‹</span><span>配列エディター</span></a>
+  <h1 class="title"><span class="title-mark" aria-hidden="true"></span>3D形状調整</h1>
+  <div class="header-tools">
+    <select id="source" aria-label="配列">
+      <option value="B">試作B · Orbit 40 mm</option>
+      <option value="A">試作A · 34 mm</option>
+      <option value="draft">2Dエディターの保存案</option>
+      <option value="imported" hidden>読み込んだ配列</option>
+    </select>
+    <button id="load" type="button">JSON読込</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <button id="save" class="primary" type="button">寸法JSON保存</button>
+  </div>
+</header>
+<main class="workspace">
+  <section class="viewport" aria-label="3Dプレビュー">
+    <div class="stage" id="stage">
+      <canvas id="scene" tabindex="0" aria-label="3Dキーボードモデル。矢印キーで視点移動"></canvas>
+      <canvas id="plan" aria-label="キーボードの上面図" hidden></canvas>
+      <canvas id="guides" aria-hidden="true"></canvas>
+      <div class="stage-top">
+        <div class="buttons" role="group" aria-label="視点">
+          <button id="iso" type="button" aria-pressed="true">斜め</button>
+          <button id="top" type="button" aria-pressed="false">上面</button>
+          <button id="front" type="button" aria-pressed="false">正面</button>
+          <button id="right" type="button" aria-pressed="false">右側面</button>
+        </div>
+        <div class="view-actions">
+          <div class="buttons" id="focus" role="group" aria-label="表示範囲">
+            <button type="button" data-half="both" aria-pressed="true">左右</button>
+            <button type="button" data-half="left" aria-pressed="false">左</button>
+            <button type="button" data-half="right" aria-pressed="false">右</button>
+          </div>
+          <button id="section" type="button" aria-pressed="false">球の断面</button>
+          <button id="measure" type="button" aria-pressed="true" title="上面・側面・断面に寸法線を表示">寸法線</button>
+        </div>
+      </div>
+      <p class="fallback" id="fallback" role="status" hidden>WebGL 2を利用できないため、上面図を表示中。</p>
+      <div class="stage-bottom">
+        <ul class="legend" id="legend" aria-label="部品の色">
+          <li><span class="dot" style="background:#bc79f2"></span>親指キー</li>
+          <li><span class="dot" style="background:#00e87c"></span>PALM</li>
+          <li id="ball-legend"><span class="dot" style="background:#009dff"></span><span id="ball-label"></span></li>
+        </ul>
+        <div class="buttons zoom" role="group" aria-label="拡大縮小">
+          <button id="zoomOut" type="button" aria-label="縮小">−</button>
+          <button id="fit" type="button">フィット</button>
+          <button id="zoomIn" type="button" aria-label="拡大">＋</button>
+        </div>
+      </div>
+    </div>
+    <div class="viewport-caption">
+      <span id="gestures">ドラッグで回転 · 右ドラッグで移動 · ホイールで拡大</span>
+      <span id="notice" role="status"></span>
+    </div>
+  </section>
+  <aside class="aside" aria-label="形状の寸法">
+    <section class="panel">
+      <div class="panel-head"><h2>ケース寸法</h2><button id="reset" type="button">初期値に戻す</button></div>
+      <div id="fields"></div>
+      <p class="hint">余白は部品の外周に足す寸法の合計。</p>
+      <details>
+        <summary>細かい調整</summary>
+        <div id="advanced"></div>
+        <p class="hint">キー・PALM・ボールの高さはプレート上面から。</p>
+      </details>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>ケース外寸 <span class="units">mm</span></h2></div>
+      <table class="stats" aria-label="左と右のケース外寸">
+        <thead><tr><th scope="col"></th><th scope="col">幅</th><th scope="col">奥行き</th><th scope="col">高さ</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">左</th><td id="left-width"></td><td id="left-depth"></td><td id="left-height"></td></tr>
+          <tr><th scope="row">右</th><td id="right-width"></td><td id="right-depth"></td><td id="right-height"></td></tr>
+        </tbody>
+      </table>
+      <ul id="warning" aria-live="polite"></ul>
+    </section>
+    <section class="panel" id="ball-metrics">
+      <div class="panel-head"><h2>トラックボール</h2><span id="ball-diameter" class="units"></span></div>
+      <dl class="metrics">
+        <div><dt>球の露出</dt><dd id="ball-exposure"></dd></div>
+        <div><dt>球底とケース底の差</dt><dd id="ball-clearance"></dd></div>
+        <div><dt>球頂とキートップの差</dt><dd id="ball-above"></dd></div>
+      </dl>
+    </section>
+    <p class="hint">外形検討用のモデル。支持機構と印刷公差は実物で確認。</p>
+  </aside>
+</main>
+<script id="boot" type="application/json">__SHAPE_BOOT__</script>
+<script>__MODEL_JS__</script>
+<script>__SHAPE_JS__</script>
+<script>__ENGINE_JS__</script>
+<script>__SCENE_JS__</script>
+<script>__VIEW_JS__</script>
+</body>
+</html>
