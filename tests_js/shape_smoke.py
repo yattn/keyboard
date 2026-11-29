@@ -38,10 +38,11 @@ try {
     check(!input.files.length, "JSON import finished");
   }
   check(gpu === expectedWebGL, "renderer");
-  check(source === "C" && candidate.name === "Prototype C - Orbit 40 balanced" && candidate.parts.length === 44 && model.ball.diameter === 40, "trial C");
+  check(source === "C" && candidate.name === "Prototype C4 - PALM mechanical fit" && candidate.parts.length === 44 && model.ball.diameter === 40, "trial C");
   check(dims.height === 20 && dims.exposure === 25 && model.ballBottom === 5, "default C dimensions");
   check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
-  check($("palm-cap").value === "D" && $("palm-cap").options.length === 4, "default PALM preset");
+  check($("palm-cap").value === "C" && $("palm-cap").options.length === 4 && dims.palm === 14.5, "default PALM preset");
+  check(model.palms.get("L_PALM").fit.housingClearance > 1, "C4 reference clearance");
 
   function checkSymmetry() {
     const [l, r] = model.halves;
@@ -68,7 +69,8 @@ try {
       }
     }
   }
-  check(dims.palm === 7 && model.palms.get("L_PALM").fit.stemClearance < 0, "D36 target warning");
+  input("value-palm", 7);
+  check(dims.palm === 7 && model.palms.get("L_PALM").fit.stemClearance < 0, "low PALM target warning");
   check($("warning").textContent.includes("静止時のステム"), "MX warning");
   const geometryBefore = JSON.stringify(model.halves.map(h => h.outline));
   $("palm-pressed").click();
@@ -134,12 +136,12 @@ try {
   checkSymmetry();
   $("source").value = "C";
   $("source").dispatchEvent(new Event("change"));
-  check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25 && dims.palm === 7 && palmPreset === "D",
-    "switch C restores preset");
+  check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25 && dims.palm === 14.5 && palmPreset === "C",
+    "switch C4 restores preset");
   input("dim-height", 26);
   selectPalm("B");
   $("reset").click();
-  check(dims.height === 20 && dims.exposure === 25 && dims.palm === 7 && $("palm-cap").value === "D", "reset");
+  check(dims.height === 20 && dims.exposure === 25 && dims.palm === 14.5 && $("palm-cap").value === "C", "reset");
 
   selectPalm("D");
   let savedBlob;

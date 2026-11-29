@@ -161,7 +161,7 @@ def load_candidate(path, design):
 
 def default_shape(design):
     """The provisional trial is independent of the original YAML baseline."""
-    data = json.loads((ROOT / "trials/balanced-C.json").read_text(encoding="utf-8"))
+    data = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
     validate_candidate(data["candidate"], design)
     return data
 

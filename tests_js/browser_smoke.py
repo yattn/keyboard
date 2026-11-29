@@ -9,7 +9,7 @@ test = r"""
 try {
   function check(ok, name) { if (!ok) throw Error(name); }
   check(document.querySelectorAll("#parts button").length === 44, "initial parts");
-  check(base.name==="Prototype C - Orbit 40 balanced"&&part("R_BALL").diameter===40,"default C");
+  check(base.name==="Prototype C4 - PALM mechanical fit"&&part("R_BALL").diameter===40,"default C");
   check(M.counterpart(data.parts,part("L_T2")).id==="R_T0","inner thumb pair");
   check(M.counterpart(data.parts,part("L_T1")).id==="R_T1","middle thumb pair");
   check(!M.counterpart(data.parts,part("L_T0"))&&!M.counterpart(data.parts,part("R_BALL")),"independent thumb and ball");

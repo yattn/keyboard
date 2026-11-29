@@ -54,9 +54,9 @@ jobs:
           export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
           sh scripts/run-container.sh python -m scripts.plate coupon
           sh scripts/run-container.sh python -m scripts.plate plate
-          sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/balanced-C.json --output generated/trial-c-cad
-          test -s generated/trial-c-cad/prototype-left.stl && test -s generated/trial-c-cad/prototype-right.stl
-          test -s generated/trial-c-cad/prototype-left.step && test -s generated/trial-c-cad/prototype-right.step
+          sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/fan-C4.json --output generated/trial-c4-cad
+          test -s generated/trial-c4-cad/prototype-left.stl && test -s generated/trial-c4-cad/prototype-right.stl
+          test -s generated/trial-c4-cad/prototype-left.step && test -s generated/trial-c4-cad/prototype-right.step
           sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad
           test -s generated/trial-a-cad/prototype-left.stl && test -s generated/trial-a-cad/prototype-right.stl
           test -s generated/trial-a-cad/prototype-left.step && test -s generated/trial-a-cad/prototype-right.step
@@ -87,11 +87,11 @@ jobs:
             generated/orbit-support/
           if-no-files-found: error
 
-      - name: Upload trial C files
+      - name: Upload trial C4 files
         uses: actions/upload-artifact@v4
         with:
-          name: balanced-C-cad
-          path: generated/trial-c-cad/
+          name: fan-C4-cad
+          path: generated/trial-c4-cad/
           if-no-files-found: error
 
       - name: Stage public editor

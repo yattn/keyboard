@@ -184,3 +184,17 @@ test("D36 screens the reference MX envelope through the full stroke", () => {
   const shallow = S.layout(c.candidate.parts, { ...c.dimensions, height: 12 }, axis, "D");
   close(shallow.palms.get("L_PALM").fit.pinClearance, 1.2);
 });
+
+ test("C4 PALM clears the reference roof through the full stroke", () => {
+  const c = require("../trials/fan-C4.json");
+  const rest = S.layout(c.candidate.parts, c.dimensions, axis, c.palm_caps.left);
+  const pressed = S.layout(c.candidate.parts, c.dimensions, axis, c.palm_caps.left, true);
+  assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
+  assert.equal(rest.ballBottom, 5);
+  for (const id of ["L_PALM", "R_PALM"]) {
+    const fit = rest.palms.get(id).fit;
+    assert.deepEqual(fit, pressed.palms.get(id).fit);
+    close(fit.housingClearance, 14.5 - 1.5 - 4 - 6.6 - 7.8 * Math.tan(S.radians(10)));
+    assert.ok(fit.stemClearance > 2 && fit.housingClearance > 1 && fit.plateClearance > 0);
+  }
+ });

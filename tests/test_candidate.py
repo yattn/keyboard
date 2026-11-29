@@ -39,18 +39,25 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual([p for p in a["parts"] if p["kind"] != "ball"],
                          [p for p in b["parts"] if p["kind"] != "ball"])
 
-    def test_default_c(self):
-        raw = json.loads((ROOT / "trials/balanced-C.json").read_text(encoding="utf-8"))
+    def test_default_c4(self):
+        raw = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
         self.assertEqual(default_shape(self.design), raw)
         self.assertEqual(default_candidate(self.design), raw["candidate"])
         parts, diameter = validate_candidate(raw["candidate"], self.design)
         self.assertEqual((len(parts), diameter), (44, 40))
         self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
         d = raw["dimensions"]
-        self.assertEqual((d["height"], d["exposure"], d["key"], d["palm"]), (20, 25, 12, 7))
-        self.assertEqual(raw["palm_caps"], {"left": "D", "right": "D"})
+        self.assertEqual((d["height"], d["exposure"], d["key"], d["palm"]), (20, 25, 12, 14.5))
+        self.assertEqual(raw["palm_caps"], {"left": "C", "right": "C"})
         self.assertEqual(d["height"] + d["exposure"] - diameter, 5)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
+        c3 = json.loads((ROOT / "trials/fan-C3.json").read_text(encoding="utf-8"))
+        validate_candidate(c3["candidate"], self.design)
+        self.assertEqual([p for p in raw["candidate"]["parts"] if p["kind"] != "palm"],
+                         [p for p in c3["candidate"]["parts"] if p["kind"] != "palm"])
+        palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
+        self.assertEqual([(p["x"], p["y"], p["width"], p["height"], p["angle"]) for p in palms],
+                         [(8, 83.5, 28, 20, 0), (87.25, 83.5, 28, 20, 0)])
 
     def test_common_shape_input(self):
         path = ROOT / 'trials/balanced-C.json'
@@ -91,4 +98,4 @@ class CandidateTests(unittest.TestCase):
             self.assertNotIn("__MODEL_JS__", s)
             self.assertNotIn("__UI_JS__", s)
             self.assertIn("application/json", s)
-            self.assertIn("Prototype C - Orbit 40 balanced", s)
+            self.assertIn("Prototype C4 - PALM mechanical fit", s)

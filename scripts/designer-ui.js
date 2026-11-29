@@ -222,7 +222,7 @@ function finite(id,min,max){const raw=$(id).value,v=Number(raw);if(!raw.trim()||
 function undoIt(){if(!undo.length)return;redo.push(snapshot());setShape(undo.pop());trimSelection();expand();persist();render()}
 function redoIt(){if(!redo.length)return;undo.push(snapshot());setShape(redo.pop());trimSelection();expand();persist();render()}
 on("undo",undoIt);on("redo",redoIt);
-on("reset",()=>{if(confirm("編集前の配置に戻しますか？"))change(()=>{const view=data.view;data=M.clone(base);data.view=view;selected.clear();active=null;guideIndex=null},true)});
+on("reset",()=>{if(confirm("標準の配列・寸法・PALMに戻しますか？"))change(()=>{const view=data.view;setShape(project.defaults);data.view=view;selected.clear();active=null;guideIndex=null},true)});
 on("delete",()=>change(()=>{data.parts=M.remove(data.parts,[...selected],$("mirror").checked);selected.clear();active=null}));
 on("duplicate",()=>change(()=>{
  const originals=data.parts.filter(p=>selected.has(p.id)),created=[];
