@@ -5,7 +5,7 @@ const boot = JSON.parse($("boot").textContent);
 const S = ShapeModel;
 const M = DesignerModel;
 const views = ["iso", "top", "front", "right"];
-const project = ShapeState.create(boot,localStorage);
+const project = ShapeState.create(boot);
 const loaded = project.open();
 const variants = loaded.variants;
 const defaultDimensions = S.dimensions(boot.default_dimensions);
@@ -288,6 +288,7 @@ function updateCandidate(next, nextSource) {
   const leftSection = section && !next.parts.some(part => part.kind === "ball");
   candidate = next;
   source = nextSource;
+  $("source").querySelector('[value="imported"]').hidden=source!=="imported";
   conflicts = M.conflicts(candidate.parts).length;
   $("source").value = source;
   applyModel(true);

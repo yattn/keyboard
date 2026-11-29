@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
 const c=require("../trials/balanced-C.json");
 const boot={initial:c.candidate,default_dimensions:c.dimensions,default_palm_caps:c.palm_caps,
-  catalog:{keycaps:{"1U":[18,18]},ball_diameters:[19,25,34,36,40,55]},compatible:[]};
+  catalog:{keycaps:{"1U":[18,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible:[]};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("common shape preserves settings, old layout and stale writes",()=>{
  const mem=storage(),a=P.create(boot,mem);
@@ -28,4 +28,22 @@ test("divergent old states are preserved as named backups",()=>{
  assert.equal(a.variants["移行前の3D案"].candidate.name,c.candidate.name);
  assert.equal(a.variants.previous.palm_caps.left,"D");
  assert.ok(mem.getItem("keyboard-designer-v2:"+old.revision));
+});
+
+test("legacy flat shape, invalid draft and revision migration",()=>{
+ const legacy=structuredClone(c);delete legacy.palm_caps;
+ const old=structuredClone(c.candidate);old.revision="old";
+ const mem=storage(),a=P.create({...boot,compatible:["old"]},mem);
+ a.open();
+ assert.equal(a.read(legacy).palm_caps.left,"A");
+ assert.equal(a.read(old).candidate.revision,c.candidate.revision);
+ assert.throws(()=>a.read({...c,dimensions:{...c.dimensions,height:99}}));
+ a.save(a.read(c),{});
+ const raw=mem.getItem(a.key);
+ const invalid=JSON.stringify({draft:JSON.parse(raw).draft,variants:{bad:{}}});
+ mem.setItem(a.key,invalid);
+ const b=P.create(boot,mem);
+ assert.ok(b.open().notice);
+ assert.throws(()=>b.save(c,{}));
+ assert.equal(mem.getItem(a.key),invalid);
 });

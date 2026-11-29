@@ -4,7 +4,7 @@ const M=DesignerModel, $=id=>document.getElementById(id);
 const boot=JSON.parse($("design-data").textContent),base=boot.initial,cat=boot.catalog,axis=boot.mirror_axis;
 const ns="http://www.w3.org/2000/svg", colors={key:"#777",thumb:"#b050ff",palm:"#00f050",ball:"#ff9a00"};
 const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人差し指":"#00f050","親指":"#b050ff","手のひら":"#009dff"};
-const project=ShapeState.create(boot,localStorage),storageKey=project.key;
+const project=ShapeState.create(boot),storageKey=project.key;
 const loaded=project.open();
 let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(loaded.draft.palm_caps);
 const compatible=boot.compatible_revisions||[];
@@ -295,7 +295,7 @@ function importShape(raw){
 }
 $("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");importShape(JSON.parse(await file.text()))}catch(e){notice("読込失敗（現在の案は変更していません）: "+e.message)}finally{$("file").value=""}};
 
-on("saveVariant",()=>{const name=$("name").value.trim()||"Prototype";if(name==="__proto__"||name==="constructor")return;if(Object.hasOwn(variants,name)&&!confirm("同名の案を上書きしますか？"))return;variants[name]=snapshot();persist();refreshVariants();$("variants").value="v:"+name;notice(storageOK?"試作案をブラウザに記録しました":"JSONを手動保存してください")});
+on("saveVariant",()=>{const name=$("name").value.trim()||"Prototype";if(name==="__proto__"||name==="constructor")return;if(Object.hasOwn(variants,name)&&!confirm("同名の案を上書きしますか？"))return;variants[name]=snapshot();persist();refreshVariants();$("variants").value="v:"+name;if(storageOK)notice("試作案をブラウザに記録しました")});
 on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)change(()=>{setShape(v);selected.clear();active=null;guideIndex=null;updateSize()},true)});
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
 on("print",()=>{
@@ -331,4 +331,4 @@ refreshVariants();profileOptions();world=bounds();updateSize();render();
 if(loaded.notice)notice(loaded.notice);
 window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice("別の画面で保存されました。再読み込みして最新の案を開いてください。")});
 
-on("open3d",()=>{persist();if(!storageOK){notice("保存できません。JSONを保存して3Dページで読み込んでください");return}location.href="shape.html"});
+on("open3d",()=>{if(persist())location.href="shape.html"});

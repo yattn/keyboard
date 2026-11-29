@@ -3,7 +3,7 @@
 "use strict";
 const M=typeof module==="undefined"?root.DesignerModel:require("./designer-model.js");
 const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
-function create(boot, storage) {
+function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
   const base=boot.initial, cat=boot.catalog, compatible=boot.compatible_revisions||boot.compatible||[];
   const key="keyboard-project-v1:"+base.revision;
   function shape(candidate, dimensions, palm) {
@@ -19,10 +19,10 @@ function create(boot, storage) {
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},
       S.readPalmPreset(full?raw.palm_caps:fallback.palm_caps));
   }
-  function readVariants(raw, fallback) {
+  function readVariants(raw, fallback, strict=false) {
     const result=Object.create(null);
     for(const [name,value] of Object.entries(raw||{})) {
-      try {result[name]=read(value,fallback)} catch { /* old invalid variants remain in their original storage */ }
+      try {result[name]=read(value,fallback)} catch(error) { if(strict)throw error; /* old invalid variants remain in their original storage */ }
     }
     return result;
   }
@@ -30,7 +30,7 @@ function create(boot, storage) {
   function parse(raw) {
     const saved=JSON.parse(raw);
     const draft=read(saved.draft);
-    return {draft,variants:readVariants(saved.variants,draft),notice:""};
+    return {draft,variants:readVariants(saved.variants,draft,true),notice:""};
   }
   function save(draft,variants) {
     if(blocked||storage.getItem(key)!==seen)
