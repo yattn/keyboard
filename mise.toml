@@ -66,6 +66,9 @@ run = "sh scripts/run-container.sh python -m scripts.shape_preview"
 [tasks."cad:trial-c"]
 description = "試作Cの配列プレートSTL/STEPを生成"
 run = [
-  "sh scripts/run-container.sh python -m scripts.candidate example --output generated/trial-c-candidate.json",
-  "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/trial-c-candidate.json --output generated/trial-c-cad",
+  "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/balanced-C.json --output generated/trial-c-cad",
 ]
+
+[tasks."cad:trial-c4"]
+description = "試作C4の配列プレートSTL/STEPを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/fan-C4.json --output generated/trial-c4-cad"
