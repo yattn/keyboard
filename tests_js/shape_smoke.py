@@ -41,7 +41,7 @@ try {
   check(source === "C" && candidate.name === "Prototype C - Orbit 40 balanced" && candidate.parts.length === 44 && model.ball.diameter === 40, "trial C");
   check(dims.height === 20 && dims.exposure === 25 && model.ballBottom === 5, "default C dimensions");
   check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
-  check($("palm-cap").value === "C" && $("palm-cap").options.length === 4, "default PALM preset");
+  check($("palm-cap").value === "D" && $("palm-cap").options.length === 4, "default PALM preset");
 
   function checkSymmetry() {
     const [l, r] = model.halves;
@@ -68,11 +68,26 @@ try {
       }
     }
   }
+  check(dims.palm === 7 && model.palms.get("L_PALM").fit.stemClearance < 0, "D36 target warning");
+  check($("warning").textContent.includes("静止時のステム"), "MX warning");
+  const geometryBefore = JSON.stringify(model.halves.map(h => h.outline));
+  $("palm-pressed").click();
+  check(model.palmTravel === 4 && $("palm-stroke").textContent === "4.0 / 4.0 mm", "bottom out");
+  check(JSON.stringify(model.halves.map(h => h.outline)) === geometryBefore, "press leaves case unchanged");
+  if (gpu) {
+    const cap = viewer.assembly.children[0].children.find(mesh => mesh.material === viewer.materials.palm);
+    const v = cap.geometry.getAttribute("position");
+    for (let i = 2 * v.count / 3; i < v.count; i++) {
+      check(Math.abs(v.getY(i) - (dims.palm - v.getZ(i) * Math.tan(15 * Math.PI / 180) - 4)) < 1e-5, "pressed roof height");
+    }
+  }
+  $("palm-pressed").click();
+  check(model.palmTravel === 0, "release");
   input("value-palm", 0);
   check($("warning").textContent.includes("PALMの接触面がプレートより下"), "PALM clearance warning");
   selectPalm("A");
   check(!$("warning").textContent.includes("PALMの接触面"), "flush flat cap");
-  input("value-palm", 4);
+  input("value-palm", 7);
   selectPalm("D");
   const width = model.halves[0].width;
   input("value-width", 14);
@@ -119,12 +134,12 @@ try {
   checkSymmetry();
   $("source").value = "C";
   $("source").dispatchEvent(new Event("change"));
-  check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25 && palmPreset === "C",
+  check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25 && dims.palm === 7 && palmPreset === "D",
     "switch C restores preset");
   input("dim-height", 26);
   selectPalm("B");
   $("reset").click();
-  check(dims.height === 20 && dims.exposure === 25 && $("palm-cap").value === "C", "reset");
+  check(dims.height === 20 && dims.exposure === 25 && dims.palm === 7 && $("palm-cap").value === "D", "reset");
 
   selectPalm("D");
   let savedBlob;

@@ -12,7 +12,7 @@ const canvas = $("scene");
 const plan = $("plan");
 const fields = new Map();
 let source = "C", candidate = validate(boot.trials.C), imported = null;
-let palmPreset = S.defaultPalmPreset;
+let palmPreset = S.defaultPalmPreset, palmPressed = false;
 let dims = { ...defaultDimensions }, focus = "both", section = false, previousAxis;
 let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
 
@@ -167,6 +167,7 @@ function configureFields() {
 function resetDimensions() {
   dims = { ...defaultDimensions };
   palmPreset = S.defaultPalmPreset;
+  palmPressed = false;
   syncFields();
 }
 
@@ -204,6 +205,26 @@ function updateStats() {
   else if (ball && ballBottom < 5) warnings.push(["球底とケース底の差が5 mm未満です"]);
   const lowPalms = [...model.palms].filter(([, surface]) => surface.frontHeight < 0).map(([id]) => id);
   if (lowPalms.length) warnings.push(["PALMの接触面がプレートより下に入ります（" + lowPalms.join("、") + "）", "error"]);
+  for (const [id, { fit }] of model.palms) {
+    const problems = [];
+    if (!fit.stemCovered) problems.push("ステムの幅");
+    if (fit.stemClearance < 0) problems.push("静止時のステムと上面肉厚");
+    if (fit.housingClearance < 0) problems.push("底打ち時のハウジング");
+    if (fit.plateClearance < 0) problems.push("底打ち時のプレート");
+    if (Math.min(fit.pcbClearance, fit.pinClearance) < 0) problems.push("PCB・端子とケース底");
+    if (problems.length) warnings.push([id + "：参考MX形状と寸法不足（" + problems.join("、") + "）", "error"]);
+  }
+  $("palm-metrics").hidden = !model.palms.size;
+  const fits = [...model.palms.values()].map(s => s.fit);
+  if (fits.length) {
+    const min = key => Math.min(...fits.map(f => f[key]));
+    $("palm-stem").textContent = signed(min("stemClearance"));
+    $("palm-housing").textContent = signed(min("housingClearance"));
+    $("palm-plate").textContent = signed(min("plateClearance"));
+    $("palm-floor").textContent = signed(Math.min(min("pcbClearance"), min("pinClearance")));
+    $("palm-min").textContent = mm(Math.max(...fits.map(f => f.minimumHeight))) + " mm";
+    $("palm-stroke").textContent = mm(model.palmTravel) + " / " + mm(S.mx.travel) + " mm";
+  }
   const [maxW, maxD, maxH] = boot.build_volume;
   if (model.halves.some(half => half.width > maxW || half.depth > maxD || dims.height > maxH)) {
     warnings.push(["ケース外形が造形範囲 " + boot.build_volume.join(" × ") + " mm を超えます"]);
@@ -263,6 +284,8 @@ function updatePreset(view) {
 function updateControls() {
   $("palm-controls").hidden = !model.palms.size;
   $("palm-cap").value = palmPreset;
+  $("palm-pressed").setAttribute("aria-pressed", String(palmPressed));
+  $("palm-pressed").textContent = palmPressed ? "底打ち → 静止" : "静止 → 底打ち";
   const shown = section ? "right" : model.halves.length === 1 ? model.halves[0].side : focus;
   for (const button of $("focus").querySelectorAll("button")) {
     const side = button.dataset.half;
@@ -280,7 +303,7 @@ function updateControls() {
 function applyModel(fit = false) {
   cancelAnimationFrame(drawFrame);
   drawFrame = 0;
-  model = S.layout(candidate.parts, dims, boot.mirror_axis, palmPreset);
+  model = S.layout(candidate.parts, dims, boot.mirror_axis, palmPreset, palmPressed);
   if (!model.ball) section = false;
   if (focus !== "both" && !model.halves.some(half => half.side === focus)) focus = "both";
   updateStats();
@@ -345,6 +368,10 @@ function bindControls() {
     palmPreset = event.target.value;
     applyModel();
     persist();
+  });
+  $("palm-pressed").addEventListener("click", () => {
+    palmPressed = !palmPressed;
+    applyModel();
   });
   $("reset").addEventListener("click", () => {
     resetDimensions();

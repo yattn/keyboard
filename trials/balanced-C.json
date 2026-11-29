@@ -2,7 +2,7 @@
   "version": 1,
   "candidate": {
     "version": 2,
-    "revision": "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215",
+    "revision": "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f",
     "name": "Prototype C - Orbit 40 balanced",
     "parts": [
       {
@@ -811,8 +811,9 @@
     "front": 4,
     "back": 4,
     "key": 12,
-    "palm": 4,
+    "palm": 7,
     "exposure": 25,
     "gap": 35
-  }
+  },
+  "palm_caps": {"left": "D", "right": "D"}
 }
