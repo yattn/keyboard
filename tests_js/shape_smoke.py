@@ -21,16 +21,17 @@ try {
   }
   const expectedWebGL = __EXPECT_WEBGL__;
   check(gpu === expectedWebGL, "renderer");
-  check(candidate.parts.length === 44 && model.ball.diameter === 40, "trial B");
+  check(source === "C" && candidate.name === "Prototype C - Orbit 40 balanced" && candidate.parts.length === 44 && model.ball.diameter === 40, "trial C");
+  check(dims.height === 20 && dims.exposure === 25 && model.ballBottom === 5, "default C dimensions");
   check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
 
   const before = JSON.stringify(candidate.parts);
   const width = model.halves[0].width;
   input("value-width", 14);
   check(Math.abs(model.halves[0].width - width - 6) < 1e-8, "numeric input and width");
-  input("dim-height", 18);
+  input("dim-height", 12);
   check($("warning").textContent.includes("下に出ます"), "height warning");
-  input("dim-exposure", 25);
+  input("dim-height", 18);
   check($("ball-clearance").textContent === "+3.0 mm", "ball clearance");
   check(JSON.stringify(candidate.parts) === before, "layout unchanged");
 
@@ -62,10 +63,17 @@ try {
   $("source").value = "A";
   $("source").dispatchEvent(new Event("change"));
   check(model.ball.diameter === 34, "switch A");
+  $("source").value = "B";
+  $("source").dispatchEvent(new Event("change"));
+  check(candidate.name === boot.trials.B.name, "switch B");
+  $("source").value = "C";
+  $("source").dispatchEvent(new Event("change"));
+  check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25, "switch C restores preset");
+  input("dim-height", 26);
   $("reset").click();
-  check(dims.height === 28, "reset");
+  check(dims.height === 20 && dims.exposure === 25, "reset");
   const saved = readShape(JSON.parse(localStorage.getItem(storageKey)));
-  check(saved.dimensions.height === 28 && saved.candidate.parts.length === 44, "compatible persistence");
+  check(saved.dimensions.height === 20 && saved.dimensions.exposure === 25 && saved.candidate.parts.length === 44, "compatible persistence");
   document.body.dataset.smoke = "PASS";
 } catch (error) {
   document.body.dataset.smoke = "FAIL " + error.message;

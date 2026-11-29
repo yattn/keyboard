@@ -60,3 +60,16 @@ test("a one-sided layout fits from its own outline", () => {
   assert.equal(model.halves[0].x0 + model.halves[0].dx, 0);
   assert.equal(model.ballBottom, 4);
 });
+
+
+test("balanced C preview uses the agreed geometry and dimensions", () => {
+  const c = require("../trials/balanced-C.json");
+  const m = S.layout(c.candidate.parts, c.dimensions);
+  assert.equal(m.d.height, 20);
+  assert.equal(m.exposure, 25);
+  assert.equal(m.ballBottom, 5);
+  assert.equal(m.ballAboveKeys, 13);
+  assert.equal(m.ball.x, 27.35);
+  assert.equal(m.ball.y, 89.4);
+  assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
+});

@@ -8,7 +8,8 @@ test = r"""
 <script>
 try {
   function check(ok, name) { if (!ok) throw Error(name); }
-  check(document.querySelectorAll("#parts button").length === 56, "initial parts");
+  check(document.querySelectorAll("#parts button").length === 44, "initial parts");
+  check(base.name==="Prototype C - Orbit 40 balanced"&&part("R_BALL").diameter===40,"default C");
   check(M.counterpart(data.parts,part("L_T2")).id==="R_T0","inner thumb pair");
   check(M.counterpart(data.parts,part("L_T1")).id==="R_T1","middle thumb pair");
   check(!M.counterpart(data.parts,part("L_T0"))&&!M.counterpart(data.parts,part("R_BALL")),"independent thumb and ball");
@@ -24,12 +25,12 @@ try {
   const x = document.querySelector('[data-prop="x"]');
   x.value = old-3; x.dispatchEvent(new Event("input"));
   $("applyProps").click();
-  check(act().x === old-3 && M.counterpart(data.parts,act()).x === axis-old+3, "mirror");
+  check(Math.abs(act().x - (old-3)) < 1e-8 && M.counterpart(data.parts,act()).x === M.round(axis-old+3), "mirror");
   $("undo").click(); check(act().x === old, "undo");
-  $("redo").click(); check(act().x === old-3, "redo");
+  $("redo").click(); check(Math.abs(act().x - (old-3)) < 1e-8, "redo");
   $("undo").click();
-  $("duplicate").click(); check(data.parts.length === 58, "duplicate");
-  $("delete").click(); check(data.parts.length === 56, "delete mirrored");
+  $("duplicate").click(); check(data.parts.length === 46, "duplicate");
+  $("delete").click(); check(data.parts.length === 44, "delete mirrored");
   $("actual").click(); check(data.view.zoom === 1, "actual size");
   check(Math.abs($("ruler").getBoundingClientRect().width / 104 - data.view.px_per_mm)<.01,"ruler");
   check([...$("diameter").options].map(o=>+o.value).join(",")==="19,25,34,36,40,55","ball catalog");

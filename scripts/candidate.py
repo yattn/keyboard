@@ -149,8 +149,22 @@ def load_candidate(path, design):
     return validate_candidate(json.loads(path.read_text(encoding="utf-8")), design)
 
 
+def default_shape(design):
+    """The provisional trial is independent of the original YAML baseline."""
+    data = json.loads((ROOT / "trials/balanced-C.json").read_text(encoding="utf-8"))
+    validate_candidate(data["candidate"], design)
+    return data
+
+
+def default_candidate(design):
+    # Alternate design directories retain their own initial geometry.
+    if design.resolve() != (ROOT / "design").resolve():
+        return initial(design)
+    return default_shape(design)["candidate"]
+
+
 def editor(design, output):
-    data = json.dumps({"initial": initial(design), "catalog": catalog(design),
+    data = json.dumps({"initial": default_candidate(design), "catalog": catalog(design),
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]},
                       ensure_ascii=True).replace("<", "\\u003c")
@@ -176,7 +190,7 @@ def main():
         print(out)
     elif args.command == "example":
         out = args.output or args.input
-        data = initial(args.design)
+        data = default_candidate(args.design)
         validate_candidate(data, args.design)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")

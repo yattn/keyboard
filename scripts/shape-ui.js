@@ -5,13 +5,14 @@ const boot = JSON.parse($("boot").textContent);
 const S = ShapeModel;
 const M = DesignerModel;
 const views = ["iso", "top", "front", "right"];
-const sourceKeys = ["B", "A", "draft", "imported"];
+const sourceKeys = ["C", "B", "A", "draft", "imported"];
+const defaultDimensions = S.dimensions(boot.default_dimensions);
 const storageKey = "keyboard-shape-v1:" + boot.initial.revision;
 const canvas = $("scene");
 const plan = $("plan");
 const fields = new Map();
-let source = "B", candidate = validate(boot.trials.B), imported = null;
-let dims = { ...S.defaults }, focus = "both", section = false, previousAxis;
+let source = "C", candidate = validate(boot.trials.C), imported = null;
+let dims = { ...defaultDimensions }, focus = "both", section = false, previousAxis;
 let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
 
 const note = text => { $("notice").textContent = text; };
@@ -160,9 +161,9 @@ function updateStats() {
   }
   for (const half of model.halves) {
     const measures = [
-      ["width", half.width, dims.side !== S.defaults.side],
-      ["depth", half.depth, dims.front !== S.defaults.front || dims.back !== S.defaults.back],
-      ["height", dims.height, dims.height !== S.defaults.height],
+      ["width", half.width, dims.side !== defaultDimensions.side],
+      ["depth", half.depth, dims.front !== defaultDimensions.front || dims.back !== defaultDimensions.back],
+      ["height", dims.height, dims.height !== defaultDimensions.height],
     ];
     for (const [name, value, edited] of measures) {
       const cell = $(half.side + "-" + name);
@@ -314,6 +315,10 @@ function bindControls() {
     const value = event.target.value;
     try {
       const next = value === "draft" ? designDraft() : value === "imported" ? imported : validate(boot.trials[value]);
+      if (value === "C") {
+        dims = { ...defaultDimensions };
+        syncFields();
+      }
       updateCandidate(next, value);
     } catch (error) {
       $("source").value = source;
@@ -321,7 +326,7 @@ function bindControls() {
     }
   });
   $("reset").addEventListener("click", () => {
-    dims = { ...S.defaults };
+    dims = { ...defaultDimensions };
     syncFields();
     applyModel();
     if (persist()) note("寸法を初期値に戻しました");

@@ -1,12 +1,12 @@
 # keyboard
 
-右親指で操作する19mmトラックボールと、左右のパームスイッチを備えた無線分割キーボード。
+右親指で操作するトラックボールと、左右のパームスイッチを備えた無線分割キーボード。現在の試作基準は41キー・Orbit 40mm球の試作C（正式仕様は評価後に更新）。
 
 日常のプログラミングやPC操作に使いながら、手に合わせて改良を続けることを目指す。
 
 ## 特徴
 
-- 左右分割、平面カラムスタッガード、53キー（MX互換・ホットスワップ）
+- 左右分割、平面カラムスタッガード、試作Cは41キー（MX互換・ホットスワップ）。初期の正式仕様は53キー
 - 右親指トラックボール（PMW3610）
 - 左右の手のひらで操作するモーメンタリレイヤースイッチ
 - XIAO nRF52840 Plus、ZMK、Bluetooth/USB
@@ -62,13 +62,23 @@ mise run cad:trial
 
 ## 3D形状調整
 
-[Web版3D形状調整](https://yattn.github.io/keyboard/shape.html)で、試作Bを回しながらケースの高さ・幅の余白・奥行きの余白を調整できる。上面と側面に寸法線を表示し、トラックボールの断面でケース底との位置関係を確認できる。2Dエディターの現在の案や配列JSONも読み込める。ブラウザへの自動保存と寸法JSONの書き出しに対応する。
+[Web版3D形状調整](https://yattn.github.io/keyboard/shape.html)で、試作Cを回しながらケースの高さ・幅の余白・奥行きの余白を調整できる。上面と側面に寸法線を表示し、トラックボールの断面でケース底との位置関係を確認できる。2Dエディターの現在の案や配列JSONも読み込める。ブラウザへの自動保存と寸法JSONの書き出しに対応する。
 
 ローカルでは `mise run env` のあと、`mise run calibrate:3d` で `generated/shape.html` を生成する。詳しくは [3D形状調整](docs/shape-preview.md)を参照。
 
-## 配列試作 B：Orbit 40mm
+## 配列試作 C（暫定標準）
 
-次の実物評価には[試作B](docs/trial-orbit40-b.md)（41キー・手持ちのKensington Orbit 40mm球）を使用する。[試作A](docs/trial-ergonomic-a.md)（34mm）は比較用に保存。正式仕様は評価後に更新する。
+[試作Cの寸法JSON](trials/balanced-C.json) を2D・3Dエディターの初期配置の正本とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。既存のブラウザ保存案は維持する。2Dの「初期配置」、3Dの配列メニュー「試作C」で標準案に戻せる。
+
+```sh
+mise run cad:trial-c
+```
+
+出力は `generated/trial-c-cad/`。配列プレートのみで、20mmの完成筐体・球保持機構・基板は含まない。[試作Cの評価項目](docs/trial-balanced-c.md)を参照。
+
+## 配列試作 B：Orbit 40mm（比較用）
+
+[試作B](docs/trial-orbit40-b.md) と [試作A](docs/trial-ergonomic-a.md)（34mm）は比較用に保存。正式仕様は評価後に更新する。
 
 ```sh
 mise run cad:trial-b

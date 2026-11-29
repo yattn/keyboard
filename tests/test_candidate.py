@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import initial, editor, validate_candidate, compatible_revisions, revision
+from scripts.candidate import initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate
 from scripts.layout import ROOT
 
 
@@ -35,6 +35,18 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(validate_candidate(b, self.design)[1], 40)
         self.assertEqual([p for p in a["parts"] if p["kind"] != "ball"],
                          [p for p in b["parts"] if p["kind"] != "ball"])
+
+    def test_default_c(self):
+        raw = json.loads((ROOT / "trials/balanced-C.json").read_text(encoding="utf-8"))
+        self.assertEqual(default_shape(self.design), raw)
+        self.assertEqual(default_candidate(self.design), raw["candidate"])
+        parts, diameter = validate_candidate(raw["candidate"], self.design)
+        self.assertEqual((len(parts), diameter), (44, 40))
+        self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
+        d = raw["dimensions"]
+        self.assertEqual((d["height"], d["exposure"], d["key"], d["palm"]), (20, 25, 12, 4))
+        self.assertEqual(d["height"] + d["exposure"] - diameter, 5)
+        self.assertEqual(raw["candidate"]["revision"], revision(self.design))
 
     def test_variable_parts_and_diameter(self):
         self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R0"]
@@ -67,3 +79,4 @@ class CandidateTests(unittest.TestCase):
             self.assertNotIn("__MODEL_JS__", s)
             self.assertNotIn("__UI_JS__", s)
             self.assertIn("application/json", s)
+            self.assertIn("Prototype C - Orbit 40 balanced", s)

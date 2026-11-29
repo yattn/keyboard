@@ -62,3 +62,10 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."calibrate:3d"]
 description = "3D形状調整HTMLを生成"
 run = "sh scripts/run-container.sh python -m scripts.shape_preview"
+
+[tasks."cad:trial-c"]
+description = "試作Cの配列プレートSTL/STEPを生成"
+run = [
+  "sh scripts/run-container.sh python -m scripts.candidate example --output generated/trial-c-candidate.json",
+  "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/trial-c-candidate.json --output generated/trial-c-cad",
+]
