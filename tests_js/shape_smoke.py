@@ -166,9 +166,9 @@ try {
 
   const rightOnly = saved.candidate.parts.filter(p => p.side === "right").map(p => ({ ...p, pair: null }));
   await importJSON({ ...saved.candidate, parts: rightOnly });
-  check(palmPreset === "A" && model.palms.size === 1 && model.halves[0].side === "right", "right-only layout import");
+  check(palmPreset === "D" && model.palms.size === 1 && model.halves[0].side === "right", "right-only layout import");
   selectPalm("D");
-  const persisted = readShape(JSON.parse(localStorage.getItem(storageKey)));
+  const persisted = readShape(JSON.parse(localStorage.getItem(storageKey)).draft);
   check(persisted.palmPreset === "D" && persisted.dimensions.height === 20, "persist one-sided PALM selection");
   document.body.dataset.smoke = "PASS";
 } catch (error) {

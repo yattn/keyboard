@@ -1,0 +1,49 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const P=require("../scripts/shape-state.js");
+const c=require("../trials/balanced-C.json");
+const boot={initial:c.candidate,default_dimensions:c.dimensions,default_palm_caps:c.palm_caps,
+  catalog:{keycaps:{"1U":[18,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible:[]};
+const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
+test("common shape preserves settings, old layout and stale writes",()=>{
+ const mem=storage(),a=P.create(boot,mem);
+ const initial=a.open(),draft=a.read({...c,dimensions:{...c.dimensions,height:22}});
+ const layout=structuredClone(c.candidate);layout.name="C3";
+ const next=a.read(layout,draft);
+ assert.equal(next.dimensions.height,22);assert.equal(next.palm_caps.left,"D");
+ a.save(next,{C3:next});const b=P.create(boot,mem);
+ assert.deepEqual(b.open().draft,next);
+ b.save({...next,dimensions:{...next.dimensions,height:23}},{C3:next});
+ assert.throws(()=>a.save(next,{}),/別の画面/);
+ assert.equal(P.create(boot,mem).open().draft.dimensions.height,23);
+ assert.throws(()=>a.read({...next,palm_caps:{left:"B",right:"D"}}));
+});
+test("divergent old states are preserved as named backups",()=>{
+ const mem=storage(),old=structuredClone(c.candidate);old.name="old 2D";
+ mem.setItem("keyboard-designer-v2:"+old.revision,JSON.stringify({draft:old,variants:{previous:old}}));
+ mem.setItem("keyboard-shape-v1:"+old.revision,JSON.stringify(c));
+ const a=P.create(boot,mem).open();
+ assert.equal(a.draft.candidate.name,c.candidate.name);
+ assert.equal(a.variants["移行前の2D案"].candidate.name,"old 2D");
+ assert.equal(a.variants["移行前の3D案"].candidate.name,c.candidate.name);
+ assert.equal(a.variants.previous.palm_caps.left,"D");
+ assert.ok(mem.getItem("keyboard-designer-v2:"+old.revision));
+});
+
+test("legacy flat shape, invalid draft and revision migration",()=>{
+ const legacy=structuredClone(c);delete legacy.palm_caps;
+ const old=structuredClone(c.candidate);old.revision="old";
+ const mem=storage(),a=P.create({...boot,compatible:["old"]},mem);
+ a.open();
+ assert.equal(a.read(legacy).palm_caps.left,"A");
+ assert.equal(a.read(old).candidate.revision,c.candidate.revision);
+ assert.throws(()=>a.read({...c,dimensions:{...c.dimensions,height:99}}));
+ a.save(a.read(c),{});
+ const raw=mem.getItem(a.key);
+ const invalid=JSON.stringify({draft:JSON.parse(raw).draft,variants:{bad:{}}});
+ mem.setItem(a.key,invalid);
+ const b=P.create(boot,mem);
+ assert.ok(b.open().notice);
+ assert.throws(()=>b.save(c,{}));
+ assert.equal(mem.getItem(a.key),invalid);
+});

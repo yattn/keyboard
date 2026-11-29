@@ -165,8 +165,8 @@ def main():
     else:
         radii = {}
         if args.candidate:
-            from scripts.candidate import validate_candidate
-            data = json.loads(args.candidate.read_text(encoding="utf-8"))
+            from scripts.candidate import extract_candidate, validate_candidate
+            data = extract_candidate(json.loads(args.candidate.read_text(encoding="utf-8")))
             parts, diameter = validate_candidate(data, args.design)
             radii = {p["id"]: p["radius"] for p in data["parts"] if p["kind"] == "palm"}
         else:

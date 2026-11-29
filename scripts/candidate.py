@@ -146,8 +146,17 @@ def validate_candidate(data, design):
     return parts, diameter
 
 
+def extract_candidate(data):
+    """Accept the common shape wrapper or the legacy layout-only file."""
+    if isinstance(data, dict) and data.get("version") == 1:
+        if not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict):
+            raise ValueError("invalid shape format")
+        return data["candidate"]
+    return data
+
+
 def load_candidate(path, design):
-    return validate_candidate(json.loads(path.read_text(encoding="utf-8")), design)
+    return validate_candidate(extract_candidate(json.loads(path.read_text(encoding="utf-8"))), design)
 
 
 def default_shape(design):
@@ -165,14 +174,17 @@ def default_candidate(design):
 
 
 def editor(design, output):
+    default = default_shape(ROOT / "design")
     data = json.dumps({"initial": default_candidate(design), "catalog": catalog(design),
+                       "default_dimensions": default["dimensions"], "default_palm_caps": default["palm_caps"],
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")
     html = template.replace("__DESIGN_DATA__", data)
-    for marker, name in (("__MODEL_JS__", "designer-model.js"), ("__UI_JS__", "designer-ui.js")):
+    for marker, name in (("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
+                         ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):
         html = html.replace(marker, (scripts / name).read_text(encoding="utf-8"))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(html, encoding="utf-8")
@@ -183,20 +195,24 @@ def main():
     p.add_argument("command", choices=("editor", "validate", "example"))
     p.add_argument("--design", type=Path, default=ROOT / "design")
     p.add_argument("--output", type=Path)
-    p.add_argument("--input", type=Path, default=ROOT / "generated" / "layout-candidate.json")
+    p.add_argument("--input", type=Path)
     args = p.parse_args()
     if args.command == "editor":
         out = args.output or ROOT / "generated" / "calibration.html"
         editor(args.design, out)
         print(out)
     elif args.command == "example":
-        out = args.output or args.input
-        data = default_candidate(args.design)
-        validate_candidate(data, args.design)
+        out = args.output or args.input or ROOT / "generated/keyboard-shape.json"
+        data = default_shape(ROOT / "design")
+        data["candidate"] = default_candidate(args.design)
+        validate_candidate(data["candidate"], args.design)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     else:
-        parts, diameter = load_candidate(args.input, args.design)
+        path = args.input or ROOT / "generated/keyboard-shape.json"
+        if args.input is None and not path.exists():
+            path = ROOT / "generated/layout-candidate.json"
+        parts, diameter = load_candidate(path, args.design)
         print(f"Trial: {len(parts)} parts, ball {diameter} mm")
 
 
