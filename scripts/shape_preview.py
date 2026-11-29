@@ -31,6 +31,7 @@ def generate(output):
     html = html.replace("__SHAPE_BOOT__", json.dumps(boot, ensure_ascii=True).replace("<", "\\u003c"))
     for marker, path in (("__MODEL_JS__", scripts / "designer-model.js"),
                          ("__SHAPE_JS__", scripts / "shape-model.js"),
+                         ("__STATE_JS__", scripts / "shape-state.js"),
                          ("__ENGINE_JS__", engine),
                          ("__SCENE_JS__", scripts / "shape-scene.js"),
                          ("__VIEW_JS__", scripts / "shape-ui.js")):

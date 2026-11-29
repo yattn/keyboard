@@ -183,12 +183,11 @@ td[data-edited="true"] { color: #ffbc7e; }
       <option value="C">試作C · Orbit 40 mm（標準）</option>
       <option value="B">試作B · Orbit 40 mm</option>
       <option value="A">試作A · 34 mm</option>
-      <option value="draft">2Dエディターの保存案</option>
-      <option value="imported" hidden>読み込んだ配列</option>
+      <option value="imported" hidden>現在の案</option>
     </select>
     <button id="load" type="button">JSON読込</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
-    <button id="save" class="primary" type="button">寸法JSON保存</button>
+    <button id="save" class="primary" type="button">JSON保存</button>
   </div>
 </header>
 <main class="workspace">
@@ -285,6 +284,7 @@ td[data-edited="true"] { color: #ffbc7e; }
 <script id="boot" type="application/json">__SHAPE_BOOT__</script>
 <script>__MODEL_JS__</script>
 <script>__SHAPE_JS__</script>
+<script>__STATE_JS__</script>
 <script>__ENGINE_JS__</script>
 <script>__SCENE_JS__</script>
 <script>__VIEW_JS__</script>

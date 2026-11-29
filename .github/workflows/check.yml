@@ -32,7 +32,7 @@ jobs:
         run: |
           node --check scripts/designer-model.js
           node --check scripts/designer-ui.js
-          node --test tests_js/test_designer.cjs
+          node --test tests_js/test_designer.cjs tests_js/test_shape_state.cjs
       - name: Browser smoke test
         run: python3 tests_js/browser_smoke.py
       - name: Generate 3D shape editor
@@ -40,6 +40,7 @@ jobs:
           sh scripts/run-container.sh python -m scripts.shape_preview
           node --test tests_js/test_shape.cjs
           python3 tests_js/shape_smoke.py
+          python3 tests_js/shared_smoke.py
       - name: Generate trial candidate
         run: |
           sh scripts/run-container.sh python -m scripts.candidate example
@@ -53,7 +54,7 @@ jobs:
           export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
           sh scripts/run-container.sh python -m scripts.plate coupon
           sh scripts/run-container.sh python -m scripts.plate plate
-          sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/layout-candidate.json --output generated/trial-c-cad
+          sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/balanced-C.json --output generated/trial-c-cad
           test -s generated/trial-c-cad/prototype-left.stl && test -s generated/trial-c-cad/prototype-right.stl
           test -s generated/trial-c-cad/prototype-left.step && test -s generated/trial-c-cad/prototype-right.step
           sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad

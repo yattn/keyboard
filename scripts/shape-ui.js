@@ -5,16 +5,18 @@ const boot = JSON.parse($("boot").textContent);
 const S = ShapeModel;
 const M = DesignerModel;
 const views = ["iso", "top", "front", "right"];
-const sourceKeys = ["C", "B", "A", "draft", "imported"];
+const project = ShapeState.create(boot,localStorage);
+const loaded = project.open();
+const variants = loaded.variants;
 const defaultDimensions = S.dimensions(boot.default_dimensions);
 const defaultPalm = S.readPalmPreset(boot.default_palm_caps);
-const storageKey = "keyboard-shape-v1:" + boot.initial.revision;
+const storageKey = project.key;
 const canvas = $("scene");
 const plan = $("plan");
 const fields = new Map();
-let source = "C", candidate = validate(boot.trials.C), imported = null;
-let palmPreset = defaultPalm, palmPressed = false;
-let dims = { ...defaultDimensions }, focus = "both", section = false, previousAxis;
+let source = "C", candidate = loaded.draft.candidate;
+let palmPreset = S.readPalmPreset(loaded.draft.palm_caps), palmPressed = false;
+let dims = loaded.draft.dimensions, focus = "both", section = false, previousAxis;
 let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
 
 const note = text => { $("notice").textContent = text; };
@@ -25,71 +27,32 @@ function validate(data) {
   return M.upgradeRevision(data, boot.initial, boot.catalog, boot.compatible);
 }
 
-function designDraft() {
-  for (const revision of [boot.initial.revision, ...boot.compatible]) {
-    const raw = localStorage.getItem("keyboard-designer-v2:" + revision);
-    if (raw) return validate(JSON.parse(raw).draft);
-  }
-  throw Error("2Dの保存案が見つかりません。配列JSONも読み込めます");
-}
-
 function readShape(data) {
-  if (data?.version !== 1 || !data.candidate || !data.dimensions ||
-      typeof data.dimensions !== "object" || Array.isArray(data.dimensions)) throw Error("寸法JSONの形式が違います");
-  return {
-    candidate: validate(data.candidate),
-    dimensions: S.dimensions(data.dimensions),
-    palmPreset: S.readPalmPreset(data.palm_caps),
-  };
+  const next=project.read(data,output());
+  return {candidate:next.candidate,dimensions:next.dimensions,palmPreset:S.readPalmPreset(next.palm_caps)};
 }
-
 function showImported(data) {
-  imported = data;
-  $("source").querySelector('[value="imported"]').hidden = false;
+  const option=$("source").querySelector('[value="imported"]');
+  option.hidden=false;
+  option.textContent=data.name;
 }
-
 function restore() {
-  try {
-    for (const revision of [boot.initial.revision, ...boot.compatible]) {
-      const saved = JSON.parse(localStorage.getItem("keyboard-shape-v1:" + revision));
-      if (saved === null) continue;
-      const state = readShape(saved);
-      candidate = state.candidate;
-      dims = state.dimensions;
-      palmPreset = state.palmPreset;
-      source = sourceKeys.includes(saved.source) ? saved.source : "imported";
-      if (source === "imported") showImported(candidate);
-      break;
-    }
-  } catch {
-    note("ブラウザの保存データを読み込めませんでした");
+  for(const name of Object.keys(variants).sort())$("source").add(new Option("保存案: "+name,"v:"+name));
+  if(JSON.stringify(loaded.draft)!==JSON.stringify(project.defaults)){
+    source="imported";
+    showImported(candidate);
   }
-  if (new URLSearchParams(location.search).get("draft") === "1") {
-    try {
-      candidate = designDraft();
-      source = "draft";
-      persist();
-    } catch (error) {
-      note(error.message);
-    }
-  }
-  $("source").value = source;
+  $("source").value=source;
+  if(loaded.notice)note(loaded.notice);
 }
-
 function output() {
-  return { version: 1, candidate, dimensions: dims, palm_caps: { left: palmPreset, right: palmPreset } };
+  return project.shape(candidate,dims,palmPreset);
 }
-
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = undefined;
-  try {
-    localStorage.setItem(storageKey, JSON.stringify({ ...output(), source }));
-    return true;
-  } catch {
-    note("ブラウザに保存できません。寸法JSONを保存してください");
-    return false;
-  }
+  saveTimer=undefined;
+  try{project.save(output(),variants);return true}
+  catch(error){note(error.message);return false}
 }
 
 function makeField(id, label, min, max, read, write, target) {
@@ -357,9 +320,15 @@ function bindControls() {
   $("source").addEventListener("change", event => {
     const value = event.target.value;
     try {
-      const next = value === "draft" ? designDraft() : value === "imported" ? imported : validate(boot.trials[value]);
-      if (value === "C") resetDimensions();
-      updateCandidate(next, value);
+      if(value==="imported"){ $("source").value=source; return; }
+      if(value.startsWith("v:")){
+        const next=readShape(variants[value.slice(2)]);
+        dims=next.dimensions;palmPreset=next.palmPreset;syncFields();
+        showImported(next.candidate);updateCandidate(next.candidate,"imported");return;
+      }
+      const next=validate(boot.trials[value]);
+      if(value==="C")resetDimensions();
+      updateCandidate(next,value);
     } catch (error) {
       $("source").value = source;
       note(error.message);
@@ -403,16 +372,14 @@ function bindControls() {
       if (!file) return;
       if (file.size > 2_000_000) throw Error("JSONファイルが大きすぎます");
       const json = JSON.parse(await file.text());
-      const state = json?.version === 1 ? readShape(json) : {
-        candidate: validate(json), dimensions: dims, palmPreset: S.readPalmPreset(),
-      };
+      const state = readShape(json);
       dims = state.dimensions;
       palmPreset = state.palmPreset;
       showImported(state.candidate);
       syncFields();
       updateCandidate(state.candidate, "imported");
     } catch (error) {
-      note(error.message);
+      note("読込失敗（現在の案は変更していません）: "+error.message);
     } finally {
       input.value = "";
     }
@@ -426,7 +393,9 @@ function bindControls() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
+  $("designer").addEventListener("click",event=>{if(!persist())event.preventDefault()});
   window.addEventListener("pagehide", () => { if (saveTimer) persist(); });
+  window.addEventListener("storage",event=>{if(event.key===storageKey||event.key===null)note("別の画面で保存されました。再読み込みして最新の案を開いてください。")});
   canvas.addEventListener("webglcontextlost", () => setGPU(false));
   canvas.addEventListener("webglcontextrestored", () => setGPU(true));
   new ResizeObserver(() => gpu ? viewer.resize() : paintPlan()).observe($("stage"));

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate
+from scripts.candidate import extract_candidate, load_candidate, initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate
 from scripts.layout import ROOT
 
 
@@ -51,6 +51,14 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(raw["palm_caps"], {"left": "D", "right": "D"})
         self.assertEqual(d["height"] + d["exposure"] - diameter, 5)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
+
+    def test_common_shape_input(self):
+        path = ROOT / 'trials/balanced-C.json'
+        raw = json.loads(path.read_text())
+        self.assertEqual(load_candidate(path, self.design), validate_candidate(raw['candidate'], self.design))
+        self.assertEqual(extract_candidate(self.data), self.data)
+        with self.assertRaises(ValueError):
+            extract_candidate({'version': 1, 'candidate': self.data})
 
     def test_variable_parts_and_diameter(self):
         self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R0"]

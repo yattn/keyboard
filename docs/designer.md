@@ -15,9 +15,9 @@ mise run calibrate
 
 generated/calibration.html をブラウザで開く。ローカルHTMLの利用時はインターネット・Webサーバー・npmは不要。
 
-- JSON保存: layout-candidate.json（v2、部品一覧とガイド・表示設定）。generated/ に保存する。
-- JSON読込: 同じ元設計のv2試作案を再開する。旧v1の座標差分は対象外。40mm追加直前のv2のrevisionは互換とし、新カタログで再検証後、Web版の自動保存案・JSON読込時に移行する。旧保存領域も残す。
-- 案を記録: 名前を付けた複数案の保存、復元、ゴースト比較。ブラウザ内に自動保存もする。file URLの保存可否・持続性はブラウザの実装次第なので、JSONを必ず保存する。
+- JSON保存: keyboard-shape.json。2D・3D共通の寸法v1（配列v2、寸法、PALMプリセット）。
+- JSON読込: 共通形式または旧配列v2を開く。旧配列v2では現在の寸法とPALM設定を維持する。旧座標差分v1は対象外。互換revisionを再検証して移行する。旧保存領域は残す。
+- 案を記録: 寸法・PALMを含めた共通案の保存、復元、ゴースト比較。3Dからも名前付き案を開ける。同一オリジンの自動保存は共通。旧2D/3D案が異なる場合は両方を名前付き保存案として残し、3D案を開いて通知する。旧データは削除しない。別タブで保存された後の古い画面は書き込みを拒否するので、JSONを手動保存するか再読み込みする。file URLではページ間保存を保証できないため、同一オリジンのHTTP配信またはJSONを使用する。
 - 初期配置: 暫定標準の試作Cに戻す。Undo可能。保存済みの案は自動で上書きしない。
 
 ## 編集
@@ -53,12 +53,12 @@ generated/calibration.html をブラウザで開く。ローカルHTMLの利用�
 ```sh
 # CADイメージ未構築・更新時
 mise run cad:env
-# 保存したファイルを generated/layout-candidate.json に置いてから
+# 保存した keyboard-shape.json を generated/layout-candidate.json に置いてから
 mise run calibrate:validate
 mise run cad:trial
 ```
 
-generated/trial-cad/ にSTL/STEPを生成。両側に1個以上のMXキーが必要で、同じ側の部品干渉・規格外の寸法・古い設計からの試作案を拒否する。CADで角穴間の材料幅・造形範囲・ソリッドを検証する。矩形の試作板、MX角穴、PALMとボールの浅い輪郭のみ。PALMの押下機構・ボール支持機構・スタビライザー・PCB・回路は含まない。試作案に問題があってもJSONとして保存できるがCADは生成できない。
+共通JSON・旧配列v2のどちらも受け付け、配列のみを使用する。generated/trial-cad/ にSTL/STEPを生成。両側に1個以上のMXキーが必要で、同じ側の部品干渉・規格外の寸法・古い設計からの試作案を拒否する。CADで角穴間の材料幅・造形範囲・ソリッドを検証する。矩形の試作板、MX角穴、PALMとボールの浅い輪郭のみ。PALMの押下機構・ボール支持機構・スタビライザー・PCB・回路は含まない。試作案に問題があってもJSONとして保存できるがCADは生成できない。
 
 正式な配列・既存のcad:plate・旧v1のcalibrate:applyは変更しない。試作案を採用すると決めた段階で別PRを作り、正式仕様に反映する。
 

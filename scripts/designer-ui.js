@@ -4,11 +4,13 @@ const M=DesignerModel, $=id=>document.getElementById(id);
 const boot=JSON.parse($("design-data").textContent),base=boot.initial,cat=boot.catalog,axis=boot.mirror_axis;
 const ns="http://www.w3.org/2000/svg", colors={key:"#777",thumb:"#b050ff",palm:"#00f050",ball:"#ff9a00"};
 const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人差し指":"#00f050","親指":"#b050ff","手のひら":"#009dff"};
-const storageKey="keyboard-designer-v2:"+base.revision;
+const project=ShapeState.create(boot,localStorage),storageKey=project.key;
+const loaded=project.open();
+let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(loaded.draft.palm_caps);
 const compatible=boot.compatible_revisions||[];
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
-let data=M.clone(base),selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=Object.create(null),world={x:-35,y:-35,w:350,h:180};
-let storageOK=true,profiles=Object.create(null),repaired=false,migrated=false;
+let data=loaded.draft.candidate,selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
+let storageOK=true,profiles=Object.create(null);
 try{for(const [name,v] of Object.entries(JSON.parse(localStorage.getItem("keyboard-designer-monitors")||"{}")))if(typeof v==="number"&&v>=.5&&v<=30)profiles[name]=v}catch{}
 function profileOptions(){const el=$("profiles"),old=el.value;el.replaceChildren();option(el,"","選択");for(const name of Object.keys(profiles).sort())option(el,name);if(Object.hasOwn(profiles,old))el.value=old}
 function saveProfiles(){try{localStorage.setItem("keyboard-designer-monitors",JSON.stringify(profiles))}catch{notice("画面プロファイルを保存できません")}}
@@ -24,33 +26,20 @@ function element(tag,attrs,parent){
 }
 function option(select,value,label=value){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o)}
 function on(id,fn){$(id).addEventListener("click",fn)}
+function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,palmPreset))}
+function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;palmPreset=ShapeModel.readPalmPreset(next.palm_caps)}
 function persist(){
- try{localStorage.setItem(storageKey,JSON.stringify({draft:data,variants}));storageOK=true}
- catch(e){storageOK=false;notice("ブラウザ保存不可。JSONを手動保存してください。")}
+ try{project.save(snapshot(),variants);storageOK=true;return true}
+ catch(e){storageOK=false;notice(e.message);return false}
 }
-try{
- let raw=localStorage.getItem(storageKey);
- if(raw===null)for(const r of compatible){raw=localStorage.getItem("keyboard-designer-v2:"+r);if(raw!==null)break}
- const saved=JSON.parse(raw||"null");
- if(saved){
-  data=M.upgradeRevision(saved.draft,base,cat,compatible);
-  migrated=saved.draft.revision!==base.revision;
-  repaired=M.repairLegacyThumbPairs(data.parts);
-  for(const [k,v] of Object.entries(saved.variants||{})){try{
-   variants[k]=M.upgradeRevision(v,base,cat,compatible);
-   if(v.revision!==base.revision)migrated=true;
-   if(M.repairLegacyThumbPairs(variants[k].parts))repaired=true;
-  }catch{}}
- }
-}catch{storageOK=false}
 function trimSelection(){selected=new Set([...selected].filter(id=>part(id)));if(!part(active))active=[...selected][0]||null;if(guideIndex!==null&&guideIndex>=data.guides.length)guideIndex=null}
 function remember(before){
- if(JSON.stringify(before)!==JSON.stringify(data)){undo.push(before);if(undo.length>100)undo.shift();redo=[];persist()}
+ if(JSON.stringify(before)!==JSON.stringify(snapshot())){undo.push(before);if(undo.length>100)undo.shift();redo=[];persist()}
 }
 function change(fn,refit=false){
- const before=M.clone(data);
+ const before=snapshot();
  try{fn();M.shapeCheck(data,base,cat);remember(before);trimSelection();dirty.clear();if(refit)expand();render()}
- catch(e){data=before;trimSelection();updateSize();notice(e.message);render()}
+ catch(e){setShape(before);trimSelection();updateSize();notice(e.message);render()}
 }
 function perSide(fn){
  for(const side of ["left","right"]){const ids=[...selected].filter(id=>part(id)?.side===side);if(ids.length)fn(ids)}
@@ -144,7 +133,7 @@ function draw(){
  for(const side of ["left","right"]){
   element("text",{x:axis/2+dx(side),y:b.y+8,fill:"#aaa","font-size":4,"text-anchor":"middle"},drawing).textContent=side.toUpperCase();
  }
- const gv=$("ghost").value,g=gv==="initial"?base:gv.startsWith("v:")?variants[gv.slice(2)]:null;
+ const gv=$("ghost").value,g=gv==="initial"?base:gv.startsWith("v:")?variants[gv.slice(2)]?.candidate:null;
  if(g)for(const p of g.parts)drawPart(drawing,p,{ghost:true});
  if($("showGuides").checked)for(const [i,g] of data.guides.entries())drawGuide(drawing,g,i);
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
@@ -220,7 +209,7 @@ function finish(e,cancel=false){
   const x=Math.min(d.start.x,d.end.x),y=Math.min(d.start.y,d.end.y),w=Math.abs(d.start.x-d.end.x),h=Math.abs(d.start.y-d.end.y);
   selected=d.prior;if(w>.3||h>.3)for(const p of data.parts){const q=worldPart(p);if(q.x>=x&&q.x<=x+w&&q.y>=y&&q.y<=y+h)selected.add(p.id)}
   active=[...selected][0]||null;
- }else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(d.before);expand()}catch(err){data=d.before;notice(err.message)}}}
+ }else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(snapshot(d.before));expand()}catch(err){data=d.before;notice(err.message)}}}
  if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);render();
 }
 svg.addEventListener("pointerup",e=>finish(e));svg.addEventListener("pointercancel",e=>finish(e,true));svg.addEventListener("lostpointercapture",e=>finish(e,true));
@@ -230,8 +219,8 @@ svg.addEventListener("contextmenu",e=>{e.preventDefault();const node=e.target.cl
 document.addEventListener("pointerdown",e=>{if(!e.target.closest("#menu"))$("menu").hidden=true});
 $("menu").addEventListener("click",e=>{const id=e.target.dataset.action;if(id)$(id).click();$("menu").hidden=true});
 function finite(id,min,max){const raw=$(id).value,v=Number(raw);if(!raw.trim()||!Number.isFinite(v)||v<min||v>max)throw Error("数値範囲を確認: "+id);return v}
-function undoIt(){if(!undo.length)return;redo.push(M.clone(data));data=undo.pop();trimSelection();expand();persist();render()}
-function redoIt(){if(!redo.length)return;undo.push(M.clone(data));data=redo.pop();trimSelection();expand();persist();render()}
+function undoIt(){if(!undo.length)return;redo.push(snapshot());setShape(undo.pop());trimSelection();expand();persist();render()}
+function redoIt(){if(!redo.length)return;undo.push(snapshot());setShape(redo.pop());trimSelection();expand();persist();render()}
 on("undo",undoIt);on("redo",redoIt);
 on("reset",()=>{if(confirm("編集前の配置に戻しますか？"))change(()=>{const view=data.view;data=M.clone(base);data.view=view;selected.clear();active=null;guideIndex=null},true)});
 on("delete",()=>change(()=>{data.parts=M.remove(data.parts,[...selected],$("mirror").checked);selected.clear();active=null}));
@@ -294,13 +283,20 @@ on("profileDelete",()=>{const name=$("profiles").value;if(Object.hasOwn(profiles
 on("save",()=>{
  const out=M.clone(data);out.name=$("name").value.trim()||"Prototype";
  try{M.shapeCheck(out,base,cat)}catch(e){notice(e.message);return}
- const url=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)+"\n"],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="layout-candidate.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot(out),null,2)+"\n"],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="keyboard-shape.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  notice("JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
 });
 on("load",()=>$("file").click());
-$("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");const incoming=M.upgradeRevision(JSON.parse(await file.text()),base,cat,compatible);const fixed=M.repairLegacyThumbPairs(incoming.parts);change(()=>{data=incoming;selected.clear();active=null;guideIndex=null},true);updateSize();notice(fixed?"試作案を読み込み、旧親指ペアを修正しました（座標は維持）":"試作案を読み込みました")}catch(e){notice(e.message)}finally{$("file").value=""}};
-on("saveVariant",()=>{const name=$("name").value.trim()||"Prototype";if(name==="__proto__"||name==="constructor")return;if(Object.hasOwn(variants,name)&&!confirm("同名の案を上書きしますか？"))return;variants[name]=M.clone(data);persist();refreshVariants();$("variants").value="v:"+name;notice(storageOK?"試作案をブラウザに記録しました":"JSONを手動保存してください")});
-on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)change(()=>{data=M.clone(v);selected.clear();active=null;guideIndex=null;updateSize()},true)});
+function importShape(raw){
+ const incoming=project.read(raw,snapshot());
+ change(()=>{setShape(incoming);selected.clear();active=null;guideIndex=null},true);
+ updateSize();
+ if(persist())notice("読み込み: "+data.name);
+}
+$("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");importShape(JSON.parse(await file.text()))}catch(e){notice("読込失敗（現在の案は変更していません）: "+e.message)}finally{$("file").value=""}};
+
+on("saveVariant",()=>{const name=$("name").value.trim()||"Prototype";if(name==="__proto__"||name==="constructor")return;if(Object.hasOwn(variants,name)&&!confirm("同名の案を上書きしますか？"))return;variants[name]=snapshot();persist();refreshVariants();$("variants").value="v:"+name;notice(storageOK?"試作案をブラウザに記録しました":"JSONを手動保存してください")});
+on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)change(()=>{setShape(v);selected.clear();active=null;guideIndex=null;updateSize()},true)});
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
 on("print",()=>{
  const area=$("printArea");area.replaceChildren();
@@ -332,7 +328,7 @@ document.addEventListener("keydown",e=>{
  if(dirs[e.key]&&selected.size){e.preventDefault();const n=e.shiftKey?1:Number($("snap").value)||.1,[x,y]=dirs[e.key];change(()=>{M.move(data.parts,[...selected],x*n,y*n);sync()},true)}
 });
 refreshVariants();profileOptions();world=bounds();updateSize();render();
-if(repaired||migrated){persist();notice(migrated?"旧保存案を新カタログへ移行しました（座標・寸法は維持）。":"旧親指ペアを修正しました（座標は維持）。")}
-if(!storageOK)notice("ブラウザ自動保存を利用できない場合はJSON保存を使用してください。");
+if(loaded.notice)notice(loaded.notice);
+window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice("別の画面で保存されました。再読み込みして最新の案を開いてください。")});
 
-on("open3d",()=>{persist();if(!storageOK){notice("保存できません。JSONを保存して3Dページで読み込んでください");return}location.href="shape.html?draft=1"});
+on("open3d",()=>{persist();if(!storageOK){notice("保存できません。JSONを保存して3Dページで読み込んでください");return}location.href="shape.html"});

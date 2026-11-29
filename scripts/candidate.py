@@ -146,8 +146,17 @@ def validate_candidate(data, design):
     return parts, diameter
 
 
+def extract_candidate(data):
+    """Accept the common shape wrapper or the legacy layout-only file."""
+    if isinstance(data, dict) and data.get("version") == 1:
+        if not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict):
+            raise ValueError("invalid shape format")
+        return data["candidate"]
+    return data
+
+
 def load_candidate(path, design):
-    return validate_candidate(json.loads(path.read_text(encoding="utf-8")), design)
+    return validate_candidate(extract_candidate(json.loads(path.read_text(encoding="utf-8"))), design)
 
 
 def default_shape(design):
@@ -165,14 +174,17 @@ def default_candidate(design):
 
 
 def editor(design, output):
+    default = default_shape(ROOT / "design")
     data = json.dumps({"initial": default_candidate(design), "catalog": catalog(design),
+                       "default_dimensions": default["dimensions"], "default_palm_caps": default["palm_caps"],
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")
     html = template.replace("__DESIGN_DATA__", data)
-    for marker, name in (("__MODEL_JS__", "designer-model.js"), ("__UI_JS__", "designer-ui.js")):
+    for marker, name in (("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
+                         ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):
         html = html.replace(marker, (scripts / name).read_text(encoding="utf-8"))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(html, encoding="utf-8")
