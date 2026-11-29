@@ -12,6 +12,7 @@ if not chrome:
 
 test = r"""
 <script>
+(async () => {
 try {
   function check(ok, label) { if (!ok) throw Error(label); }
   function input(id, value) {
@@ -20,10 +21,27 @@ try {
     applyModel();
   }
   const expectedWebGL = __EXPECT_WEBGL__;
+  function selectPalm(id) {
+    $("palm-cap").value = id;
+    $("palm-cap").dispatchEvent(new Event("change"));
+  }
+  async function importJSON(data) {
+    const input = $("file");
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([JSON.stringify(data)], "shape.json", { type: "application/json" }));
+    input.files = transfer.files;
+    const file = input.files[0];
+    const reading = file.text();
+    file.text = () => reading;
+    input.dispatchEvent(new Event("change"));
+    await reading;
+    check(!input.files.length, "JSON import finished");
+  }
   check(gpu === expectedWebGL, "renderer");
   check(source === "C" && candidate.name === "Prototype C - Orbit 40 balanced" && candidate.parts.length === 44 && model.ball.diameter === 40, "trial C");
   check(dims.height === 20 && dims.exposure === 25 && model.ballBottom === 5, "default C dimensions");
   check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
+  check($("palm-cap").value === "C" && $("palm-cap").options.length === 4, "default PALM preset");
 
   function checkSymmetry() {
     const [l, r] = model.halves;
@@ -33,6 +51,29 @@ try {
   }
   checkSymmetry();
   const before = JSON.stringify(candidate.parts);
+  const outlines = JSON.stringify(model.halves.map(half => half.outline));
+  for (const [id, angle] of [["A", 0], ["B", 5], ["C", 10], ["D", 15]]) {
+    selectPalm(id);
+    check(palmPreset === id && JSON.stringify(model.halves.map(half => half.outline)) === outlines, "PALM selection");
+    if (gpu) {
+      for (const half of viewer.assembly.children) {
+        const cap = half.children.find(mesh => mesh.material === viewer.materials.palm);
+        check(cap.rotation.x === 0 && cap.rotation.z === 0, "vertical PALM mount");
+        const vertices = cap.geometry.getAttribute("position");
+        const slope = Math.tan(angle * Math.PI / 180);
+        // The last of the three profile rings bounds the contact plane.
+        for (let i = 2 * vertices.count / 3; i < vertices.count; i++) {
+          check(Math.abs(vertices.getY(i) - (dims.palm - vertices.getZ(i) * slope)) < 1e-5, "PALM rendered tilt");
+        }
+      }
+    }
+  }
+  input("value-palm", 0);
+  check($("warning").textContent.includes("PALMの接触面がプレートより下"), "PALM clearance warning");
+  selectPalm("A");
+  check(!$("warning").textContent.includes("PALMの接触面"), "flush flat cap");
+  input("value-palm", 4);
+  selectPalm("D");
   const width = model.halves[0].width;
   input("value-width", 14);
   check(Math.abs(model.halves[0].width - width - 6) < 1e-8, "numeric input and width");
@@ -70,7 +111,7 @@ try {
 
   $("source").value = "A";
   $("source").dispatchEvent(new Event("change"));
-  check(model.ball.diameter === 34, "switch A");
+  check(model.ball.diameter === 34 && palmPreset === "D", "switch A keeps PALM selection");
   checkSymmetry();
   $("source").value = "B";
   $("source").dispatchEvent(new Event("change"));
@@ -78,32 +119,69 @@ try {
   checkSymmetry();
   $("source").value = "C";
   $("source").dispatchEvent(new Event("change"));
-  check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25, "switch C restores preset");
+  check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25 && palmPreset === "C",
+    "switch C restores preset");
   input("dim-height", 26);
+  selectPalm("B");
   $("reset").click();
-  check(dims.height === 20 && dims.exposure === 25, "reset");
-  const saved = readShape(JSON.parse(localStorage.getItem(storageKey)));
-  check(saved.dimensions.height === 20 && saved.dimensions.exposure === 25 && saved.candidate.parts.length === 44, "compatible persistence");
+  check(dims.height === 20 && dims.exposure === 25 && $("palm-cap").value === "C", "reset");
+
+  selectPalm("D");
+  let savedBlob;
+  const createURL = URL.createObjectURL;
+  const click = HTMLAnchorElement.prototype.click;
+  try {
+    URL.createObjectURL = blob => { savedBlob = blob; return createURL(blob); };
+    HTMLAnchorElement.prototype.click = () => {};
+    $("save").click();
+  } finally {
+    URL.createObjectURL = createURL;
+    HTMLAnchorElement.prototype.click = click;
+  }
+  const saved = JSON.parse(await savedBlob.text());
+  check(saved.palm_caps.left === "D" && saved.palm_caps.right === "D", "download PALM preset");
+  const { palm_caps, ...legacy } = saved;
+  await importJSON(legacy);
+  check($("palm-cap").value === "A" && dims.height === 20 && JSON.stringify(candidate.parts) === before,
+    "legacy shape uses flat");
+  await importJSON({ ...saved, palm_caps: { ...palm_caps, right: "C" } });
+  check(palmPreset === "A" && $("notice").textContent.includes("左右同じ"), "reject differing PALMs");
+  await importJSON(saved);
+  check($("palm-cap").value === "D" && JSON.stringify(candidate.parts) === before, "shape JSON round trip");
+
+  const rightOnly = saved.candidate.parts.filter(p => p.side === "right").map(p => ({ ...p, pair: null }));
+  await importJSON({ ...saved.candidate, parts: rightOnly });
+  check(palmPreset === "A" && model.palms.size === 1 && model.halves[0].side === "right", "right-only layout import");
+  selectPalm("D");
+  const persisted = readShape(JSON.parse(localStorage.getItem(storageKey)));
+  check(persisted.palmPreset === "D" && persisted.dimensions.height === 20, "persist one-sided PALM selection");
   document.body.dataset.smoke = "PASS";
 } catch (error) {
   document.body.dataset.smoke = "FAIL " + error.message;
 }
+})();
+</script>
+"""
+restart = r"""
+<script>
+document.body.dataset.smoke = $("palm-cap").value === "D" && model.palms.size === 1 && dims.height === 20
+  ? "PASS" : "FAIL PALM restore after restart";
 </script>
 """
 with tempfile.TemporaryDirectory() as tmp:
     for webgl in (True, False):
         mode = "webgl" if webgl else "fallback"
         path = Path(tmp) / (mode + ".html")
-        html = test.replace("__EXPECT_WEBGL__", str(webgl).lower())
-        path.write_text(source.replace("</body>", html + "</body>"), encoding="utf-8")
         flags = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] if webgl else ["--disable-webgl"]
-        result = subprocess.run(
-            [chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", *flags,
-             "--user-data-dir=" + str(Path(tmp) / mode), "--dump-dom", path.as_uri()],
-            capture_output=True, text=True, timeout=45,
-        )
-        if result.returncode or 'data-smoke="PASS"' not in result.stdout:
-            print(result.stderr[-2000:])
-            print(next((line for line in result.stdout.splitlines() if "<body" in line), "no body"))
-            raise SystemExit("3D browser smoke failed: " + mode)
-        print("3D browser smoke: " + mode + " PASS")
+        for phase, script in (("edit", test.replace("__EXPECT_WEBGL__", str(webgl).lower())), ("restart", restart)):
+            path.write_text(source.replace("</body>", script + "</body>"), encoding="utf-8")
+            result = subprocess.run(
+                [chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", *flags,
+                 "--user-data-dir=" + str(Path(tmp) / mode), "--virtual-time-budget=3500", "--dump-dom", path.as_uri()],
+                capture_output=True, text=True, timeout=45,
+            )
+            if result.returncode or 'data-smoke="PASS"' not in result.stdout:
+                print(result.stderr[-2000:])
+                print(next((line for line in result.stdout.splitlines() if "<body" in line), "no body"))
+                raise SystemExit(f"3D browser smoke failed: {mode} {phase}")
+            print(f"3D browser smoke: {mode} {phase} PASS")

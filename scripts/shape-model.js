@@ -14,8 +14,33 @@ const spec = {
   gap: [5, 200, 35, "左右ケースの間隔"],
 };
 const defaults = Object.fromEntries(Object.entries(spec).map(([key, [, , value]]) => [key, value]));
+const palmPresets = {
+  A: { label: "Flat", angle: 0 },
+  B: { label: "Low Tilt", angle: 5 },
+  C: { label: "Mid Tilt", angle: 10 },
+  D: { label: "High Tilt", angle: 15 },
+};
+const defaultPalmPreset = "C";
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
+
+function readPalmPreset(saved) {
+  if (saved === undefined) return "A";
+  if (!saved || typeof saved !== "object" || Array.isArray(saved) || Object.keys(saved).length !== 2 ||
+      !Object.hasOwn(saved, "left") || !Object.hasOwn(saved, "right") ||
+      typeof saved.left !== "string" || !Object.hasOwn(palmPresets, saved.left) || saved.right !== saved.left) {
+    throw Error("PALMキャップは左右同じ A〜D を指定してください");
+  }
+  return saved.left;
+}
+
+function palmSurface(part, height, slope) {
+  const scale = 1 - Math.min(.045, height * .025);
+  // Local depth increases toward the user. Rotation around the vertical axis
+  // mirrors the surface on paired PALMs without tilting the mount.
+  const heightAt = depth => height - slope * depth;
+  return { scale, heightAt, frontHeight: heightAt(part.height * scale / 2) };
+}
 
 function dimensions(input) {
   const out = {};
@@ -84,7 +109,7 @@ function bounds(outline) {
   return { outline, x0, x1, y0, y1, width: x1 - x0, depth: y1 - y0 };
 }
 
-function layout(parts, raw, mirrorAxis) {
+function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset) {
   const d = dimensions(raw);
   const halves = [];
   const left = parts.filter(part => part.side === "left");
@@ -110,8 +135,11 @@ function layout(parts, raw, mirrorAxis) {
   }
   const ball = parts.find(part => part.kind === "ball");
   const exposure = ball ? Math.min(d.exposure, ball.diameter) : 0;
+  const slope = Math.tan(radians(palmPresets[palmPreset].angle));
+  const palms = new Map(parts.filter(part => part.kind === "palm").map(part =>
+    [part.id, palmSurface(part, d.palm, slope)]));
   return {
-    d, halves, ball, exposure,
+    d, halves, ball, exposure, palms,
     ballBottom: ball ? d.height + exposure - ball.diameter : null,
     ballAboveKeys: ball ? exposure - d.key : null,
   };
@@ -126,7 +154,8 @@ function ballOpening(model, lower, upper) {
   return Math.min(ball.width / 2, opening);
 }
 
-const api = { spec, defaults, clamp, radians, dimensions, setDepth, circle, roundedRect, layout, ballOpening };
+const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset,
+  clamp, radians, dimensions, setDepth, circle, roundedRect, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

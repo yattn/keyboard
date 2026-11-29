@@ -113,3 +113,52 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
   }
   assert.equal(JSON.stringify(asymmetric), before);
 });
+
+test("PALM presets change the contact plane around its center in local coordinates", () => {
+  const c = require("../trials/balanced-C.json");
+  const flat = S.layout(c.candidate.parts, c.dimensions, axis, "A");
+  const defaultModel = layout(c.candidate.parts, c.dimensions);
+  for (const [preset, angle] of [["A", 0], ["B", 5], ["C", 10], ["D", 15]]) {
+    const model = S.layout(c.candidate.parts, c.dimensions, axis, preset);
+    assert.deepEqual(model.halves, flat.halves);
+    assert.equal(model.ball, flat.ball);
+    const [left, right] = model.halves;
+    const l = left.members.find(part => part.kind === "palm");
+    const r = right.members.find(part => part.kind === "palm");
+    const center = (left.x1 + left.dx + right.x0 + right.dx) / 2;
+    const [ll, rr] = [l, r].map(p => model.palms.get(p.id));
+    const depth = l.height * ll.scale;
+    close(ll.heightAt(0), c.dimensions.palm);
+    close(Math.atan2(ll.heightAt(-depth / 2) - ll.frontHeight, depth), S.radians(angle));
+    if (preset === "C") close(defaultModel.palms.get(l.id).frontHeight, ll.frontHeight);
+    const toScene = (part, half, x, y) => {
+      const a = S.radians(part.angle);
+      return [half.dx + part.x + x * Math.cos(a) - y * Math.sin(a),
+        part.y + x * Math.sin(a) + y * Math.cos(a)];
+    };
+    const [lx, ly] = toScene(l, left, 6, -depth / 2);
+    const [rx, ry] = toScene(r, right, -6, -depth / 2);
+    close(lx + rx, 2 * center);
+    close(ly, ry);
+    close(ll.heightAt(-depth / 2), rr.heightAt(-depth / 2));
+  }
+});
+
+test("a low PALM surface crosses the plate on a one-sided layout", () => {
+  const left = parts.filter(part => part.side === "left");
+  const flat = S.layout(left, { palm: 0 }, axis, "A");
+  const steep = S.layout(left, { palm: 0 }, axis, "D");
+  assert.equal(flat.palms.size, 1);
+  assert.equal(flat.palms.get("L_PALM").frontHeight, 0);
+  assert.ok(steep.palms.get("L_PALM").frontHeight < 0);
+  assert.deepEqual(flat.halves, steep.halves);
+});
+
+test("PALM preset storage accepts the legacy default and rejects ambiguous values", () => {
+  assert.equal(S.readPalmPreset(), "A");
+  for (const id of ["A", "B", "C", "D"]) assert.equal(S.readPalmPreset({ left: id, right: id }), id);
+  for (const bad of [null, [], "D", { left: "C" }, { left: "B", right: "D" },
+    { left: "E", right: "E" }, { left: "toString", right: "toString" }]) {
+    assert.throws(() => S.readPalmPreset(bad), /PALM/);
+  }
+});
