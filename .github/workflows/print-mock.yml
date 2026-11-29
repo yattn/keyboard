@@ -1,0 +1,40 @@
+name: Print mock
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      shape:
+        description: リポジトリ内の共通JSON（空欄は標準案）
+        required: false
+        default: ""
+        type: string
+permissions:
+  contents: read
+jobs:
+  print:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build mock image
+        run: podman build -t localhost/keyboard-dev:mock -f Containerfile.mock .
+      - name: Test
+        run: KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh python -m unittest discover -s tests_mock -v
+      - name: Generate
+        env:
+          SHAPE: ${{ inputs.shape }}
+        run: |
+          export KEYBOARD_IMAGE=localhost/keyboard-dev:mock
+          if [ -n "$SHAPE" ]; then
+            sh scripts/run-container.sh python -m scripts.mock --input "$SHAPE"
+          else
+            sh scripts/run-container.sh python -m scripts.mock
+          fi
+      - name: Upload print files
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyboard-print-mock
+          path: generated/print-mock/
+          if-no-files-found: error
