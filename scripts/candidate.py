@@ -24,10 +24,11 @@ def revision(design):
                   + (design / "catalog.yaml").read_bytes()).hexdigest()
 
 
-# The 40mm addition changes only the catalog; geometry and old dimensions are identical.
-# Bind compatibility to the exact source hashes, not to arbitrary old designs.
+# The catalog addition and PALM mechanism change preserve all baseline XY geometry.
+# Bind compatibility to exact hashes, never arbitrary old designs.
 COMPATIBLE_REVISIONS = {
     "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215": ("72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976",),
+    "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f": ("30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", "72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976"),
 }
 
 

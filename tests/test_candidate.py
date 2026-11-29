@@ -30,6 +30,9 @@ class CandidateTests(unittest.TestCase):
         a = json.loads((ROOT / "trials/ergonomic-A.json").read_text(encoding="utf-8"))
         b = json.loads((ROOT / "trials/orbit40-B.json").read_text(encoding="utf-8"))
         self.assertIn(a["revision"], compatible_revisions(self.design))
+        self.assertIn("30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", compatible_revisions(self.design))
+        legacy = dict(b, revision="30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215")
+        self.assertEqual(validate_candidate(legacy, self.design), validate_candidate(b, self.design))
         self.assertEqual(b["revision"], revision(self.design))
         self.assertEqual(validate_candidate(a, self.design)[1], 34)
         self.assertEqual(validate_candidate(b, self.design)[1], 40)
@@ -44,7 +47,8 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual((len(parts), diameter), (44, 40))
         self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
         d = raw["dimensions"]
-        self.assertEqual((d["height"], d["exposure"], d["key"], d["palm"]), (20, 25, 12, 4))
+        self.assertEqual((d["height"], d["exposure"], d["key"], d["palm"]), (20, 25, 12, 7))
+        self.assertEqual(raw["palm_caps"], {"left": "D", "right": "D"})
         self.assertEqual(d["height"] + d["exposure"] - diameter, 5)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
 

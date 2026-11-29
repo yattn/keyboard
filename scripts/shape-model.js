@@ -20,7 +20,12 @@ const palmPresets = {
   C: { label: "Mid Tilt", angle: 10 },
   D: { label: "High Tilt", angle: 15 },
 };
-const defaultPalmPreset = "C";
+const defaultPalmPreset = "D";
+// Reference envelopes, not measured parts. All heights are relative to the plate top.
+// Cherry MX Series drawing (15.6, 11.6, 5.0, 3.6, 3.3 mm); MX2A Black travel 4 mm.
+// Stem width, roof thickness, PCB thickness and floor are provisional screening values.
+const mx = Object.freeze({ housing: 15.6, housingTop: 6.6, stem: 4.1, stemTop: 10.2,
+  travel: 4, pcbDepth: 5, pcbThickness: 1.6, pinDepth: 8.3, floor: 2.5, roof: 1.5 });
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
@@ -40,6 +45,28 @@ function palmSurface(part, height, slope) {
   // mirrors the surface on paired PALMs without tilting the mount.
   const heightAt = depth => height - slope * depth;
   return { scale, heightAt, frontHeight: heightAt(part.height * scale / 2) };
+}
+
+// A conservative rectangular housing envelope; the real housing tapers.
+// Screen the reference roof, not an invented cross socket or finished cap.
+function palmFit(part, surface, caseHeight) {
+  const depth = part.height * surface.scale, width = part.width * surface.scale;
+  const stemClearance = surface.heightAt(Math.min(depth, mx.stem) / 2) - mx.roof - mx.stemTop;
+  const housingClearance = surface.heightAt(Math.min(depth, mx.housing) / 2) - mx.roof - mx.travel - mx.housingTop;
+  const plateClearance = surface.frontHeight - mx.roof - mx.travel;
+  // Any feasible height exceeds the point at which the cap scale saturates.
+  // Calculate the lower bound independently of the currently displayed height.
+  const slope = surface.heightAt(0) - surface.heightAt(1);
+  const fitDepth = part.height * .955;
+  const minimumHeight = Math.max(
+    mx.stemTop + mx.roof + slope * Math.min(fitDepth, mx.stem) / 2,
+    mx.housingTop + mx.travel + mx.roof + slope * Math.min(fitDepth, mx.housing) / 2,
+    mx.travel + mx.roof + slope * fitDepth / 2);
+  const pcbClearance = caseHeight - mx.pcbDepth - mx.pcbThickness - mx.floor;
+  const pinClearance = caseHeight - mx.pinDepth - mx.floor;
+  return { stemClearance, housingClearance, plateClearance, pcbClearance, pinClearance,
+    stemCovered: Math.min(depth, width) >= mx.stem,
+    minimumHeight };
 }
 
 function dimensions(input) {
@@ -109,7 +136,7 @@ function bounds(outline) {
   return { outline, x0, x1, y0, y1, width: x1 - x0, depth: y1 - y0 };
 }
 
-function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset) {
+function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed = false) {
   const d = dimensions(raw);
   const halves = [];
   const left = parts.filter(part => part.side === "left");
@@ -136,10 +163,12 @@ function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset) {
   const ball = parts.find(part => part.kind === "ball");
   const exposure = ball ? Math.min(d.exposure, ball.diameter) : 0;
   const slope = Math.tan(radians(palmPresets[palmPreset].angle));
-  const palms = new Map(parts.filter(part => part.kind === "palm").map(part =>
-    [part.id, palmSurface(part, d.palm, slope)]));
+  const palms = new Map(parts.filter(part => part.kind === "palm").map(part => {
+    const surface = palmSurface(part, d.palm, slope);
+    return [part.id, { ...surface, fit: palmFit(part, surface, d.height) }];
+  }));
   return {
-    d, halves, ball, exposure, palms,
+    d, halves, ball, exposure, palms, palmTravel: pressed ? mx.travel : 0,
     ballBottom: ball ? d.height + exposure - ball.diameter : null,
     ballAboveKeys: ball ? exposure - d.key : null,
   };
@@ -154,7 +183,7 @@ function ballOpening(model, lower, upper) {
   return Math.min(ball.width / 2, opening);
 }
 
-const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset,
+const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
   clamp, radians, dimensions, setDepth, circle, roundedRect, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
