@@ -62,9 +62,9 @@ mise run cad:trial
 
 ## 3D形状調整
 
-[Web版3D形状調整](https://yattn.github.io/keyboard/shape.html)。試作Bを初期表示し、2Dエディターの現在の案や候補JSONも読み込める。ケース高さ・幅と奥行きの余白・キートップ/PALM高さ・ボール露出高さ・表示間隔を調整する。部品のXY座標は変更しない。ブラウザに保存し、寸法JSONを出力できる。外形確認用の仮モデルであり、製造CADではない。
+[Web版3D形状調整](https://yattn.github.io/keyboard/shape.html)で、試作Bを回しながらケースの高さ・幅の余白・奥行きの余白を調整できる。上面と側面に寸法線を表示し、トラックボールの断面でケース底との位置関係を確認できる。2Dエディターの現在の案や配列JSONも読み込める。ブラウザへの自動保存と寸法JSONの書き出しに対応する。
 
-ローカルでは `mise run calibrate:3d` で `generated/shape.html` を生成する。2D版と同じディレクトリで利用する。操作ガイドは [3D形状調整](docs/shape-preview.md)。
+ローカルでは `mise run env` のあと、`mise run calibrate:3d` で `generated/shape.html` を生成する。詳しくは [3D形状調整](docs/shape-preview.md)を参照。
 
 ## 配列試作 B：Orbit 40mm
 

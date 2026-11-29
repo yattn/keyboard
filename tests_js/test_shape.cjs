@@ -1,21 +1,62 @@
-const test=require("node:test"),assert=require("node:assert/strict"),S=require("../scripts/shape-model.js");
-const parts=require("../trials/orbit40-B.json").parts;
-test("envelope dimensions preserve source layout",()=>{
- const before=JSON.stringify(parts),m=S.layout(parts,S.defaults);
- assert.equal(m.exposure,16);assert.equal(m.ballBottom,4);assert.equal(m.ballAboveKeys,4);
- const n=S.layout(parts,{...S.defaults,side:8,front:10});
- assert.equal(n.halves[0].width-m.halves[0].width,8);
- assert.equal(n.halves[0].depth-m.halves[0].depth,6);
- assert.equal(n.halves[1].x0+n.halves[1].dx-(n.halves[0].x1+n.halves[0].dx),35);
- assert.equal(JSON.stringify(parts),before);
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("../scripts/shape-model.js");
+const Designer = require("../scripts/designer-model.js");
+const { parts } = require("../trials/orbit40-B.json");
+
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " ≠ " + b);
+
+test("rounded outlines keep the part footprints and the requested outside dimensions", () => {
+  const before = JSON.stringify(parts);
+  const model = S.layout(parts, S.defaults);
+  const expanded = S.layout(parts, { ...S.defaults, side: 8, front: 10 });
+  for (const [i, half] of model.halves.entries()) {
+    const vertices = half.members.flatMap(p => p.kind === "ball"
+      ? S.circle(p.x, p.y, p.width / 2) : Designer.corners(p));
+    assert.ok(half.outline.length > 4);
+    for (const [j, [x, y]] of half.outline.entries()) {
+      const [u, v] = half.outline[(j + 1) % half.outline.length];
+      assert.ok(vertices.every(([a, b]) => (u - x) * (b - y) - (v - y) * (a - x) >= -1e-8));
+    }
+    close(expanded.halves[i].width - half.width, 8);
+    close(expanded.halves[i].depth - half.depth, 6);
+    close(expanded.halves[i].y0, half.y0);
+  }
+  const [left, right] = expanded.halves;
+  close(right.x0 + right.dx - (left.x1 + left.dx), 35);
+  assert.equal(JSON.stringify(parts), before);
 });
-test("ball exposure is bounded by diameter and bottom penetration is visible",()=>{
- assert.equal(S.layout(parts,{...S.defaults,exposure:55}).exposure,40);
- assert.equal(S.layout(parts,{...S.defaults,height:12,exposure:4}).ballBottom,-24);
- assert.throws(()=>S.dimensions({height:Infinity}));
+
+test("combined depth keeps the imported front/back offset when possible", () => {
+  const before = { ...S.defaults, front: 8, back: 4 };
+  const deeper = S.setDepth(before, 18);
+  assert.deepEqual([deeper.front, deeper.back], [11, 7]);
+  const shallower = S.setDepth(before, 3);
+  assert.deepEqual([shallower.front, shallower.back], [2, 1]);
+  assert.deepEqual([before.front, before.back], [8, 4]);
+  assert.throws(() => S.dimensions({ height: Infinity }));
+  assert.throws(() => S.dimensions({ height: "28" }));
 });
-test("mesh is finite and half mode works",()=>{
- const both=S.mesh(parts,S.defaults,"both"),left=S.mesh(parts,S.defaults,"left"),right=S.mesh(parts,S.defaults,"right");
- assert.equal(both.faces.length,left.faces.length+right.faces.length);
- assert(both.faces.every(f=>f.v.every(p=>p.every(Number.isFinite))));
+
+test("ball clearance and the opening through the plate use the full sphere", () => {
+  const m = S.layout(parts, S.defaults);
+  assert.equal(m.exposure, 16);
+  assert.equal(m.ballBottom, 4);
+  assert.equal(m.ballAboveKeys, 4);
+  const r = m.ball.diameter / 2;
+  const center = m.ballBottom + r;
+  close(S.ballOpening(m, m.d.height - 1.6, m.d.height),
+    Math.sqrt(r ** 2 - (m.d.height - 1.6 - center) ** 2) + .45);
+  assert.equal(S.layout(parts, { ...S.defaults, exposure: 55 }).exposure, 40);
+  assert.equal(S.layout(parts, { ...S.defaults, height: 12, exposure: 4 }).ballBottom, -24);
+  assert.equal(S.layout(parts.filter(p => p.kind !== "ball"), S.defaults).ballBottom, null);
+});
+
+test("a one-sided layout fits from its own outline", () => {
+  const rightOnly = parts.filter(part => part.side === "right");
+  const model = S.layout(rightOnly, S.defaults);
+  assert.equal(model.halves.length, 1);
+  assert.equal(model.halves[0].side, "right");
+  assert.equal(model.halves[0].x0 + model.halves[0].dx, 0);
+  assert.equal(model.ballBottom, 4);
 });
