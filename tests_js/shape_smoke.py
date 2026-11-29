@@ -25,10 +25,18 @@ try {
   check(dims.height === 20 && dims.exposure === 25 && model.ballBottom === 5, "default C dimensions");
   check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
 
+  function checkSymmetry() {
+    const [l, r] = model.halves;
+    check(Math.abs(l.width-r.width)<1e-8 && Math.abs(l.depth-r.depth)<1e-8, "symmetric dimensions");
+    check(JSON.stringify(r.outline) === JSON.stringify(l.outline.slice().reverse().map(([x,y]) => [boot.mirror_axis-x,y])), "mirrored outline");
+    check(!l.members.some(p => p.kind === "ball") && r.members.filter(p => p.kind === "ball").length===1, "right ball only");
+  }
+  checkSymmetry();
   const before = JSON.stringify(candidate.parts);
   const width = model.halves[0].width;
   input("value-width", 14);
   check(Math.abs(model.halves[0].width - width - 6) < 1e-8, "numeric input and width");
+  checkSymmetry();
   input("dim-height", 12);
   check($("warning").textContent.includes("下に出ます"), "height warning");
   input("dim-height", 18);
@@ -63,9 +71,11 @@ try {
   $("source").value = "A";
   $("source").dispatchEvent(new Event("change"));
   check(model.ball.diameter === 34, "switch A");
+  checkSymmetry();
   $("source").value = "B";
   $("source").dispatchEvent(new Event("change"));
   check(candidate.name === boot.trials.B.name, "switch B");
+  checkSymmetry();
   $("source").value = "C";
   $("source").dispatchEvent(new Event("change"));
   check(candidate.name === boot.trials.C.name && dims.height === 20 && dims.exposure === 25, "switch C restores preset");

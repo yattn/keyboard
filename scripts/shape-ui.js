@@ -261,7 +261,7 @@ function updateControls() {
 function applyModel(fit = false) {
   cancelAnimationFrame(drawFrame);
   drawFrame = 0;
-  model = S.layout(candidate.parts, dims);
+  model = S.layout(candidate.parts, dims, boot.mirror_axis);
   if (!model.ball) section = false;
   if (focus !== "both" && !model.halves.some(half => half.side === focus)) focus = "both";
   updateStats();

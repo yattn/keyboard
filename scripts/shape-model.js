@@ -65,26 +65,46 @@ function hull(points) {
   return chain(ordered).concat(chain(ordered.reverse()));
 }
 
-function envelope(parts, d) {
-  const base = hull(parts.flatMap(part => part.kind === "ball"
-    ? circle(part.x, part.y, part.width / 2) : designer.corners(part)));
+function footprints(parts) {
+  return parts.flatMap(part => part.kind === "ball"
+    ? circle(part.x, part.y, part.width / 2) : designer.corners(part));
+}
+
+function envelope(points, d) {
+  const base = hull(points);
   // Minkowski sum with a rounded margin keeps the specified X/Y extents.
   const margin = roundedRect(-d.side, -d.back, d.side, d.front, 4);
-  const outline = hull(base.flatMap(([x, y]) => margin.map(([u, v]) => [x + u, y + v])));
+  return hull(base.flatMap(([x, y]) => margin.map(([u, v]) => [x + u, y + v])));
+}
+
+function bounds(outline) {
   const xs = outline.map(([x]) => x);
   const ys = outline.map(([, y]) => y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   return { outline, x0, x1, y0, y1, width: x1 - x0, depth: y1 - y0 };
 }
 
-function layout(parts, raw) {
+function layout(parts, raw, mirrorAxis) {
   const d = dimensions(raw);
   const halves = [];
+  const left = parts.filter(part => part.side === "left");
+  const right = parts.filter(part => part.side === "right");
+  let leftOutline, rightOutline;
+  if (left.length && right.length) {
+    if (!Number.isFinite(mirrorAxis)) throw Error("mirror axis is required");
+    // Use the same reflection as the 2D designer. Include both halves so
+    // asymmetric keys or a larger holder can never be clipped by the case.
+    const reflect = points => points.map(([x, y]) => [mirrorAxis - x, y]);
+    leftOutline = envelope([...footprints(left), ...reflect(footprints(right))], d);
+    rightOutline = reflect(leftOutline).reverse(); // keep counterclockwise winding
+  } else {
+    if (left.length) leftOutline = envelope(footprints(left), d);
+    if (right.length) rightOutline = envelope(footprints(right), d);
+  }
   let x = 0;
-  for (const side of ["left", "right"]) {
-    const members = parts.filter(part => part.side === side);
+  for (const [side, members, outline] of [["left", left, leftOutline], ["right", right, rightOutline]]) {
     if (!members.length) continue;
-    const outer = envelope(members, d);
+    const outer = bounds(outline);
     halves.push({ side, members, ...outer, dx: x - outer.x0 });
     x += outer.width + d.gap;
   }
