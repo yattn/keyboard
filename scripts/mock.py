@@ -17,6 +17,7 @@ from scripts.candidate import default_shape, validate_candidate
 from scripts.layout import ROOT, read_yaml
 
 WALL = 1.2
+SHELL_WALL = {"standard": WALL, "fast": 0.9}
 N = 128
 TILT = {"A": 0, "B": 5, "C": 10, "D": 15}
 BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25),
@@ -97,7 +98,10 @@ def origin(mesh):
 
 
 class Mock:
-    def __init__(self, data, design=ROOT / "design"):
+    def __init__(self, data, design=ROOT / "design", profile="standard"):
+        require(profile in SHELL_WALL, "unknown print profile")
+        self.profile = profile
+        self.wall = SHELL_WALL[profile]
         require(data.get("version") == 1 and isinstance(data.get("candidate"), dict),
                 "use common keyboard-shape.json (shape v1)")
         validate_candidate(data["candidate"], design)
@@ -149,7 +153,7 @@ class Mock:
 
     def shell(self, side):
         o = self.outlines[side]
-        inner = orient(o.buffer(-WALL, join_style=1), 1)
+        inner = orient(o.buffer(-self.wall, join_style=1), 1)
         require(not inner.is_empty and inner.geom_type == "Polygon", "invalid inner outline")
         keys = [p for p in self.parts if p["side"] == side and p["kind"] != "ball"]
         holes = [orient(rect(p, self.cut, self.cut), 1) for p in keys]
@@ -214,8 +218,8 @@ class Mock:
         return origin(mesh)
 
 
-def generate(data, out):
-    model = Mock(data)
+def generate(data, out, profile="standard"):
+    model = Mock(data, profile=profile)
     meshes = {f"shell-{side}": model.shell(side) for side in ("left", "right")}
     for part in model.parts:
         if part["kind"] == "palm":
@@ -240,7 +244,10 @@ def generate(data, out):
         "parts": stats, "ball_mouth_mm": 2*model.open, "ball_lip_mm": 2*model.seat,
         "ball_bottom_mm": model.ball_z-20, "ball_top_mm": model.ball_z+20,
         "ball_seat_depth_mm": model.seat_depth, "palm_tilt_deg": model.tilt,
-        "mx_cutout_mm": model.cut, "deck_mm": model.t, "wall_mm": WALL,
+        "mx_cutout_mm": model.cut, "deck_mm": model.t, "wall_mm": model.wall,
+        "profile": model.profile, "palm_wall_mm": WALL,
+        "total_volume_mm3": round(sum(mesh.volume for mesh in meshes.values()), 3),
+        "total_estimated_g_at_1_30": round(sum(mesh.volume for mesh in meshes.values())*.0013, 2),
     }, indent=2)+"\n", encoding="utf-8")
     (out/"README.txt").write_text((ROOT/"docs/print-mock.md").read_text(encoding="utf-8"), encoding="utf-8")
     print(json.dumps(stats, indent=2))
@@ -249,10 +256,12 @@ def generate(data, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path)
-    parser.add_argument("--output", type=Path, default=ROOT/"generated/print-mock")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--profile", choices=SHELL_WALL, default="standard")
     args = parser.parse_args()
     data = json.loads(args.input.read_text(encoding="utf-8")) if args.input else default_shape(ROOT/"design")
-    generate(data, args.output)
+    out = args.output or ROOT / "generated" / ("print-mock" if args.profile == "standard" else "print-mock-fast")
+    generate(data, out, args.profile)
 
 
 if __name__ == "__main__":

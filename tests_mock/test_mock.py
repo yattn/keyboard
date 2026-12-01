@@ -35,6 +35,39 @@ class PrintMockTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "empty"):
                 generate(self.data, out)
 
+    def test_fast_keeps_reference_geometry(self):
+        standard = Mock(self.data)
+        fast = Mock(self.data, profile="fast")
+        self.assertEqual(standard.parts, fast.parts)
+        self.assertEqual(standard.t, fast.t)
+        self.assertEqual(standard.cut, fast.cut)
+        self.assertEqual(standard.seat_depth, fast.seat_depth)
+        self.assertEqual(standard.open, fast.open)
+        self.assertEqual(standard.seat, fast.seat)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for profile in ("standard", "fast"):
+                generate(self.data, root/profile, profile)
+            a, b = (json.loads((root/p/"report.json").read_text()) for p in ("standard", "fast"))
+            self.assertEqual((a["wall_mm"], b["wall_mm"]), (1.2, .9))
+            self.assertEqual(a["palm_wall_mm"], b["palm_wall_mm"])
+            self.assertEqual(a["deck_mm"], b["deck_mm"])
+            for side in ("left", "right"):
+                outer = standard.outlines[side]
+                self.assertTrue(outer.equals(fast.outlines[side]))
+                left = a["parts"]["shell-"+side]
+                right = b["parts"]["shell-"+side]
+                self.assertEqual(left["size_mm"], right["size_mm"])
+                expected = (outer.buffer(-fast.wall, join_style=1).area -
+                            outer.buffer(-standard.wall, join_style=1).area) * (standard.h-standard.t)
+                self.assertAlmostEqual(left["volume_mm3"]-right["volume_mm3"], expected, delta=.002)
+                self.assertGreater(left["volume_mm3"], right["volume_mm3"])
+            for name in ("palm-L_PALM", "palm-R_PALM"):
+                self.assertEqual(a["parts"][name], b["parts"][name])
+            self.assertLess(b["total_volume_mm3"], a["total_volume_mm3"])
+        with self.assertRaisesRegex(ValueError, "profile"):
+            Mock(self.data, profile="unknown")
+
     def test_previous_c3(self):
         data = json.loads((ROOT/"trials/fan-C3.json").read_text())
         model = Mock(data)

@@ -27,14 +27,34 @@ jobs:
           SHAPE: ${{ inputs.shape }}
         run: |
           export KEYBOARD_IMAGE=localhost/keyboard-dev:mock
-          if [ -n "$SHAPE" ]; then
-            sh scripts/run-container.sh python -m scripts.mock --input "$SHAPE"
-          else
-            sh scripts/run-container.sh python -m scripts.mock
-          fi
+          set --
+          if [ -n "$SHAPE" ]; then set -- --input "$SHAPE"; fi
+          sh scripts/run-container.sh python -m scripts.mock "$@"
+          sh scripts/run-container.sh python -m scripts.mock --profile fast "$@"
+      - name: Compare estimated material
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          a, b = (json.loads(Path(p).read_text()) for p in (
+              "generated/print-mock/report.json", "generated/print-mock-fast/report.json"))
+          print("### Standard / fast geometry comparison")
+          print("| Profile | Volume (mm³) | Estimated mass (g, 1.30 g/cm³) |")
+          print("|---|---:|---:|")
+          for r in (a, b):
+              print(f"| {r['profile']} | {r['total_volume_mm3']:.2f} | {r['total_estimated_g_at_1_30']:.2f} |")
+          reduction = 100*(1-b["total_volume_mm3"]/a["total_volume_mm3"])
+          print(f"\nVolume reduction: {reduction:.1f}%. Not a slicing or print-time estimate.")
+          PY
       - name: Upload print files
         uses: actions/upload-artifact@v4
         with:
           name: keyboard-print-mock
           path: generated/print-mock/
+          if-no-files-found: error
+      - name: Upload experimental fast print files
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyboard-print-mock-fast
+          path: generated/print-mock-fast/
           if-no-files-found: error
