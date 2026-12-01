@@ -31,20 +31,24 @@ jobs:
           if [ -n "$SHAPE" ]; then set -- --input "$SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.mock "$@"
           sh scripts/run-container.sh python -m scripts.mock --profile fast "$@"
+          sh scripts/run-container.sh python -m scripts.mock --profile open "$@"
       - name: Compare estimated material
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
           from pathlib import Path
-          a, b = (json.loads(Path(p).read_text()) for p in (
-              "generated/print-mock/report.json", "generated/print-mock-fast/report.json"))
-          print("### Standard / fast geometry comparison")
+          a, b, c = (json.loads(Path(p).read_text()) for p in (
+              "generated/print-mock/report.json", "generated/print-mock-fast/report.json",
+              "generated/print-mock-open/report.json"))
+          print("### Mock geometry comparison")
           print("| Profile | Volume (mm³) | Estimated mass (g, 1.30 g/cm³) |")
           print("|---|---:|---:|")
-          for r in (a, b):
+          for r in (a, b, c):
               print(f"| {r['profile']} | {r['total_volume_mm3']:.2f} | {r['total_estimated_g_at_1_30']:.2f} |")
-          reduction = 100*(1-b["total_volume_mm3"]/a["total_volume_mm3"])
-          print(f"\nVolume reduction: {reduction:.1f}%. Not a slicing or print-time estimate.")
+          for r in (b, c):
+              reduction = 100*(1-r["total_volume_mm3"]/a["total_volume_mm3"])
+              print(f"\n{r['profile']} volume reduction: {reduction:.1f}%.")
+          print("\nNot a slicing or print-time estimate.")
           PY
       - name: Upload print files
         uses: actions/upload-artifact@v4
@@ -57,4 +61,10 @@ jobs:
         with:
           name: keyboard-print-mock-fast
           path: generated/print-mock-fast/
+          if-no-files-found: error
+      - name: Upload experimental open deck
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyboard-print-mock-open
+          path: generated/print-mock-open/
           if-no-files-found: error

@@ -88,3 +88,7 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh py
 [tasks."mock:fast"]
 description = "側壁0.9mmの実験用STLを生成（標準案は維持）"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh python -m scripts.mock --profile fast"
+
+[tasks."mock:open"]
+description = "プレート空白部を肉抜きした比較用STLを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh python -m scripts.mock --profile open"

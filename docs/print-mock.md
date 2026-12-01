@@ -4,7 +4,7 @@
 
 ## GitHub Actions
 
-Actions → Print mock → Run workflow。標準案の場合は shape 欄を空欄にする。別案はリポジトリ内の共通JSONへのパス（例: trials/fan-C3.json）を指定する。PRとmainへのpushでも標準案を生成する。成功した実行の Artifacts → keyboard-print-mock（標準）または keyboard-print-mock-fast（実験用）をダウンロードする。STL、入力JSON、寸法・重量レポートを含む。ActionsのSummaryで材料体積を比較できる。
+Actions → Print mock → Run workflow。標準案の場合は shape 欄を空欄にする。別案はリポジトリ内の共通JSONへのパス（例: trials/fan-C3.json）を指定する。PRとmainへのpushでも標準案を生成する。成功した実行の Artifacts → keyboard-print-mock（標準）、keyboard-print-mock-fast（薄壁実験用）、keyboard-print-mock-open（肉抜き実験用）をダウンロードする。STL、入力JSON、寸法・重量レポートを含む。ActionsのSummaryで材料体積を比較できる。
 
 ## ローカル
 
@@ -27,10 +27,14 @@ report.json の重量は密度1.30g/cm³での概算（パージ・ブリム等�
 
 ## A1 mini / PETG-CF / 0.4mm向けの小規模比較
 
-対象は手持ちのTINMORRY PETG-CF、0.4mmの鋼製ノズル、OrcaSlicer。CF入り材料に適合する耐摩耗ノズルかは実物の型式で確認する。標準モデルは変更しない。fastはケースの側壁だけ0.9mmへ薄肉化し、MX角穴、プレート1.5mm、ケース外寸、球受け、PALM、設計JSONは維持する。肉抜き・新たな補強・完成機CAD・自動スライスは対象外。ローカルでは mise run mock:fast、出力は generated/print-mock-fast/。別案は --profile fast --input で指定する。
+対象は手持ちのTINMORRY PETG-CF、0.4mmの鋼製ノズル、OrcaSlicer。CF入り材料に適合する耐摩耗ノズルかは実物の型式で確認する。標準モデルは変更しない。fastはケースの側壁だけ0.9mmへ薄肉化し、MX角穴、プレート1.5mm、ケース外寸、球受け、PALM、設計JSONは維持する。新たな補強・完成機CAD・自動スライスは対象外。ローカルでは mise run mock:fast、出力は generated/print-mock-fast/。別案は --profile fast --input で指定する。
 
 最初は標準とfastを同じ積層0.20mm・既存の温度/冷却/体積流量設定でOrcaSlicerに読み込む。fastは側壁2経路を目標とし、外壁・内壁の押出幅0.45mmを出発点に、Arachne等で欠損や不要なギャップ充填がないことをプレビューで確認する。上下面を各4層以上、インフィル0%、サポートなし。上面1.5mmの全層に連続した充填があり、球受けが連続していることを必ず確認する。標準は既存の3ウォール設定を維持。
 
 次に必要ならfastの積層を0.28mmへ上げてプレビューで比較する。MX固定部の実際の厚さ、球受けの段差、薄壁の連続性、層間接着が悪化する場合は0.20mmへ戻す。初層は既に実績のある設定を維持する。流量上限や温度は推測で引き上げない。速度が流量で制限される場合だけOrcaSlicerの最大体積流量校正を利用する。
 
 比較はまず片側ケース1個。スライサー推定時間・重量、実際の印刷時間、14mm穴のスイッチ保持、ケースのたわみ、球受け、表面を記録する。fastの側壁剛性低下は未評価。差が小さい、または品質が低下するなら標準へ戻す。report.jsonの体積/重量は形状のみの計算であり、実際の押出量・時間・強度を保証しない。
+
+### 最後の比較：open（肉抜き）
+
+右側のスライス結果では内部ソリッドインフィル18分37秒、上面5分19秒、底面7分12秒、合計約31分を占めた。薄壁化だけの短縮は限定的だったため、openを追加する。標準と同じ側壁1.2mm・プレート厚1.5mmを維持し、キー/PALM外形と球ホルダーから1mm以上、ケース外周から3mm以上を残して、広い空白領域だけに丸み付き貫通穴を設ける。半径4mmの形態学的開演算で細い隙間を除外する。MX穴、球受け、外寸、固定PALMは維持する。追加の外壁経路や移動、剛性低下は実スライス・印刷で評価する。ローカルは mise run mock:open。出力は generated/print-mock-open/。同じ設定で右側1個のスライスを比較し、時間短縮が小さい場合は標準版に戻す。これ以上の最適化は行わず、キーボード本体の設計に戻る。

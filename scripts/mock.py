@@ -17,7 +17,10 @@ from scripts.candidate import default_shape, validate_candidate
 from scripts.layout import ROOT, read_yaml
 
 WALL = 1.2
-SHELL_WALL = {"standard": WALL, "fast": 0.9}
+SHELL_WALL = {"standard": WALL, "fast": 0.9, "open": WALL}
+OPEN_RIM = 3.0
+OPEN_CLEARANCE = 1.0
+OPEN_RADIUS = 4.0
 N = 128
 TILT = {"A": 0, "B": 5, "C": 10, "D": 15}
 BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25),
@@ -151,6 +154,27 @@ class Mock:
     def mirror(self, g):
         return translate(scale(g, xfact=-1, yfact=1, origin=(0, 0)), self.axis, 0)
 
+    def openings(self, side):
+        """Only large unused deck regions; retain full key/PALM footprints and a rim."""
+        if self.profile != "open":
+            return []
+        protected = unary_union([footprint(p).buffer(OPEN_CLEARANCE, quad_segs=4)
+                                 for p in self.parts if p["side"] == side])
+        free = self.outlines[side].buffer(-OPEN_RIM).difference(protected)
+        # Morphological opening removes narrow channels; round corners for printing.
+        eroded = free.buffer(-OPEN_RADIUS, quad_segs=4)
+        if eroded.is_empty:
+            return []
+        regions = eroded.buffer(OPEN_RADIUS - .05, quad_segs=4).intersection(free)
+        polys = [regions] if regions.geom_type == "Polygon" else list(regions.geoms)
+        cuts = [orient(g, 1) for g in polys if g.geom_type == "Polygon" and
+                not g.interiors and g.area >= 50 and g.is_valid]
+        for cut in cuts:
+            require(cut.distance(protected) >= .001, "opening enters protected footprint")
+        for a, b in combinations(cuts, 2):
+            require(a.distance(b) >= self.web, "opening spacing too small")
+        return cuts
+
     def shell(self, side):
         o = self.outlines[side]
         inner = orient(o.buffer(-self.wall, join_style=1), 1)
@@ -163,6 +187,8 @@ class Mock:
                     f"wall clearance: {p['id']}")
         for a, b in combinations(holes, 2):
             require(a.distance(b) >= self.web, "insufficient switch hole spacing")
+        openings = self.openings(side)
+        holes += openings
         top, under = holes.copy(), holes.copy()
         if side == "right":
             mouth = circle(self.ball, self.open)
@@ -246,6 +272,9 @@ def generate(data, out, profile="standard"):
         "ball_seat_depth_mm": model.seat_depth, "palm_tilt_deg": model.tilt,
         "mx_cutout_mm": model.cut, "deck_mm": model.t, "wall_mm": model.wall,
         "profile": model.profile, "palm_wall_mm": WALL,
+        "deck_openings": {side: {"count": len(model.openings(side)),
+                                  "area_mm2": round(sum(g.area for g in model.openings(side)), 3)}
+                          for side in ("left", "right")},
         "total_volume_mm3": round(sum(mesh.volume for mesh in meshes.values()), 3),
         "total_estimated_g_at_1_30": round(sum(mesh.volume for mesh in meshes.values())*.0013, 2),
     }, indent=2)+"\n", encoding="utf-8")
@@ -260,7 +289,7 @@ def main():
     parser.add_argument("--profile", choices=SHELL_WALL, default="standard")
     args = parser.parse_args()
     data = json.loads(args.input.read_text(encoding="utf-8")) if args.input else default_shape(ROOT/"design")
-    out = args.output or ROOT / "generated" / ("print-mock" if args.profile == "standard" else "print-mock-fast")
+    out = args.output or ROOT / "generated" / ("print-mock" if args.profile == "standard" else "print-mock-" + args.profile)
     generate(data, out, args.profile)
 
 

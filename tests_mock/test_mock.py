@@ -9,7 +9,7 @@ import trimesh
 
 from scripts.candidate import default_shape
 from scripts.layout import ROOT
-from scripts.mock import Mock, generate
+from scripts.mock import Mock, generate, footprint, OPEN_RIM, OPEN_CLEARANCE
 
 
 class PrintMockTests(unittest.TestCase):
@@ -67,6 +67,35 @@ class PrintMockTests(unittest.TestCase):
             self.assertLess(b["total_volume_mm3"], a["total_volume_mm3"])
         with self.assertRaisesRegex(ValueError, "profile"):
             Mock(self.data, profile="unknown")
+
+    def test_open_deck_preserves_all_mounts(self):
+        standard = Mock(self.data)
+        opened = Mock(self.data, profile="open")
+        self.assertEqual(standard.parts, opened.parts)
+        self.assertEqual(standard.wall, opened.wall)
+        self.assertEqual(standard.t, opened.t)
+        self.assertEqual(standard.cut, opened.cut)
+        self.assertEqual(standard.seat_depth, opened.seat_depth)
+        self.assertEqual(standard.open, opened.open)
+        self.assertEqual(standard.seat, opened.seat)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            generate(self.data, out, "open")
+            for side in ("left", "right"):
+                cuts = opened.openings(side)
+                self.assertTrue(cuts)
+                for g in cuts:
+                    self.assertGreaterEqual(g.distance(opened.outlines[side].boundary), OPEN_RIM-1e-6)
+                    for part in opened.parts:
+                        if part["side"] == side:
+                            self.assertGreaterEqual(g.distance(footprint(part)), OPEN_CLEARANCE-1e-6)
+                mesh = trimesh.load_mesh(out/("shell-"+side+".stl"))
+                baseline = standard.shell(side)
+                np.testing.assert_allclose(mesh.extents, baseline.extents, atol=.001)
+                self.assertAlmostEqual(baseline.volume-mesh.volume,
+                                       sum(g.area for g in cuts)*opened.t, delta=.05)
+                self.assertTrue(mesh.is_watertight and mesh.is_winding_consistent)
+            self.assertEqual(json.loads((out/"keyboard-shape.json").read_text()), self.data)
 
     def test_previous_c3(self):
         data = json.loads((ROOT/"trials/fan-C3.json").read_text())
