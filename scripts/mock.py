@@ -165,12 +165,16 @@ class Mock:
         eroded = free.buffer(-OPEN_RADIUS, quad_segs=4)
         if eroded.is_empty:
             return []
-        regions = eroded.buffer(OPEN_RADIUS - .05, quad_segs=4).intersection(free)
+        regions = eroded.buffer(OPEN_RADIUS, quad_segs=4).intersection(free).buffer(-.10, quad_segs=4)
         polys = [regions] if regions.geom_type == "Polygon" else list(regions.geoms)
         cuts = [orient(g, 1) for g in polys if g.geom_type == "Polygon" and
                 not g.interiors and g.area >= 50 and g.is_valid]
         for cut in cuts:
             require(cut.distance(protected) >= .001, "opening enters protected footprint")
+            require(cut.distance(self.outlines[side].boundary) >= OPEN_RIM, "opening enters rim")
+            for part in self.parts:
+                if part["side"] == side:
+                    require(cut.distance(footprint(part)) >= OPEN_CLEARANCE, "opening enters mount clearance")
         for a, b in combinations(cuts, 2):
             require(a.distance(b) >= self.web, "opening spacing too small")
         return cuts
