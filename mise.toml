@@ -72,3 +72,15 @@ run = [
 [tasks."cad:trial-c4"]
 description = "試作C4の配列プレートSTL/STEPを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/fan-C4.json --output generated/trial-c4-cad"
+
+[tasks."mock:env"]
+description = "印刷モック用コンテナを構築"
+run = "podman build -t localhost/keyboard-dev:mock -f Containerfile.mock ."
+
+[tasks.mock]
+description = "標準案の印刷用STLを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh python -m scripts.mock"
+
+[tasks."mock:custom"]
+description = "generated/keyboard-shape.json の印刷用STLを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh python -m scripts.mock --input generated/keyboard-shape.json"

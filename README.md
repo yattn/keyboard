@@ -115,3 +115,7 @@ mise run cad:plate
 - [参考実装](https://github.com/imaimai17468/keyboard)
 
 参考実装のコードや設計データは、ライセンスと利用条件を確認してから利用する。
+
+## 印刷用ケースモック
+
+[Print mock](https://github.com/yattn/keyboard/actions/workflows/print-mock.yml) から共通JSONの薄肉ケース・球受け・固定PALMをSTL生成し、Artifacts の keyboard-print-mock を取得する。標準案はC4。ローカルは `mise run mock:env`、`mise run mock`。詳細は[印刷モック](docs/print-mock.md)。完成機CADではない。
