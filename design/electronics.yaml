@@ -1,9 +1,16 @@
-# 回路・ピン割り当ては未検証。ここでは仕様の記録のみ。
-controller: XIAO nRF52840 Plus
+# 採用部品と電気仕様。回路・ピン割り当ては未検証。
+controller: BMP Boost
+controller_count: 2
+sensor: PAW3222
+sensor_module: 14mm small mouse sensor module
+sensor_count: 1
 firmware: ZMK
 central: right
 split_transport: BLE
 host_transports: [BLE, USB]
-battery_mah: {left: 500, right: 1000}
-matrix_candidate: {rows: 5, columns: 6}
+battery:
+  cells_per_side: 1
+  chemistry_candidates: [NiMH, alkaline]
+  size: null
+matrix_candidate: {rows: 4, columns: 6}
 pin_assignment: null
