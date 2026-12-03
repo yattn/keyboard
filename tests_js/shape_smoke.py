@@ -38,6 +38,7 @@ try {
     check(!input.files.length, "JSON import finished");
   }
   check(gpu === expectedWebGL, "renderer");
+  check($("designer").getAttribute("href") === "calibration.html", "local file return URL");
   check(source === "C" && candidate.name === "Prototype C4 - PALM mechanical fit" && candidate.parts.length === 44 && model.ball.diameter === 40, "trial C");
   check(dims.height === 20 && dims.exposure === 25 && model.ballBottom === 5, "default C dimensions");
   check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
