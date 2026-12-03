@@ -1,8 +1,8 @@
 import unittest
-from math import hypot, sqrt
+from math import hypot, sqrt, pi
 
 from scripts.layout import ROOT, read_yaml
-from scripts.orbit_support import geometry, ring
+from scripts.orbit_support import geometry, ring, seat_coupon, coupon_diameters
 from scripts.plate import settings
 
 
@@ -27,3 +27,21 @@ class OrbitSupportTests(unittest.TestCase):
         data["outer_diameter_mm"] = 35
         with self.assertRaises(ValueError):
             geometry(data)
+
+    def test_seat_coupons(self):
+        design = ROOT / "design"
+        data = read_yaml(design / "orbit40-test.yaml")
+        g, s = geometry(data), settings(design)
+        self.assertEqual(coupon_diameters(data, g), (3.1, 3.2, 3.3))
+        for diameter in coupon_diameters(data, g):
+            shape = seat_coupon(g, diameter, s)
+            self.assertTrue(shape.is_valid and shape.is_manifold)
+            self.assertAlmostEqual(shape.bounding_box().size.X, 8)
+            self.assertAlmostEqual(shape.bounding_box().size.Y, 8)
+            self.assertAlmostEqual(shape.bounding_box().size.Z, g["height"])
+            self.assertAlmostEqual(shape.volume, 64*g["height"]-pi*(diameter/2)**2*g["depth"], places=5)
+        with self.assertRaises(ValueError):
+            seat_coupon(g, 2.9, s)
+        data["support_seat_coupon_diameters_mm"] = [3.1, 3.3]
+        with self.assertRaises(ValueError):
+            coupon_diameters(data, g)
