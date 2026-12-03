@@ -84,9 +84,10 @@ mise run cad:trial-c4
 ```sh
 mise run cad:trial-b
 mise run cad:orbit-support
+mise run cad:orbit-sensor
 ```
 
-出力は `generated/trial-b-cad/` と `generated/orbit-support/`。後者は3点支持の開放型テスト片で、完成ホルダーではない。Web版では [試作B JSON](trials/orbit40-B.json) をJSON読込から開く。
+出力は `generated/trial-b-cad/` と `generated/orbit-support/`。後者は3点支持リング、嵌合比較片、水平センサー単体治具。完成ホルダーではない。[評価手順](docs/orbit40-support.md)を参照。Web版では [試作B JSON](trials/orbit40-B.json) をJSON読込から開く。
 
 ## 配列試作 A（比較用）
 

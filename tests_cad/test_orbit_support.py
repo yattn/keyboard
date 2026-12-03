@@ -2,7 +2,7 @@ import unittest
 from math import hypot, sqrt, pi
 
 from scripts.layout import ROOT, read_yaml
-from scripts.orbit_support import geometry, ring, seat_coupon, coupon_diameters
+from scripts.orbit_support import geometry, ring, seat_coupon, coupon_diameters, seat_name
 from scripts.plate import settings
 
 
@@ -45,3 +45,10 @@ class OrbitSupportTests(unittest.TestCase):
         data["support_seat_coupon_diameters_mm"] = [3.1, 3.3]
         with self.assertRaises(ValueError):
             coupon_diameters(data, g)
+
+    def test_seat_filenames(self):
+        from pathlib import Path
+        self.assertEqual(
+            [Path(seat_name(d)).with_suffix(".stl").name for d in (3.1, 3.2, 3.3)],
+            ["seat-3p10mm.stl", "seat-3p20mm.stl", "seat-3p30mm.stl"],
+        )

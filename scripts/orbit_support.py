@@ -84,6 +84,10 @@ def coupon_diameters(data, g):
     return values
 
 
+def seat_name(diameter):
+    return f"seat-{diameter:.2f}mm".replace(".", "p")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--design", type=Path, default=ROOT/"design")
@@ -96,7 +100,7 @@ def main():
     print("Provisional ring dimensions:", g)
     save(ring(g, s), args.output/"orbit-support")
     for diameter, shape in coupons:
-        save(shape, args.output/f"seat-{diameter:.2f}mm")
+        save(shape, args.output/seat_name(diameter))
 
 
 if __name__ == "__main__":

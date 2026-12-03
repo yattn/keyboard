@@ -66,8 +66,14 @@ jobs:
           sh scripts/run-container.sh python -m scripts.orbit_support
           test -s generated/trial-b-cad/prototype-left.stl && test -s generated/trial-b-cad/prototype-right.stl
           test -s generated/orbit-support/orbit-support.stl && test -s generated/orbit-support/orbit-support.step
-          for diameter in 3.10 3.20 3.30; do
-            test -s "generated/orbit-support/seat-${diameter}mm.stl" && test -s "generated/orbit-support/seat-${diameter}mm.step"
+          for diameter in 3p10 3p20 3p30; do
+            test -s "generated/orbit-support/seat-${diameter}mm.stl"
+            test -s "generated/orbit-support/seat-${diameter}mm.step"
+          done
+          sh scripts/run-container.sh python -m scripts.orbit_sensor
+          for part in sensor-stand sensor-edge-gauge sensor-tray-{8p20,10p20,11p20,12p20,13p20,14p20,15p20}mm sensor-shim-{0p60,1p20,2p40,4p80}mm; do
+            test -s "generated/orbit-support/$part.stl"
+            test -s "generated/orbit-support/$part.step"
           done
       - name: Upload prototype files
         uses: actions/upload-artifact@v4
