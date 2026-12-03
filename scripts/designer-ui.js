@@ -281,11 +281,16 @@ function touchEnd(e,cancel=false){
  }
  if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
 }
-svg.addEventListener("pointerdown",e=>e.pointerType==="touch"?touchDown(e):beginPointer(e));
-svg.addEventListener("pointermove",e=>e.pointerType==="touch"?touchMove(e):movePointer(e));
-svg.addEventListener("pointerup",e=>e.pointerType==="touch"?touchEnd(e):finish(e));
-svg.addEventListener("pointercancel",e=>e.pointerType==="touch"?touchEnd(e,true):finish(e,true));
-svg.addEventListener("lostpointercapture",e=>e.pointerType==="touch"?touchEnd(e,true):finish(e,true));
+canvas.addEventListener("pointerdown",e=>{if(e.pointerType==="touch")touchDown(e)});
+canvas.addEventListener("pointermove",e=>{if(e.pointerType==="touch")touchMove(e)});
+canvas.addEventListener("pointerup",e=>{if(e.pointerType==="touch")touchEnd(e)});
+canvas.addEventListener("pointercancel",e=>{if(e.pointerType==="touch")touchEnd(e,true)});
+canvas.addEventListener("lostpointercapture",e=>{if(e.pointerType==="touch")touchEnd(e,true)});
+svg.addEventListener("pointerdown",e=>{if(e.pointerType!=="touch")beginPointer(e)});
+svg.addEventListener("pointermove",e=>{if(e.pointerType!=="touch")movePointer(e)});
+svg.addEventListener("pointerup",e=>{if(e.pointerType!=="touch")finish(e)});
+svg.addEventListener("pointercancel",e=>{if(e.pointerType!=="touch")finish(e,true)});
+svg.addEventListener("lostpointercapture",e=>{if(e.pointerType!=="touch")finish(e,true)});
 canvas.addEventListener("wheel",e=>{e.preventDefault();setZoom(data.view.zoom*Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
 svg.addEventListener("auxclick",e=>{if(e.button===1)e.preventDefault()});
 svg.addEventListener("contextmenu",e=>{e.preventDefault();if(e.pointerType==="touch"||touches.size)return;const node=e.target.closest("[data-id]");if(node){if(!selected.has(node.dataset.id))select(node.dataset.id);active=node.dataset.id;render();$("menu").hidden=false;$("menu").style.left=Math.min(e.clientX,innerWidth-150)+"px";$("menu").style.top=Math.min(e.clientY,innerHeight-150)+"px"}});

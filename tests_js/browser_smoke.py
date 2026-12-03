@@ -59,7 +59,7 @@ try {
 with tempfile.TemporaryDirectory() as tmp:
     page = Path(tmp) / "smoke.html"
     page.write_text(source.replace("</body>", test+"</body>"), encoding="utf-8")
-    run = subprocess.run(["google-chrome", "--headless", "--no-sandbox", "--disable-gpu",
+    run = subprocess.run(["google-chrome", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=1280,900",
                           "--user-data-dir="+str(Path(tmp)/"profile"), "--dump-dom", page.as_uri()],
                          capture_output=True, text=True, timeout=45)
     if run.returncode or 'data-smoke="PASS"' not in run.stdout:

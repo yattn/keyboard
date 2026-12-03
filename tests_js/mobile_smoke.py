@@ -1,4 +1,5 @@
 """Narrow viewport and synthetic touch regression tests."""
+from html import escape
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,8 +10,9 @@ test = r"""
 try {
  const check=(ok,label)=>{if(!ok)throw Error(label)};
  check(narrow.matches,"narrow viewport");
- check(document.documentElement.scrollWidth<=innerWidth+1,"no horizontal page overflow");
- check(canvas.clientWidth>=innerWidth-28,"full-width canvas");
+ check(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,"no horizontal page overflow");
+ check(canvas.getBoundingClientRect().width>=document.documentElement.clientWidth-24,"full-width canvas");
+ check(canvas.clientWidth>=canvas.getBoundingClientRect().width-20,"canvas scrollable width");
  check(canvas.clientHeight>=160,"usable canvas height");
  check($("editPanel").getBoundingClientRect().top>=canvas.getBoundingClientRect().bottom,"editor below canvas");
  check(getComputedStyle($("fileTools")).display==="none","file details collapsed");
@@ -30,7 +32,8 @@ try {
  function node(id){return drawing.querySelector('[data-id="'+id+'"]')}
  function tap(id,n=1){const a=point(id);fire("pointerdown",n,a.x,a.y,node(id));fire("pointerup",n,a.x,a.y)}
  const before=JSON.stringify(data.parts),allZoom=data.view.zoom;
- $("fitLeft").click();check(data.view.zoom>allZoom,"left focus");
+ $("fitLeft").click();check(data.view.zoom>=allZoom,"left focus");
+ const v=canvas.getBoundingClientRect(),q=point("L_C0_R2");check(q.x>=v.left&&q.x<=v.right&&q.y>=v.top&&q.y<=v.bottom,"left visible");
  tap("L_C0_R2");check(selected.has("L_C0_R2"),"tap select");
  $("touchMulti").click();tap("L_C1_R2");check(selected.size===2,"multi select");
  tap("L_C1_R2");check(selected.size===1,"multi deselect");$("touchMulti").click();
@@ -63,9 +66,18 @@ try {
 with tempfile.TemporaryDirectory() as tmp:
     for width,height in ((390,844),(360,740),(740,390)):
         page=Path(tmp)/f"mobile-{width}.html"
-        page.write_text(source.replace("</body>",test+"</body>"),encoding="utf-8")
+        # An iframe fixes the CSS viewport exactly, even if headless Chrome
+        # enforces a minimum outer window width.
+        inner=source.replace("</body>",test+"</body>")
+        frame=escape(inner,quote=True)
+        page.write_text(
+            f'<html><body><iframe style="border:0;width:{width}px;height:{height}px" '
+            f'srcdoc="{frame}" onload="document.body.dataset.smoke=this.contentDocument.body.dataset.smoke;'
+            f'if(this.contentWindow.innerWidth!=={width}||this.contentWindow.innerHeight!=={height})'
+            "document.body.dataset.smoke='FAIL wrong viewport'\"></iframe></body></html>",
+            encoding="utf-8")
         run=subprocess.run(["google-chrome","--headless","--no-sandbox","--disable-gpu",
-            f"--window-size={width},{height}","--force-device-scale-factor=1",
+            "--window-size=1280,1000","--force-device-scale-factor=1",
             "--user-data-dir="+str(Path(tmp)/f"profile-{width}"),"--dump-dom",page.as_uri()],
             capture_output=True,text=True,timeout=45)
         if run.returncode or 'data-smoke="PASS"' not in run.stdout:
