@@ -29,7 +29,8 @@ def generate(output):
     scripts = ROOT / "scripts"
     html = (scripts/"shape.html").read_text(encoding="utf-8")
     html = html.replace("__SHAPE_BOOT__", json.dumps(boot, ensure_ascii=True).replace("<", "\\u003c"))
-    for marker, path in (("__MODEL_JS__", scripts / "designer-model.js"),
+    for marker, path in (("__EDITOR_CSS__", scripts / "editor.css"),
+                         ("__MODEL_JS__", scripts / "designer-model.js"),
                          ("__SHAPE_JS__", scripts / "shape-model.js"),
                          ("__STATE_JS__", scripts / "shape-state.js"),
                          ("__ENGINE_JS__", engine),

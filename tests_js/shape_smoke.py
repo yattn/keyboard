@@ -28,16 +28,17 @@ try {
   async function importJSON(data) {
     const input = $("file");
     const transfer = new DataTransfer();
-    transfer.items.add(new File([JSON.stringify(data)], "shape.json", { type: "application/json" }));
+    const json = JSON.stringify(data);
+    transfer.items.add(new File([json], "shape.json", { type: "application/json" }));
     input.files = transfer.files;
-    const file = input.files[0];
-    const reading = file.text();
-    file.text = () => reading;
+    // Keep the change handler asynchronous without waiting on browser file I/O.
+    input.files[0].text = () => Promise.resolve(json);
     input.dispatchEvent(new Event("change"));
-    await reading;
+    await Promise.resolve();
     check(!input.files.length, "JSON import finished");
   }
   check(gpu === expectedWebGL, "renderer");
+  check($("designer").getAttribute("href") === "calibration.html", "local file return URL");
   check(source === "C" && candidate.name === "Prototype C4 - PALM mechanical fit" && candidate.parts.length === 44 && model.ball.diameter === 40, "trial C");
   check(dims.height === 20 && dims.exposure === 25 && model.ballBottom === 5, "default C dimensions");
   check(canvas.hidden !== gpu && plan.hidden === gpu, "visible canvas");
@@ -144,18 +145,24 @@ try {
   check(dims.height === 20 && dims.exposure === 25 && dims.palm === 14.5 && $("palm-cap").value === "C", "reset");
 
   selectPalm("D");
-  let savedBlob;
-  const createURL = URL.createObjectURL;
+  let savedJSON, filename;
+  const OriginalBlob = window.Blob;
   const click = HTMLAnchorElement.prototype.click;
   try {
-    URL.createObjectURL = blob => { savedBlob = blob; return createURL(blob); };
-    HTMLAnchorElement.prototype.click = () => {};
+    window.Blob = class extends OriginalBlob {
+      constructor(chunks, options) {
+        super(chunks, options);
+        savedJSON = chunks.join("");
+      }
+    };
+    HTMLAnchorElement.prototype.click = function () { filename = this.download; };
     $("save").click();
   } finally {
-    URL.createObjectURL = createURL;
+    window.Blob = OriginalBlob;
     HTMLAnchorElement.prototype.click = click;
   }
-  const saved = JSON.parse(await savedBlob.text());
+  check(filename === "keyboard-shape.json", "download filename");
+  const saved = JSON.parse(savedJSON);
   check(saved.palm_caps.left === "D" && saved.palm_caps.right === "D", "download PALM preset");
   const { palm_caps, ...legacy } = saved;
   await importJSON(legacy);
@@ -194,7 +201,7 @@ with tempfile.TemporaryDirectory() as tmp:
             path.write_text(source.replace("</body>", script + "</body>"), encoding="utf-8")
             result = subprocess.run(
                 [chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", *flags,
-                 "--user-data-dir=" + str(Path(tmp) / mode), "--virtual-time-budget=3500", "--dump-dom", path.as_uri()],
+                 "--user-data-dir=" + str(Path(tmp) / mode), "--dump-dom", path.as_uri()],
                 capture_output=True, text=True, timeout=45,
             )
             if result.returncode or 'data-smoke="PASS"' not in result.stdout:

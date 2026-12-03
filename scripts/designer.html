@@ -1,49 +1,342 @@
 <!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Keyboard Designer</title>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配列エディター · Keyboard</title>
 <style>
-:root{color-scheme:dark;--bg:#080808;--panel:#141414;--line:#393939;--blue:#009dff;--green:#00f050;--purple:#b050ff;--orange:#ff9a00}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eee;font:14px system-ui,sans-serif}button,input,select{font:inherit;background:#202020;color:#eee;border:1px solid #555;border-radius:4px;padding:5px 8px;min-width:0}button{cursor:pointer}button:hover{border-color:var(--blue)}button:disabled{opacity:.4;cursor:default}input[type=checkbox]{accent-color:var(--blue)}input[type=number]{width:83px}input[type=range]{accent-color:var(--blue);width:100px}input[type=text]{width:100%}label{display:inline-flex;align-items:center;gap:5px}h1{font-size:20px;margin:0}h2{font-size:13px;color:#aaa;margin:9px 0 5px}p{margin:6px 0;color:#bbb}small{color:#aaa}header{padding:10px;border-bottom:1px solid var(--line);background:#121212}.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.bar>span{color:#bbb}.sep{border-left:1px solid #555;height:25px;margin:0 3px}#workspace{display:grid;grid-template-columns:205px minmax(0,1fr) 260px;height:calc(100dvh - 150px);min-height:420px}.panel{overflow:auto;background:var(--panel);padding:10px;border-right:1px solid var(--line)}.panel:last-child{border-left:1px solid var(--line);border-right:none}.stack{display:grid;gap:5px}.field{display:flex;justify-content:space-between;align-items:center;gap:6px}.field input[type=text]{width:128px}.field select{max-width:130px}.canvas-area{display:flex;flex-direction:column;min-width:0;min-height:0}#canvas{overflow:auto;flex:1;position:relative;background:#080808;overscroll-behavior:contain}#scene{display:block;touch-action:none;user-select:none;overflow:hidden}#scene .part{cursor:grab}#scene .part:active{cursor:grabbing}#scene text{pointer-events:none;font-family:system-ui,sans-serif;user-select:none}#scene .part.selected .outline{stroke:#00baff;stroke-width:1.2}#scene .part.invalid .outline{stroke:#ff3030;stroke-width:1.3}#scene .handle{cursor:crosshair}#scene .guide{cursor:pointer}.list{display:grid;gap:2px;max-height:38vh;overflow:auto}.list button{text-align:left;padding:3px 5px;background:#181818;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.list button.active{border-color:var(--blue);color:var(--blue);background:#082d42}.list button.bad{border-color:#ff3030}.legend{font-size:11px;padding:6px;background:#141414;color:#bbb}.badge{font-size:12px;color:var(--green)}#status{padding:7px 10px;background:#151515;border-top:1px solid var(--line);font-size:12px;min-height:34px;color:var(--green);overflow-wrap:anywhere}#status.bad{color:#ff5050}.warn{color:#ffe500}.muted{color:#999}.ruler-scroll{overflow:auto;max-width:100%;border:1px solid #333}#ruler{display:block;height:28px}.tip{font-size:12px;line-height:1.4}.print-only{display:none}details{margin-top:8px;border-top:1px solid #393939;padding-top:6px}summary{cursor:pointer;color:#ddd}#notice{color:#ffe500;font-size:12px;min-height:16px}#menu{position:fixed;z-index:10;display:grid;gap:3px;background:#202020;padding:6px;border:1px solid #666;box-shadow:0 3px 15px #000}#menu[hidden]{display:none}
-@media(max-width:960px){#workspace{grid-template-columns:155px minmax(0,1fr) 220px}.panel{padding:6px}}
-@media print{@page{size:A4 portrait;margin:10mm}:root{color-scheme:light}body{background:white;color:black}header,#workspace,#status,#notice,#menu{display:none!important}.print-only{display:block}.print-page{break-after:page;color:black}.print-page:last-child{break-after:auto}.print-page svg{display:block;max-width:none;max-height:none}.print-page p{font-size:10pt;color:black}}
-</style></head>
+__EDITOR_CSS__
+
+#open3d {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0;
+  color: var(--muted); border: 0; background: transparent;
+}
+#open3d:hover { color: #fff; }
+#open3d span { font-size: 17px; }
+.editor-stage { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.editor-stage .stage-top, .editor-stage .stage-bottom {
+  position: static; margin: 14px; pointer-events: auto;
+}
+.editor-stage .stage-top { margin-bottom: 4px; }
+.editor-stage .stage-bottom { margin-top: 4px; }
+.history { margin-left: auto; }
+.history button { min-width: 30px; padding-inline: 6px; font-size: 18px; line-height: 1; }
+#zoomText { min-width: 40px; align-self: center; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+#canvas {
+  display: flex; flex-direction: column; overflow: auto; min-width: 0;
+  touch-action: none; overscroll-behavior: contain;
+  scrollbar-color: #505050 transparent; scrollbar-width: thin;
+}
+#canvas:focus-visible { outline-offset: -2px; }
+#scene { display: block; flex: none; margin: auto; touch-action: none; user-select: none; }
+#scene .part { cursor: grab; }
+#scene .part:active { cursor: grabbing; }
+#scene text { pointer-events: none; user-select: none; }
+#scene.compact-labels .part-label { display: none; }
+#scene .part.selected .outline { stroke: var(--accent); stroke-width: 1.05; }
+#scene .part.invalid .outline { stroke: #ff5252; stroke-width: 1.15; }
+#scene .handle { cursor: crosshair; }
+#scene .guide { cursor: pointer; }
+.touch-tools, .touch-hint { display: none; }
+.placement { display: flex; flex: 1 0 100%; gap: 8px; align-items: center; color: #ffbc7e; }
+#notice { flex: 1 0 100%; overflow-wrap: anywhere; }
+#notice:empty { display: none; }
+#status { overflow-wrap: anywhere; }
+#status.bad { color: #ff807c; }
+
+.stack { display: grid; gap: 8px; min-width: 0; }
+.inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.selection-tools { justify-content: space-between; margin-bottom: 14px; }
+.selection-tools label { display: inline-flex; gap: 6px; align-items: center; }
+#selection { margin-bottom: 10px; color: #ffbc7e; overflow-wrap: anywhere; }
+.field {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(76px, 44%);
+  gap: 8px; align-items: center;
+}
+.axes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.axes .field { grid-template-columns: auto minmax(0, 1fr); }
+.field > * { min-width: 0; }
+input[type="number"], input[type="text"] {
+  width: 100%; min-width: 0; min-height: 34px; padding: 0 9px; border: 1px solid #363636;
+  border-radius: 6px; background: #1a1a1a;
+}
+input[type="number"] { appearance: textfield; text-align: right; font-variant-numeric: tabular-nums; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
+input[type="range"] { width: 100%; }
+.measure { position: relative; }
+.measure input { padding-inline: 5px 27px; }
+.measure .units { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+details.panel > summary { font-size: 13px; font-weight: 550; }
+details[open] > summary { margin-bottom: 12px; }
+details:not(.panel) { border-top: 1px solid var(--line); padding-top: 10px; }
+label.check { display: flex; gap: 6px; align-items: center; }
+.danger { color: #ff9290; }
+.list { display: grid; gap: 4px; max-height: min(340px, 42vh); overflow: auto; scrollbar-width: thin; }
+.list button {
+  text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 9px;
+}
+.list button::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  margin-right: 7px; background: var(--part-color);
+}
+.list button[aria-pressed="true"] { border-color: #73502d; }
+.list button.bad { border-color: #ff5252; }
+.ruler-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+#ruler { display: block; }
+#menu {
+  position: fixed; z-index: 10; display: grid; gap: 3px; padding: 5px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px #0008;
+}
+.print-only { display: none; }
+
+@media (any-pointer: coarse), (max-width: 800px) {
+  .touch-tools { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .touch-hint { display: inline; }
+  .desktop-hint { display: none; }
+  .touch-tools button { min-height: 38px; }
+}
+@media (max-width: 900px) {
+  .editor-stage .stage-top, .editor-stage .stage-bottom { margin-inline: 9px; }
+  .editor-stage .stage-top { margin-top: 9px; }
+  .editor-stage .stage-bottom { margin-bottom: 9px; }
+}
+@media (max-width: 800px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: 11px; padding-top: 10px; }
+  .viewport { z-index: 1; top: 0; background: #080808; padding-bottom: 5px; }
+  .stage { height: clamp(336px, 49svh, 460px); }
+  .editor-stage button { padding-inline: 8px; min-height: 39px; }
+  .editor-stage .history button, .editor-stage .zoom button { min-width: 38px; }
+  .editor-stage .history button { font-size: 18px; }
+  .panel button, .panel select { min-height: 42px; }
+  .panel input[type="number"], .panel input[type="text"] { min-height: 42px; font-size: 16px; }
+  .panel input[type="checkbox"] { width: 19px; height: 19px; margin: 0 3px; }
+  .panel > summary { padding-block: 4px; }
+}
+@media (max-width: 800px) and (min-height: 650px) {
+  body:has(input:focus, select:focus) .viewport { position: static; }
+}
+@media (max-width: 800px) and (max-height: 649px) {
+  .viewport { position: static; }
+}
+@media (min-width: 600px) and (max-width: 800px) and (max-height: 649px) {
+  .stage { height: clamp(265px, 76svh, 350px); }
+  .touch-tools { flex: 0 1 auto; }
+}
+@media (max-width: 360px) {
+  .editor-stage .zoom button { min-width: 32px; padding-inline: 5px; }
+  #zoomText { min-width: 34px; }
+}
+@media print {
+  @page { size: A4 portrait; margin: 10mm; }
+  :root { color-scheme: light; background: #fff; color: #000; }
+  body { min-width: 0; background: #fff; color: #000; }
+  .header, .workspace, #menu { display: none !important; }
+  .print-only { display: block; }
+  .print-page { break-after: page; color: #000; }
+  .print-page:last-child { break-after: auto; }
+  .print-page svg { display: block; max-width: none; max-height: none; }
+  .print-page p { margin: 6px 0; font-size: 10pt; }
+}
+</style>
+</head>
 <body>
-<header>
-<div class="bar"><h1>Keyboard Designer</h1><button id="open3d">3D形状調整</button><span class="badge">試作案 / mm</span><label>案名 <input id="name" maxlength="100" value="Prototype" style="width:155px"></label><button id="save">JSON保存</button><button id="load">JSON読込</button><input id="file" type="file" accept=".json,application/json" hidden><button id="saveVariant">案を記録</button><select id="variants" aria-label="保存した案"><option value="">保存案を選択</option></select><button id="restoreVariant">復元</button><button id="deleteVariant">消去</button></div>
-<div class="bar"><button id="undo">元に戻す</button><button id="redo">やり直す</button><button id="reset">初期配置</button><span class="sep"></span><label><input type="checkbox" id="mirror" checked>左右連動</label><button id="copyLR">L → R</button><button id="copyRL">R → L</button><button id="link">ペア設定</button><button id="unlink">連動除外</button><span class="sep"></span><label>選択 <select id="mode"><option value="single">個別</option><option value="column">列</option><option value="row">行</option><option value="group">グループ</option></select></label><label>スナップ <select id="snap"><option value=".5">0.5mm</option><option value=".1">0.1mm</option><option value="1">1mm</option><option value="0">なし</option></select></label><label>ゴースト <select id="ghost"><option value="">なし</option><option value="initial">初期配置</option></select></label></div>
-<div class="bar"><button id="fit">全体表示</button><button id="actual">1:1実寸</button><label>ズーム <input id="zoom" type="range" min=".1" max="5" step=".05" value="1"><span id="zoomText">100%</span></label><label>左右間隔 <input id="gap" type="number" min="0" max="300" step="1"></label><button id="print">実寸印刷</button><small>ホイール：拡大縮小 / 中ボタン：視点移動</small></div>
+<header class="header">
+  <button id="open3d" type="button">3D形状調整<span aria-hidden="true">›</span></button>
+  <h1 class="title"><span class="title-mark" aria-hidden="true"></span>配列エディター</h1>
+  <div class="header-tools">
+    <button id="load" type="button">JSON読込</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <button id="save" class="primary" type="button">JSON保存</button>
+  </div>
 </header>
-<div id="workspace">
-<aside class="panel">
-<h2>部品を追加</h2>
-<div class="stack"><label>側 <select id="addSide"><option value="left">左</option><option value="right">右</option></select></label><label>種類 <select id="addKind"><option value="key">メインキー</option><option value="thumb">親指キー</option><option value="palm">PALM</option><option value="ball">ボール</option></select></label><button id="add">追加位置をクリック</button><button id="duplicate">選択を複製</button><button id="delete">選択を削除</button></div>
-<h2>部品一覧 <span id="count"></span></h2>
-<div class="list" id="parts"></div>
-<details open><summary>手のガイド</summary><div class="stack"><label>側 <select id="guideSide"><option value="left">左</option><option value="right">右</option></select></label><label>指 <select id="guideName"><option>小指</option><option>薬指</option><option>中指</option><option>人差し指</option><option>親指</option><option>手のひら</option></select></label><label>半径 mm <input id="guideRadius" type="number" min="0" max="200" step=".5" value="25"></label><button id="home">基準位置を置く</button><button id="reach">可動範囲を置く</button><select id="guideList" aria-label="ガイド一覧"><option value="">ガイドを選択</option></select><button id="deleteGuide">選択ガイド削除</button><label><input type="checkbox" id="showGuides" checked>ガイド表示</label></div></details>
-</aside>
-<main class="canvas-area"><div class="legend"><span style="color:#b050ff">親指</span> / <span style="color:#ff9a00">ボール・ホルダー</span> / <span style="color:#00f050">PALM</span> / <span style="color:#009dff">選択</span> / <span style="color:#ff3030">干渉</span> / 空白ドラッグ：範囲選択</div><div id="canvas"><svg id="scene" xmlns="http://www.w3.org/2000/svg" aria-label="配列編集キャンバス"><defs><pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0 H0 V5" fill="none" stroke="#252525" stroke-width=".18"/></pattern></defs><g id="drawing"></g></svg></div></main>
-<aside class="panel">
-<h2 id="selection">選択なし</h2>
-<div id="props" class="stack">
-<label class="field">X mm <input data-prop="x" type="number" step=".1"></label><label class="field">Y mm <input data-prop="y" type="number" step=".1"></label><label class="field">角度 ° <input data-prop="angle" type="number" step="1"></label>
-<label class="field">キーサイズ <select data-prop="cap" id="cap"></select></label>
-<label class="field"><span id="widthLabel">幅 mm</span> <input data-prop="width" type="number" min="1" max="200" step=".5"></label><label class="field">奥行 mm <input data-prop="height" type="number" min="1" max="200" step=".5"></label><label class="field">角丸 mm <input data-prop="radius" type="number" min="0" step=".5"></label><label class="field">押下方向 ° <input data-prop="direction" type="number" step="1"></label>
-<label class="field">ボール径 <select data-prop="diameter" id="diameter"></select></label><small>ボール径の変更時はホルダー外径との差を維持。外径も入力した場合はその値を優先。</small>
-<label class="field">行 <input data-prop="row" type="number" min="0" max="99" step="1"></label><label class="field">列 <input data-prop="column" type="number" min="0" max="99" step="1"></label><label class="field">グループ <input data-prop="group" type="text" maxlength="64"></label>
-<button id="applyProps">変更した項目を反映</button>
+<main class="workspace" id="workspace">
+  <section class="viewport" aria-label="配列プレビュー">
+    <div class="stage editor-stage" id="stage">
+      <div class="stage-top">
+        <div class="buttons" role="group" aria-label="表示範囲">
+          <button id="fit" title="左右を画面に合わせる" aria-label="左右を画面に合わせる">左右</button>
+          <button id="fitLeft" aria-label="左側に合わせる">左</button>
+          <button id="fitRight" aria-label="右側に合わせる">右</button>
+          <button id="actual" title="校正した実寸で表示" aria-label="1:1実寸">1:1</button>
+        </div>
+        <div class="buttons history" role="group" aria-label="編集履歴">
+          <button id="undo" aria-label="元に戻す" title="元に戻す">↶</button>
+          <button id="redo" aria-label="やり直す" title="やり直す">↷</button>
+        </div>
+        <div class="touch-tools">
+          <div class="buttons" role="group" aria-label="タッチ操作">
+            <button id="touchPan" aria-pressed="true">視点移動</button>
+            <button id="touchEdit" aria-pressed="false">部品移動</button>
+            <button id="touchBox" aria-pressed="false">範囲選択</button>
+          </div>
+          <button id="touchMulti" aria-pressed="false">複数</button>
+        </div>
+        <div class="placement" id="placement" hidden>
+          <span id="placementLabel" role="status"></span>
+          <button id="cancelTool" type="button">取消</button>
+        </div>
+      </div>
+      <div id="canvas" tabindex="0" aria-label="配列編集領域">
+        <svg id="scene" xmlns="http://www.w3.org/2000/svg" aria-label="配列編集キャンバス">
+          <defs>
+            <pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse">
+              <path d="M5 0 H0 V5" fill="none" stroke="#303030" stroke-opacity=".65" stroke-width=".16"/>
+            </pattern>
+          </defs>
+          <rect id="gridPlane" fill="url(#grid)" aria-hidden="true"/>
+          <g id="drawing"></g>
+        </svg>
+      </div>
+      <div class="stage-bottom">
+        <ul class="legend" aria-label="部品の色">
+          <li><span class="dot thumb"></span>親指キー</li>
+          <li><span class="dot palm"></span>PALM</li>
+          <li><span class="dot ball"></span>ボール</li>
+        </ul>
+        <div class="buttons zoom" role="group" aria-label="拡大縮小">
+          <button id="zoomOut" aria-label="縮小">−</button>
+          <output id="zoomText">100%</output>
+          <button id="zoomIn" aria-label="拡大">＋</button>
+        </div>
+      </div>
+    </div>
+    <div class="viewport-caption">
+      <span class="desktop-hint">ドラッグで編集 · 中ボタンで移動 · ホイールで拡大</span>
+      <span class="touch-hint">タップで選択 · 2本指で移動・拡大</span>
+      <span id="status" role="status"></span>
+      <span id="notice" role="status"></span>
+    </div>
+  </section>
+
+  <aside class="aside" aria-label="配列の編集">
+    <section class="panel" id="editPanel">
+      <div class="panel-head"><h2>部品編集</h2></div>
+      <div class="inline selection-tools">
+        <label class="check"><input type="checkbox" id="mirror" checked>左右連動</label>
+        <label>選択 <select id="mode"><option value="single">個別</option><option value="column">列</option><option value="row">行</option><option value="group">グループ</option></select></label>
+      </div>
+      <p class="hint" id="selectionHint">配列上の部品を選ぶと、座標や寸法を編集できます。</p>
+      <p id="selection" hidden></p>
+      <div id="props" class="stack" hidden>
+        <div class="axes">
+          <label class="field">X <span class="measure"><input data-prop="x" type="number" step=".1"><span class="units">mm</span></span></label>
+          <label class="field">Y <span class="measure"><input data-prop="y" type="number" step=".1"><span class="units">mm</span></span></label>
+        </div>
+        <label class="field">角度 <span class="measure"><input data-prop="angle" type="number" step="1"><span class="units">°</span></span></label>
+        <label class="field">キーサイズ <select data-prop="cap" id="cap"></select></label>
+        <label class="field"><span id="widthLabel">幅</span><span class="measure"><input data-prop="width" type="number" min="1" max="200" step=".5"><span class="units">mm</span></span></label>
+        <label class="field">奥行き <span class="measure"><input data-prop="height" type="number" min="1" max="200" step=".5"><span class="units">mm</span></span></label>
+        <label class="field">角丸 <span class="measure"><input data-prop="radius" type="number" min="0" step=".5"><span class="units">mm</span></span></label>
+        <label class="field">押下方向 <span class="measure"><input data-prop="direction" type="number" step="1"><span class="units">°</span></span></label>
+        <label class="field">ボール径 <select data-prop="diameter" id="diameter"></select></label>
+        <p class="hint" id="ballHelp" hidden>球径を変更すると、球径とホルダー外径の差を維持します。外径を入力した場合はその値を使います。</p>
+        <button id="applyProps" class="primary">変更を反映</button>
+        <div class="inline">
+          <button id="duplicate">複製</button>
+          <button id="delete" class="danger">削除</button>
+        </div>
+        <details>
+          <summary>行・列・グループ</summary>
+          <div class="stack">
+            <label class="field">行 <input data-prop="row" type="number" min="0" max="99" step="1"></label>
+            <label class="field">列 <input data-prop="column" type="number" min="0" max="99" step="1"></label>
+            <label class="field">グループ <input data-prop="group" type="text" maxlength="64"></label>
+          </div>
+        </details>
+        <details>
+          <summary>選択範囲を一括調整</summary>
+          <div class="stack">
+            <label class="field">回転 ° <input id="rot" type="number" step="1" value="5"></label>
+            <button id="rotate">中心を基準に回転</button>
+            <label class="field">横ピッチ倍率 <input id="sx" type="number" min=".1" max="5" step=".05" value="1"></label>
+            <label class="field">縦ピッチ倍率 <input id="sy" type="number" min=".1" max="5" step=".05" value="1"></label>
+            <button id="stretch">中心間隔を拡縮</button>
+            <label class="field">間隔 mm <input id="pitch" type="number" min="1" max="200" step=".05" value="19.05"></label>
+            <div class="inline"><button id="pitchX">横等間隔</button><button id="pitchY">縦等間隔</button></div>
+            <div class="inline"><button id="alignX">X整列</button><button id="alignY">Y整列</button></div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <details class="panel" id="partsPanel">
+      <summary>部品一覧 <span class="units" id="count"></span></summary>
+      <div class="list" id="parts"></div>
+    </details>
+    <details class="panel">
+      <summary>部品を追加</summary>
+      <div class="stack">
+        <label class="field">側 <select id="addSide"><option value="left">左</option><option value="right">右</option></select></label>
+        <label class="field">種類 <select id="addKind"><option value="key">メインキー</option><option value="thumb">親指キー</option><option value="palm">PALM</option><option value="ball">ボール</option></select></label>
+        <button id="add">追加位置を指定</button>
+      </div>
+    </details>
+    <details class="panel" id="editTools">
+      <summary>配列設定</summary>
+      <div class="stack">
+        <div class="inline"><button id="copyLR">L → R</button><button id="copyRL">R → L</button></div>
+        <div class="inline"><button id="link">ペア設定</button><button id="unlink">連動除外</button></div>
+        <label class="field">スナップ <select id="snap"><option value=".5">0.5 mm</option><option value=".1">0.1 mm</option><option value="1">1 mm</option><option value="0">なし</option></select></label>
+        <label class="field">ゴースト <select id="ghost"><option value="">なし</option><option value="initial">初期配置</option></select></label>
+        <label class="field">左右間隔 <span class="measure"><input id="gap" type="number" min="0" max="300" step="1"><span class="units">mm</span></span></label>
+        <button id="reset">初期配置に戻す</button>
+      </div>
+    </details>
+    <details class="panel" id="fileTools">
+      <summary>案の管理</summary>
+      <div class="stack">
+        <label class="stack">案名 <input type="text" id="name" maxlength="100" value="Prototype"></label>
+        <button id="saveVariant">案を記録</button>
+        <select id="variants" aria-label="保存した案"><option value="">保存案を選択</option></select>
+        <div class="inline"><button id="restoreVariant">復元</button><button id="deleteVariant" class="danger">消去</button></div>
+      </div>
+    </details>
+    <details class="panel">
+      <summary>手のガイド</summary>
+      <div class="stack">
+        <label class="field">側 <select id="guideSide"><option value="left">左</option><option value="right">右</option></select></label>
+        <label class="field">指 <select id="guideName"><option>小指</option><option>薬指</option><option>中指</option><option>人差し指</option><option>親指</option><option>手のひら</option></select></label>
+        <label class="field">半径 <span class="measure"><input id="guideRadius" type="number" min="0" max="200" step=".5" value="25"><span class="units">mm</span></span></label>
+        <button id="home">基準位置を置く</button>
+        <button id="reach">可動範囲を置く</button>
+        <select id="guideList" aria-label="ガイド一覧"><option value="">ガイドを選択</option></select>
+        <button id="deleteGuide">選択ガイド削除</button>
+        <label class="check"><input type="checkbox" id="showGuides" checked>ガイド表示</label>
+      </div>
+    </details>
+    <details class="panel" id="printTools">
+      <summary>実寸・印刷</summary>
+      <div class="stack">
+        <label class="stack">ズーム <input id="zoom" type="range" min=".1" max="5" step=".05" value="1"></label>
+        <label class="stack">画面プロファイル <select id="profiles"><option value="">選択</option></select></label>
+        <label class="stack">名前 <input type="text" id="profileName" maxlength="64" value="Monitor"></label>
+        <div class="inline"><button id="profileSave">記録</button><button id="profileLoad">切替</button><button id="profileDelete" class="danger">削除</button></div>
+        <label class="field">px/mm <input id="cal" type="number" min=".5" max="30" step=".01"></label>
+        <p class="hint">下の100 mmの線を実物の定規で測って補正します。</p>
+        <div class="ruler-scroll"><svg id="ruler" xmlns="http://www.w3.org/2000/svg"></svg></div>
+        <label class="field">実測 <span class="measure"><input id="measured" type="number" min="1" step=".1" value="100"><span class="units">mm</span></span></label>
+        <button id="calibrate">実測から補正</button>
+        <button id="print">A4で実寸印刷</button>
+      </div>
+    </details>
+    <details class="panel">
+      <summary>操作メモ</summary>
+      <p class="hint">Shift＋クリックまたは「複数」で追加選択。空白をドラッグすると範囲選択。矢印キーで移動、Shift＋矢印で1 mm移動。Ctrl＋Zで元に戻す、Ctrl＋Dで複製、Deleteで削除。右クリックで編集メニューを開きます。</p>
+    </details>
+  </aside>
+</main>
+<div id="menu" hidden>
+  <button data-action="duplicate">複製</button>
+  <button data-action="delete" class="danger">削除</button>
+  <button data-action="unlink">連動除外</button>
+  <button data-action="rotate">回転</button>
 </div>
-<details open><summary>選択範囲を一括調整</summary><div class="stack"><label class="field">回転 ° <input id="rot" type="number" step="1" value="5"></label><button id="rotate">中心を基準に回転</button><label class="field">横ピッチ倍率 <input id="sx" type="number" min=".1" max="5" step=".05" value="1"></label><label class="field">縦ピッチ倍率 <input id="sy" type="number" min=".1" max="5" step=".05" value="1"></label><button id="stretch">中心間隔を拡縮</button><label class="field">間隔 mm <input id="pitch" type="number" min="1" max="200" step=".05" value="19.05"></label><div class="bar"><button id="pitchX">横等間隔</button><button id="pitchY">縦等間隔</button></div><div class="bar"><button id="alignX">X整列</button><button id="alignY">Y整列</button></div><small>複数選択はShift+クリック。中心間隔だけを変更し、部品サイズは維持。</small></div></details>
-<details open><summary>モニター校正</summary><p class="tip">100mmの線を実物の定規と合わせる。ブラウザ倍率やモニターを変更したら再校正。</p><div class="stack"><label>画面プロファイル <select id="profiles"><option value="">選択</option></select></label><label>名前 <input id="profileName" maxlength="64" value="Monitor"></label><div class="bar"><button id="profileSave">記録</button><button id="profileLoad">切替</button><button id="profileDelete">削除</button></div></div><label class="field">px/mm <input id="cal" type="number" min=".5" max="30" step=".01"></label><div class="ruler-scroll"><svg id="ruler" xmlns="http://www.w3.org/2000/svg"></svg></div><label>実測 mm <input id="measured" type="number" min="1" step=".1" value="100"></label><button id="calibrate">実測から補正</button><p class="tip">1:1実寸で手を照合。液晶を強く押さない。</p></details>
-<details><summary>操作メモ</summary><p class="tip">Ctrl+Z / Ctrl+Shift+Z：Undo/Redo、Ctrl+D：複製、Delete：削除、矢印：移動、Shift+矢印：1mm、右クリック：編集メニュー。ボールと連動除外された部品は独立。</p></details>
-</aside>
-</div>
-<div id="status" role="status"></div><div id="notice" role="status"></div>
-<div id="menu" hidden><button data-action="duplicate">複製</button><button data-action="delete">削除</button><button data-action="unlink">連動除外</button><button data-action="rotate">回転</button></div>
 <div id="printArea" class="print-only"></div>
 <script id="design-data" type="application/json">__DESIGN_DATA__</script>
 <script>__MODEL_JS__</script>
 <script>__SHAPE_JS__</script>
 <script>__STATE_JS__</script>
 <script>__UI_JS__</script>
-</body></html>
+</body>
+</html>

@@ -10,6 +10,15 @@ import threading
 chrome = shutil.which("google-chrome") or shutil.which("chromium")
 two = Path("generated/calibration.html").read_text()
 three = Path("generated/shape.html").read_text()
+
+
+class TestPages(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # Each test phase replaces the HTML served at the same URL.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+
 scripts = [
     ("2d", two, """
 const next=snapshot();next.candidate.name="C3 round trip";
@@ -40,6 +49,7 @@ $("saveVariant").click();
 """),
     ("3d", three, """
 if(candidate.name!=="C3 round trip"||dims.height!==23||palmPreset!=="B")throw Error("2D to 3D");
+if($("designer").href!==new URL("./",location.href).href||$("designer").getAttribute("href")!=="./")throw Error("canonical editor URL");
 $("value-height").value=24;
 $("value-height").dispatchEvent(new Event("input"));
 $("palm-cap").value="D";$("palm-cap").dispatchEvent(new Event("change"));
@@ -61,17 +71,19 @@ $("undo").click();if(dimensions.height!==24||palmPreset!=="D")throw Error("undo 
 ]
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=temp))
+    site = root / "keyboard"
+    site.mkdir()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(TestPages, directory=temp))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         for name, html, code in scripts:
             script = '<script>(async()=>{try {' + code + '\n document.body.dataset.smoke="PASS";}catch(e){document.body.dataset.smoke="FAIL "+e.message;}})();</script>'
-            page = root / (name + ".html")
+            page = site / ("shape.html" if name == "3d" else "index.html")
             page.write_text(html.replace("</body>", script + "</body>"))
             run = subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-webgl",
                 "--user-data-dir=" + str(root / "profile"), "--virtual-time-budget=3500", "--dump-dom",
-                f"http://127.0.0.1:{server.server_port}/{page.name}"],
+                f"http://127.0.0.1:{server.server_port}/keyboard/" + ("shape.html" if name == "3d" else "")],
                 capture_output=True, text=True, timeout=45)
             if run.returncode or 'data-smoke="PASS"' not in run.stdout:
                 print(next((line for line in run.stdout.splitlines() if "<body" in line), "no body"))

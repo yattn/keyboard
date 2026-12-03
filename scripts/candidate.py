@@ -183,7 +183,8 @@ def editor(design, output):
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")
     html = template.replace("__DESIGN_DATA__", data)
-    for marker, name in (("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
+    for marker, name in (("__EDITOR_CSS__", "editor.css"),
+                         ("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
                          ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):
         html = html.replace(marker, (scripts / name).read_text(encoding="utf-8"))
     output.parent.mkdir(parents=True, exist_ok=True)
