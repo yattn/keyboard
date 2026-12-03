@@ -1,0 +1,74 @@
+"""Narrow viewport and synthetic touch regression tests."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+source = Path("generated/calibration.html").read_text(encoding="utf-8")
+test = r"""
+<script>
+try {
+ const check=(ok,label)=>{if(!ok)throw Error(label)};
+ check(narrow.matches,"narrow viewport");
+ check(document.documentElement.scrollWidth<=innerWidth+1,"no horizontal page overflow");
+ check(canvas.clientWidth>=innerWidth-28,"full-width canvas");
+ check(canvas.clientHeight>=160,"usable canvas height");
+ check($("editPanel").getBoundingClientRect().top>=canvas.getBoundingClientRect().bottom,"editor below canvas");
+ check(getComputedStyle($("fileTools")).display==="none","file details collapsed");
+ $("toggleFiles").click();check(getComputedStyle($("fileTools")).display!=="none","file details reachable");
+ $("toggleFiles").click();$("toggleSettings").click();check(getComputedStyle($("editTools")).display!=="none","settings reachable");
+ $("toggleSettings").click();
+ // Synthetic pointers do not have native capture.
+ svg.setPointerCapture=()=>{};svg.hasPointerCapture=()=>false;
+ function fire(type,id,x,y,target=svg){
+   target.dispatchEvent(new PointerEvent(type,{pointerType:"touch",pointerId:id,clientX:x,clientY:y,
+       button:0,bubbles:true,cancelable:true}));
+ }
+ function point(id){
+   const p=worldPart(part(id)),q=svg.createSVGPoint();q.x=p.x;q.y=p.y;
+   return q.matrixTransform(svg.getScreenCTM());
+ }
+ function node(id){return drawing.querySelector('[data-id="'+id+'"]')}
+ function tap(id,n=1){const a=point(id);fire("pointerdown",n,a.x,a.y,node(id));fire("pointerup",n,a.x,a.y)}
+ const before=JSON.stringify(data.parts),allZoom=data.view.zoom;
+ $("fitLeft").click();check(data.view.zoom>allZoom,"left focus");
+ tap("L_C0_R2");check(selected.has("L_C0_R2"),"tap select");
+ $("touchMulti").click();tap("L_C1_R2");check(selected.size===2,"multi select");
+ tap("L_C1_R2");check(selected.size===1,"multi deselect");$("touchMulti").click();
+ let a=point("L_C0_R2");fire("pointerdown",1,a.x,a.y,node("L_C0_R2"));fire("pointermove",1,a.x+24,a.y);fire("pointerup",1,a.x+24,a.y);
+ check(JSON.stringify(data.parts)===before,"pan not edit");
+ $("fitLeft").click();$("touchEdit").click();a=point("L_C0_R2");
+ const x=part("L_C0_R2").x;
+ fire("pointerdown",1,a.x,a.y,node("L_C0_R2"));fire("pointermove",1,a.x+24,a.y);fire("pointerup",1,a.x+24,a.y);
+ check(part("L_C0_R2").x>x,"touch drag");$("undo").click();
+ check(JSON.stringify(data.parts)===before,"undo touch drag");
+ $("fitLeft").click();a=point("L_C0_R2");const z=data.view.zoom,history=undo.length;
+ fire("pointerdown",1,a.x,a.y,node("L_C0_R2"));fire("pointermove",1,a.x+10,a.y);
+ fire("pointerdown",2,a.x+70,a.y,svg);fire("pointermove",2,a.x+110,a.y);
+ fire("pointerup",2,a.x+110,a.y);fire("pointerup",1,a.x+10,a.y);
+ check(data.view.zoom>z,"pinch zoom");
+ check(JSON.stringify(data.parts)===before&&undo.length===history,"pinch cancels uncommitted edit");
+ $("fitLeft").click();$("touchBox").click();const b=point("L_C0_R2"),c=point("L_C1_R2");
+ fire("pointerdown",1,b.x-3,Math.min(b.y,c.y)-3);fire("pointermove",1,c.x+3,Math.max(b.y,c.y)+3);fire("pointerup",1,c.x+3,Math.max(b.y,c.y)+3);
+ check(selected.has("L_C0_R2")&&selected.has("L_C1_R2"),"range select");
+ $("add").click();const count=data.parts.length;check(!$("cancelTool").hidden,"cancel placement");
+ $("cancelTool").click();check(!tool&&data.parts.length===count,"cancel placement no edit");
+ $("fitRight").click();tap("R_BALL");check(act().id==="R_BALL","right focus and ball selection");
+ check(!document.querySelector('[data-prop="diameter"]').disabled,"ball props enabled");
+ check(getComputedStyle(document.querySelector('[data-prop="angle"]').closest("label")).display==="none","irrelevant props hidden");
+ check(snapshot().dimensions.height===20&&snapshot().palm_caps.left==="C","shape settings retained");
+ document.body.dataset.smoke="PASS";
+}catch(e){document.body.dataset.smoke="FAIL "+e.message}
+</script>
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    for width,height in ((390,844),(360,740),(740,390)):
+        page=Path(tmp)/f"mobile-{width}.html"
+        page.write_text(source.replace("</body>",test+"</body>"),encoding="utf-8")
+        run=subprocess.run(["google-chrome","--headless","--no-sandbox","--disable-gpu",
+            f"--window-size={width},{height}","--force-device-scale-factor=1",
+            "--user-data-dir="+str(Path(tmp)/f"profile-{width}"),"--dump-dom",page.as_uri()],
+            capture_output=True,text=True,timeout=45)
+        if run.returncode or 'data-smoke="PASS"' not in run.stdout:
+            print(next((line for line in run.stdout.splitlines() if "<body" in line),"no body"))
+            raise SystemExit("mobile smoke failed")
+        print(f"mobile smoke {width}x{height}: PASS")

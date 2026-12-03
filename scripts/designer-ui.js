@@ -11,6 +11,10 @@ const compatible=boot.compatible_revisions||[];
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
 let storageOK=true,profiles=Object.create(null);
+const narrow=matchMedia("(max-width:800px)");
+let touchMode="pan",touchMulti=false;
+const touches=new Map();
+let touchStart=null,pinch=null,touchBlocked=false;
 try{for(const [name,v] of Object.entries(JSON.parse(localStorage.getItem("keyboard-designer-monitors")||"{}")))if(typeof v==="number"&&v>=.5&&v<=30)profiles[name]=v}catch{}
 function profileOptions(){const el=$("profiles"),old=el.value;el.replaceChildren();option(el,"","選択");for(const name of Object.keys(profiles).sort())option(el,name);if(Object.hasOwn(profiles,old))el.value=old}
 function saveProfiles(){try{localStorage.setItem("keyboard-designer-monitors",JSON.stringify(profiles))}catch{notice("画面プロファイルを保存できません")}}
@@ -65,9 +69,9 @@ function refreshVariants(){
   if([...el.options].some(o=>o.value===old))el.value=old;
  }
 }
-function bounds(){
- const pts=[...data.parts.map(worldPart)];
- if($("showGuides").checked)for(const g of data.guides){const r=g.kind==="reach"?g.radius:2;pts.push({x:g.x+dx(g.side),y:g.y,width:2*r||1,height:2*r||1,angle:0})}
+function bounds(side=null){
+ const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
+ if($("showGuides").checked)for(const g of data.guides.filter(g=>!side||g.side===side)){const r=g.kind==="reach"?g.radius:2;pts.push({x:g.x+dx(g.side),y:g.y,width:2*r||1,height:2*r||1,angle:0})}
  const b=M.bounds(pts);return {x:b.x-15,y:b.y-20,w:b.w+30,h:b.h+35};
 }
 function updateSize(){
@@ -79,16 +83,25 @@ function updateSize(){
  drawRuler();
 }
 function expand(){const b=bounds(),x=Math.min(b.x,world.x),y=Math.min(b.y,world.y);world={x,y,w:Math.max(b.x+b.w,world.x+world.w)-x,h:Math.max(b.y+b.h,world.y+world.h)-y};updateSize()}
-function fit(){
- world=bounds();data.view.zoom=Math.min(5,Math.max(.1,Math.min((canvas.clientWidth-6)/world.w,(canvas.clientHeight-6)/world.h)/data.view.px_per_mm));
- updateSize();canvas.scrollLeft=0;canvas.scrollTop=0;persist();draw();
+function fitView(side=null,save=true){
+ if(side&&!data.parts.some(p=>p.side===side))return;
+ world=bounds();const b=side?bounds(side):world;
+ data.view.zoom=Math.min(5,Math.max(.1,Math.min((canvas.clientWidth-6)/b.w,(canvas.clientHeight-6)/b.h)/data.view.px_per_mm));
+ updateSize();
+ const z=data.view.px_per_mm*data.view.zoom;
+ canvas.scrollLeft=(b.x-world.x+b.w/2)*z-canvas.clientWidth/2;
+ canvas.scrollTop=(b.y-world.y+b.h/2)*z-canvas.clientHeight/2;
+ if(save)persist();draw();
 }
-function setZoom(z,cx=null,cy=null){
- let old=data.view.zoom,rect=canvas.getBoundingClientRect();
+function fit(){fitView()}
+function setZoom(z,cx=null,cy=null,save=true,nx=cx,ny=cy){
+ const old=data.view.zoom,rect=canvas.getBoundingClientRect();
  const x=cx===null?canvas.clientWidth/2:cx-rect.left,y=cy===null?canvas.clientHeight/2:cy-rect.top;
+ const tx=nx===null?x:nx-rect.left,ty=ny===null?y:ny-rect.top;
  const ox=canvas.scrollLeft+x,oy=canvas.scrollTop+y;
  data.view.zoom=Math.min(5,Math.max(.1,z));updateSize();
- canvas.scrollLeft=ox*data.view.zoom/old-x;canvas.scrollTop=oy*data.view.zoom/old-y;persist();
+ canvas.scrollLeft=ox*data.view.zoom/old-tx;canvas.scrollTop=oy*data.view.zoom/old-ty;
+ if(save){persist();draw()}
 }
 function drawRuler(){
  const r=$("ruler"),z=data.view.px_per_mm;r.replaceChildren();r.style.width=104*z+"px";r.style.height=8*z+"px";r.setAttribute("viewBox","-2 0 104 8");
@@ -150,13 +163,13 @@ function draw(){
 }
 function render(){
  trimSelection();const bad=draw();const list=$("parts");list.replaceChildren();
- for(const p of data.parts){const b=document.createElement("button");b.textContent=p.id+" · "+(p.kind==="ball"?"Ø"+p.diameter:p.kind)+(p.pair?" ↔":"");b.style.color=colors[p.kind];b.classList.toggle("active",selected.has(p.id));b.classList.toggle("bad",bad.has(p.id));b.onclick=e=>{select(p.id,e.shiftKey);render()};list.append(b)}
+ for(const p of data.parts){const b=document.createElement("button");b.textContent=p.id+" · "+(p.kind==="ball"?"Ø"+p.diameter:p.kind)+(p.pair?" ↔":"");b.style.color=colors[p.kind];b.classList.toggle("active",selected.has(p.id));b.classList.toggle("bad",bad.has(p.id));b.onclick=e=>{select(p.id,e.shiftKey||touchMulti);render()};list.append(b)}
  $("count").textContent=data.parts.length;$("name").value=data.name;
  const gl=$("guideList");gl.replaceChildren();option(gl,"","ガイドを選択");for(const [i,g] of data.guides.entries())option(gl,String(i),g.side+" / "+g.name+" / "+g.kind);gl.value=guideIndex===null?"":String(guideIndex);
  $("undo").disabled=!undo.length;$("redo").disabled=!redo.length;
  const p=act(),ps=data.parts.filter(q=>selected.has(q.id));
  $("widthLabel").textContent=ps.length&&ps.every(q=>q.kind==="ball")?"ホルダー外径 mm":"幅 mm";
- $("selection").textContent=p?p.id+" / "+ps.length+" selected"+(p.pair?" ↔ "+p.pair:""):"選択なし";
+ $("selection").textContent=p?p.id+" / "+ps.length+"個選択"+(p.pair?" ↔ "+p.pair:""):"選択なし";
  for(const input of document.querySelectorAll("[data-prop]")){
   const k=input.dataset.prop,all=(fn)=>ps.length>0&&ps.every(fn);
   const enabled=!!p&&(k==="cap"?all(M.keys):k==="diameter"?all(q=>q.kind==="ball"):k==="width"?all(q=>q.kind==="palm"||q.kind==="ball"):["height","radius","direction"].includes(k)?all(q=>q.kind==="palm"):k==="angle"?all(q=>q.kind!=="ball"):true);
@@ -168,9 +181,9 @@ function coordinate(e){
  const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());
 }
 function snap(v){const s=Number($("snap").value);return M.round(s?Math.round(v/s)*s:v)}
-function setTool(t){tool=t;svg.style.cursor=t?"crosshair":"";draw()}
+function setTool(t){tool=t;svg.style.cursor=t?"crosshair":"";$("cancelTool").hidden=!t;draw();if(t&&narrow.matches)canvas.scrollIntoView({block:"nearest"})}
 function selectedPivot(side){const ps=data.parts.filter(p=>selected.has(p.id)&&p.side===side);return {x:ps.reduce((n,p)=>n+p.x,0)/ps.length+dx(side),y:ps.reduce((n,p)=>n+p.y,0)/ps.length}}
-svg.addEventListener("pointerdown",e=>{
+function beginPointer(e,additive=e.shiftKey){
  if(drag)return;
  if(e.button===1){e.preventDefault();drag={kind:"pan",id:e.pointerId,x:e.clientX,y:e.clientY,left:canvas.scrollLeft,top:canvas.scrollTop};svg.setPointerCapture(e.pointerId);return}
  if(e.button!==0)return;e.preventDefault();const at=coordinate(e),node=e.target.closest("[data-id]"),handle=e.target.closest("[data-rotate]"),guide=e.target.closest("[data-guide]");
@@ -179,18 +192,18 @@ svg.addEventListener("pointerdown",e=>{
   change(()=>{if(t.kind==="add"){const p=M.add(data.parts,t.side,t.part,snap(at.x-dx(t.side)),snap(at.y),cat,$("mirror").checked,axis);selected=new Set([p.id]);active=p.id}
    else{data.guides.push({side:t.side,kind:t.kind,name:$("guideName").value,x:snap(at.x-dx(t.side)),y:snap(at.y),radius:t.kind==="home"?0:Number($("guideRadius").value)});guideIndex=data.guides.length-1;selected.clear();active=null}},true);return;
  }
- if(guide&&!node){guideIndex=Number(guide.dataset.guide);selected.clear();active=null;const g=data.guides[guideIndex];$("guideSide").value=g.side;$("guideName").value=g.name;$("guideRadius").value=g.radius;drag={kind:"guide",id:e.pointerId,start:at,before:M.clone(data),index:guideIndex};svg.setPointerCapture(e.pointerId);render();return}
+ if(guide&&!node){guideIndex=Number(guide.dataset.guide);selected.clear();active=null;const g=data.guides[guideIndex];$("guideSide").value=g.side;$("guideName").value=g.name;$("guideRadius").value=g.radius;drag={kind:"guide",id:e.pointerId,start:at,before:M.clone(data),index:guideIndex};if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);render();return}
  if(node){
-  const id=node.dataset.id;if(!selected.has(id)||e.shiftKey)select(id,e.shiftKey);else active=id;
+  const id=node.dataset.id;if(!selected.has(id)||additive)select(id,additive);else active=id;
   if(!selected.has(id)){render();return}
   const p=act();drag={kind:handle?"rotate":"move",id:e.pointerId,start:at,before:M.clone(data),side:p.side,pivot:selectedPivot(p.side)};
  }else{
-  if(!e.shiftKey)selected.clear();active=[...selected][0]||null;guideIndex=null;
+  if(!additive)selected.clear();active=[...selected][0]||null;guideIndex=null;
   drag={kind:"box",id:e.pointerId,start:at,end:at,prior:new Set(selected)};
  }
- svg.setPointerCapture(e.pointerId);render();
-});
-svg.addEventListener("pointermove",e=>{
+ if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);render();
+}
+function movePointer(e){
  if(!drag||e.pointerId!==drag.id)return;
  if(drag.kind==="pan"){canvas.scrollLeft=drag.left-(e.clientX-drag.x);canvas.scrollTop=drag.top-(e.clientY-drag.y);return}
  const at=coordinate(e);if(drag.kind==="box"){drag.end=at;draw();return}
@@ -202,7 +215,7 @@ svg.addEventListener("pointermove",e=>{
   const deg=Math.round((b-a)*180/Math.PI);perSide(ids=>M.rotate(data.parts,ids,deg));sync();
  }
  draw();
-});
+}
 function finish(e,cancel=false){
  if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;
  if(d.kind==="box"&&!cancel){
@@ -212,10 +225,70 @@ function finish(e,cancel=false){
  }else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(snapshot(d.before));expand()}catch(err){data=d.before;notice(err.message)}}}
  if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);render();
 }
-svg.addEventListener("pointerup",e=>finish(e));svg.addEventListener("pointercancel",e=>finish(e,true));svg.addEventListener("lostpointercapture",e=>finish(e,true));
+// Defer edits until a tap or drag is distinguished from a two-finger gesture.
+function pinchPoints(){
+ const [a,b]=[...touches.values()];
+ return {x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,
+  distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+}
+function touchDown(e){
+ e.preventDefault();touches.set(e.pointerId,e);svg.setPointerCapture(e.pointerId);
+ if(touches.size===1){
+  touchStart={event:e,left:canvas.scrollLeft,top:canvas.scrollTop,selected:new Set(selected),active,guideIndex,moved:false};
+  return;
+ }
+ if(drag?.before)data=drag.before;
+ drag=null;
+ if(touchStart){selected=touchStart.selected;active=touchStart.active;guideIndex=touchStart.guideIndex;render()}
+ touchStart=null;touchBlocked=true;pinch=pinchPoints();
+}
+function touchMove(e){
+ if(!touches.has(e.pointerId))return;
+ touches.set(e.pointerId,e);
+ if(touches.size>=2&&pinch){
+  const next=pinchPoints();
+  setZoom(data.view.zoom*next.distance/pinch.distance,pinch.x,pinch.y,false,next.x,next.y);
+  pinch=next;return;
+ }
+ if(touchBlocked||!touchStart)return;
+ const s=touchStart,dx=e.clientX-s.event.clientX,dy=e.clientY-s.event.clientY;
+ if(!s.moved&&Math.hypot(dx,dy)<6)return;
+ if(!s.moved){
+  s.moved=true;
+  if(!tool&&touchMode==="box"){
+   const at=coordinate(s.event);if(!touchMulti)selected.clear();
+   active=[...selected][0]||null;guideIndex=null;
+   drag={kind:"box",id:e.pointerId,start:at,end:at,prior:new Set(selected)};
+  }else if(!tool&&touchMode==="edit"&&s.event.target.closest("[data-id],[data-guide]")){
+   const node=s.event.target.closest("[data-id]");
+   beginPointer(s.event,touchMulti&&(!node||!selected.has(node.dataset.id)));
+  }else s.pan=true;
+ }
+ if(s.pan){canvas.scrollLeft=s.left-dx;canvas.scrollTop=s.top-dy}
+ else movePointer(e);
+}
+function touchEnd(e,cancel=false){
+ if(!touches.has(e.pointerId))return;
+ touches.delete(e.pointerId);
+ if(touchBlocked){
+  pinch=touches.size>=2?pinchPoints():null;
+  if(!touches.size){touchBlocked=false;touchStart=null;persist();draw()}
+ }else if(touchStart){
+  const s=touchStart;touchStart=null;
+  if(!cancel&&!s.moved){beginPointer(s.event,touchMulti);finish(e)}
+  else if(drag)finish(e,cancel);
+  if(cancel){selected=s.selected;active=s.active;guideIndex=s.guideIndex;render()}
+ }
+ if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);
+}
+svg.addEventListener("pointerdown",e=>e.pointerType==="touch"?touchDown(e):beginPointer(e));
+svg.addEventListener("pointermove",e=>e.pointerType==="touch"?touchMove(e):movePointer(e));
+svg.addEventListener("pointerup",e=>e.pointerType==="touch"?touchEnd(e):finish(e));
+svg.addEventListener("pointercancel",e=>e.pointerType==="touch"?touchEnd(e,true):finish(e,true));
+svg.addEventListener("lostpointercapture",e=>e.pointerType==="touch"?touchEnd(e,true):finish(e,true));
 canvas.addEventListener("wheel",e=>{e.preventDefault();setZoom(data.view.zoom*Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
 svg.addEventListener("auxclick",e=>{if(e.button===1)e.preventDefault()});
-svg.addEventListener("contextmenu",e=>{e.preventDefault();const node=e.target.closest("[data-id]");if(node){if(!selected.has(node.dataset.id))select(node.dataset.id);active=node.dataset.id;render();$("menu").hidden=false;$("menu").style.left=Math.min(e.clientX,innerWidth-150)+"px";$("menu").style.top=Math.min(e.clientY,innerHeight-150)+"px"}});
+svg.addEventListener("contextmenu",e=>{e.preventDefault();if(e.pointerType==="touch"||touches.size)return;const node=e.target.closest("[data-id]");if(node){if(!selected.has(node.dataset.id))select(node.dataset.id);active=node.dataset.id;render();$("menu").hidden=false;$("menu").style.left=Math.min(e.clientX,innerWidth-150)+"px";$("menu").style.top=Math.min(e.clientY,innerHeight-150)+"px"}});
 document.addEventListener("pointerdown",e=>{if(!e.target.closest("#menu"))$("menu").hidden=true});
 $("menu").addEventListener("click",e=>{const id=e.target.dataset.action;if(id)$(id).click();$("menu").hidden=true});
 function finite(id,min,max){const raw=$(id).value,v=Number(raw);if(!raw.trim()||!Number.isFinite(v)||v<min||v>max)throw Error("数値範囲を確認: "+id);return v}
@@ -274,7 +347,9 @@ $("showGuides").onchange=draw;
 $("ghost").onchange=draw;$("name").addEventListener("change",()=>change(()=>{data.name=$("name").value.trim()||"Prototype"}));
 $("gap").onchange=()=>change(()=>{data.view.gap=finite("gap",0,300)},true);
 $("zoom").oninput=()=>setZoom(Number($("zoom").value));
-on("fit",fit);on("actual",()=>{world=bounds();setZoom(1);canvas.scrollLeft=0;canvas.scrollTop=0;draw()});
+on("fit",fit);on("fitLeft",()=>fitView("left"));on("fitRight",()=>fitView("right"));
+on("zoomOut",()=>setZoom(data.view.zoom/1.25));on("zoomIn",()=>setZoom(data.view.zoom*1.25));
+on("actual",()=>{world=bounds();setZoom(1);canvas.scrollLeft=0;canvas.scrollTop=0;draw()});
 $("cal").onchange=()=>change(()=>{data.view.px_per_mm=finite("cal",.5,30);updateSize()});
 on("calibrate",()=>change(()=>{data.view.px_per_mm=M.round(data.view.px_per_mm*100/finite("measured",1,1000));updateSize()}));
 on("profileSave",()=>{const name=$("profileName").value.trim();if(!name)return;profiles[name]=data.view.px_per_mm;saveProfiles();profileOptions();$("profiles").value=name});
@@ -327,7 +402,21 @@ document.addEventListener("keydown",e=>{
  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
  if(dirs[e.key]&&selected.size){e.preventDefault();const n=e.shiftKey?1:Number($("snap").value)||.1,[x,y]=dirs[e.key];change(()=>{M.move(data.parts,[...selected],x*n,y*n);sync()},true)}
 });
+for(const [id,target] of [["toggleFiles","fileTools"],["toggleSettings","editTools"]])on(id,()=>{
+ const open=$(target).classList.toggle("expanded");$(id).setAttribute("aria-expanded",String(open));
+});
+const touchModes=[["touchPan","pan"],["touchEdit","edit"],["touchBox","box"]];
+for(const [id,mode] of touchModes)on(id,()=>{
+ touchMode=mode;
+ for(const [button,value] of touchModes)$(button).setAttribute("aria-pressed",String(value===mode));
+});
+on("touchMulti",()=>{touchMulti=!touchMulti;$("touchMulti").setAttribute("aria-pressed",String(touchMulti))});
+on("cancelTool",()=>setTool(null));
 refreshVariants();profileOptions();world=bounds();updateSize();render();
+if(narrow.matches){
+ for(const detail of document.querySelectorAll(".panel details"))detail.open=false;
+ fitView(null,false);
+}
 if(loaded.notice)notice(loaded.notice);
 window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice("別の画面で保存されました。再読み込みして最新の案を開いてください。")});
 
