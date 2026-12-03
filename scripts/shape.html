@@ -5,107 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D形状調整 · Keyboard</title>
 <style>
-:root {
-  color-scheme: dark;
-  font-family: system-ui, -apple-system, "Noto Sans CJK JP", sans-serif;
-  color: #f1f1f1;
-  background: #080808;
-  --panel: #101010;
-  --line: #2b2b2b;
-  --muted: #a7a7a7;
-  --accent: #ff9a35;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-body { margin: 0; min-width: 280px; font-size: 13px; }
-button, select, input { font: inherit; color: inherit; }
-button, select {
-  min-height: 34px; padding: 0 11px; border: 1px solid var(--line);
-  border-radius: 7px; background: #181818; white-space: nowrap;
-}
-button, select, summary { cursor: pointer; }
-button:hover, select:hover { background: #242424; border-color: #555; }
-button:disabled { opacity: .4; cursor: default; }
-button[aria-pressed="true"] { color: #ffbc7e; background: #2d2015; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-a { color: var(--muted); text-decoration: none; }
-a:hover { color: #fff; }
-h1, h2, p { margin: 0; }
-.header {
-  min-height: 68px; display: flex; align-items: center; gap: 18px;
-  padding: 12px clamp(12px, 2vw, 28px); border-bottom: 1px solid #222;
-}
-.back { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
-.back span:first-child { font-size: 17px; }
-.title {
-  display: flex; align-items: center; gap: 9px;
-  padding-left: 18px; border-left: 1px solid var(--line);
-  font-size: 19px; letter-spacing: .025em; white-space: nowrap;
-}
-.title-mark { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; }
-.header-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-left: auto; }
+__EDITOR_CSS__
 #source { max-width: 210px; }
-.primary { background: #ff9a35; color: #170d04; border-color: #ff9a35; font-weight: 650; }
-.primary:hover { background: #ffb05e; border-color: #ffb05e; }
-.workspace {
-  max-width: 1920px; margin: 0 auto; padding: 14px clamp(12px, 2vw, 28px) 22px;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(284px, 322px); gap: 14px; align-items: start;
-}
-.viewport { min-width: 0; position: sticky; top: 14px; }
-.stage {
-  position: relative; isolation: isolate; overflow: hidden;
-  height: max(540px, calc(100dvh - 139px)); max-height: 1160px;
-  border: 1px solid var(--line); border-radius: 13px;
-  background: radial-gradient(ellipse at 50% 38%, #202020, #111 67%, #0d0d0d);
-}
 .stage canvas { width: 100%; height: 100%; position: absolute; inset: 0; display: block; }
 #scene { touch-action: none; cursor: grab; }
 #scene:active { cursor: grabbing; }
 #scene:focus-visible { outline-offset: -3px; }
 #guides { pointer-events: none; }
-.stage-top, .stage-bottom {
-  position: absolute; left: 14px; right: 14px; display: flex; flex-wrap: wrap;
-  align-items: center; gap: 8px; pointer-events: none;
-}
-.stage-top { top: 14px; align-items: flex-start; }
-.stage-bottom { bottom: 14px; }
-.stage-top > *, .stage-bottom button { pointer-events: auto; }
 .view-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-left: auto; }
-.buttons {
-  display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px;
-  background: #101010; border: 1px solid var(--line);
-}
-.buttons button { border: 0; background: transparent; min-height: 29px; border-radius: 5px; }
-.buttons button:hover { background: #242424; }
-.buttons button[aria-pressed="true"] { background: #302216; }
 #section, #measure { background-color: #161616; }
 #section[aria-pressed="true"], #measure[aria-pressed="true"] { background-color: #302216; }
-.zoom { margin-left: auto; }
-.zoom button { min-width: 29px; padding: 0 7px; }
-.legend {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 11px; list-style: none;
-  margin: 0; padding: 0; color: #c1c1c1; font-size: 11px;
-}
-.legend li { display: flex; align-items: center; gap: 5px; }
 .section-legend li:not(#ball-legend) { display: none; }
-.dot { width: 7px; height: 7px; border-radius: 50%; }
-.viewport-caption {
-  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px;
-  color: var(--muted); font-size: 11px; line-height: 1.6; padding: 9px 3px 0;
-}
-#notice { color: #ffbb79; }
 .fallback {
   position: absolute; top: 61px; left: 14px; right: 14px; color: #ffd38e; pointer-events: none;
 }
-.aside { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; }
-.panel { padding: 16px 17px; }
-.panel + .panel { border-top: 1px solid #282828; }
-.panel-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 14px; }
-.panel-head h2 { font-size: 15px; letter-spacing: .025em; }
 #reset {
   min-height: 28px; padding: 0 7px; font-size: 11px; color: var(--muted); background: transparent;
 }
-.units { font-size: 11px; color: var(--muted); font-weight: 400; }
 .field {
   display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) 77px;
   gap: 5px 10px; margin: 0 0 13px;
@@ -128,7 +44,6 @@ h1, h2, p { margin: 0; }
 input[type="range"] {
   grid-column: 1 / -1; accent-color: var(--accent); width: 100%; height: 17px; margin: 0; cursor: pointer;
 }
-.hint { font-size: 11px; color: var(--muted); line-height: 1.6; }
 details { margin-top: 13px; border-top: 1px solid #292929; }
 details summary { padding: 12px 0 1px; color: #d0d0d0; }
 details[open] summary { margin-bottom: 14px; }
@@ -149,28 +64,13 @@ td[data-edited="true"] { color: #ffbc7e; }
 #warning .error { color: #ff807c; }
 .aside > .hint { padding: 0 17px 15px; }
 @media (max-width: 900px) {
-  .stage-top, .stage-bottom { left: 9px; right: 9px; }
-  .stage-top { top: 9px; }
-  .stage-bottom { bottom: 9px; }
   .view-actions { margin-left: 0; }
-  .buttons button { padding: 0 8px; }
 }
 @media (max-width: 720px) {
-  .header { gap: 9px 12px; flex-wrap: wrap; }
-  .title { padding-left: 10px; font-size: 17px; }
-  .header-tools { margin-left: 0; flex: 1 0 100%; }
   #source { flex: 1 1 0; min-width: 0; max-width: 210px; }
-  .workspace { grid-template-columns: 1fr; gap: 11px; padding-top: 10px; }
-  .viewport { z-index: 1; top: 0; background: #080808; padding-bottom: 5px; }
-  .stage { height: clamp(265px, 49svh, 460px); }
-  .viewport-caption { padding-top: 5px; }
 }
 @media (max-width: 410px) {
-  .stage-top, .stage-bottom { gap: 4px; }
   .view-actions { gap: 4px; }
-  .stage-top button { padding-inline: 6px; font-size: 12px; }
-  .legend { gap: 6px; font-size: 10px; }
-  .zoom button { min-width: 24px; padding-inline: 5px; font-size: 11px; }
 }
 </style>
 </head>
@@ -216,9 +116,9 @@ td[data-edited="true"] { color: #ffbc7e; }
       <p class="fallback" id="fallback" role="status" hidden>WebGL 2を利用できないため、上面図を表示中。</p>
       <div class="stage-bottom">
         <ul class="legend" id="legend" aria-label="部品の色">
-          <li><span class="dot" style="background:#bc79f2"></span>親指キー</li>
-          <li><span class="dot" style="background:#00e87c"></span>PALM</li>
-          <li id="ball-legend"><span class="dot" style="background:#009dff"></span><span id="ball-label"></span></li>
+          <li><span class="dot thumb"></span>親指キー</li>
+          <li><span class="dot palm"></span>PALM</li>
+          <li id="ball-legend"><span class="dot ball"></span><span id="ball-label"></span></li>
         </ul>
         <div class="buttons zoom" role="group" aria-label="拡大縮小">
           <button id="zoomOut" type="button" aria-label="縮小">−</button>

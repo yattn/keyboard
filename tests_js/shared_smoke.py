@@ -10,6 +10,15 @@ import threading
 chrome = shutil.which("google-chrome") or shutil.which("chromium")
 two = Path("generated/calibration.html").read_text()
 three = Path("generated/shape.html").read_text()
+
+
+class TestPages(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # Each test phase replaces the HTML served at the same URL.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+
 scripts = [
     ("2d", two, """
 const next=snapshot();next.candidate.name="C3 round trip";
@@ -64,7 +73,7 @@ with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     site = root / "keyboard"
     site.mkdir()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=temp))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(TestPages, directory=temp))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
