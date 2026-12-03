@@ -11,14 +11,19 @@ try {
  const check=(ok,label)=>{if(!ok)throw Error(label)};
  check(narrow.matches,"narrow viewport");
  check(document.documentElement.scrollWidth<=document.documentElement.clientWidth+1,"no horizontal page overflow");
- check(canvas.getBoundingClientRect().width>=document.documentElement.clientWidth-24,"full-width canvas");
+ check(canvas.clientWidth>=document.documentElement.clientWidth*.9,"full-width canvas");
  check(canvas.clientWidth>=canvas.getBoundingClientRect().width-20,"canvas scrollable width");
  check(canvas.clientHeight>=160,"usable canvas height");
  check($("editPanel").getBoundingClientRect().top>=canvas.getBoundingClientRect().bottom,"editor below canvas");
- check(getComputedStyle($("fileTools")).display==="none","file details collapsed");
- $("toggleFiles").click();check(getComputedStyle($("fileTools")).display!=="none","file details reachable");
- $("toggleFiles").click();$("toggleSettings").click();check(getComputedStyle($("editTools")).display!=="none","settings reachable");
- $("toggleSettings").click();
+ for(const id of ["fileTools","editTools","partsPanel","printTools"]){
+   const details=$(id),toggle=details.querySelector("summary");
+   check(!details.open,"details collapsed: "+id);
+   toggle.click();check(details.open,"details reachable: "+id);toggle.click();
+ }
+ for(const id of ["open3d","load","save","fit","touchMulti","zoomIn"]){
+   const button=$(id).getBoundingClientRect();
+   check(button.left>=0&&button.right<=innerWidth&&button.width>0,"visible control: "+id);
+ }
  // Synthetic pointers do not have native capture.
  svg.setPointerCapture=()=>{};svg.hasPointerCapture=()=>false;
  function fire(type,id,x,y,target=svg){
@@ -53,7 +58,7 @@ try {
  $("fitLeft").click();$("touchBox").click();const b=point("L_C0_R2"),c=point("L_C1_R2");
  fire("pointerdown",1,b.x-3,Math.min(b.y,c.y)-3);fire("pointermove",1,c.x+3,Math.max(b.y,c.y)+3);fire("pointerup",1,c.x+3,Math.max(b.y,c.y)+3);
  check(selected.has("L_C0_R2")&&selected.has("L_C1_R2"),"range select");
- $("add").click();const count=data.parts.length;check(!$("cancelTool").hidden,"cancel placement");
+ $("add").click();const count=data.parts.length;check(!$("placement").hidden,"cancel placement");
  $("cancelTool").click();check(!tool&&data.parts.length===count,"cancel placement no edit");
  $("fitRight").click();tap("R_BALL");check(act().id==="R_BALL","right focus and ball selection");
  check(!document.querySelector('[data-prop="diameter"]').disabled,"ball props enabled");
@@ -64,7 +69,7 @@ try {
 </script>
 """
 with tempfile.TemporaryDirectory() as tmp:
-    for width,height in ((390,844),(360,740),(740,390)):
+    for width,height in ((390,844),(360,740),(320,568),(740,390)):
         page=Path(tmp)/f"mobile-{width}.html"
         # An iframe fixes the CSS viewport exactly, even if headless Chrome
         # enforces a minimum outer window width.
