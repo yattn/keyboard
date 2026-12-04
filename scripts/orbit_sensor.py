@@ -3,7 +3,7 @@ import argparse
 from math import cos, sin, pi
 from pathlib import Path
 
-from build123d import Box, Cylinder, Pos
+from build123d import Box, Cylinder, Pos, Rot
 
 from scripts.layout import ROOT, number, read_yaml
 from scripts.orbit_support import geometry
@@ -75,6 +75,23 @@ def stand(g, lift, s):
     return check_solid(shape, expected, s)
 
 
+def reference_holder(s):
+    """Horizontal stepped sensor holder, derived from the 19/25mm LP sections."""
+    # x: cross-slot, y: insertion, z: optical axis. Both insertion ends open.
+    # Common reference recesses: 2.8mm, 2.5mm, 7.8mm, aperture 5x12mm.
+    # New floor and roof 1.2mm, open cable side and provisional stop position.
+    def block(x0, x1, y0, y1, z0, z1):
+        return Pos((x0+x1)/2, (y0+y1)/2, (z0+z1)/2)*Box(x1-x0, y1-y0, z1-z0)
+
+    shape = block(-7, 8.2, -8, 8, 0, 7.7)
+    shape -= block(-8, 6.7, -9, 9, 1.2, 4.0)
+    shape -= block(-3.9, 3.9, -9, 9, 4.0, 6.5)
+    shape -= block(-2.5, 2.5, -6, 6, 6.5, 8.7)
+    expected = 15.2*16*7.7 - 13.7*16*2.8 - 7.8*16*2.5 - 5*12*1.2
+    # Print on the insertion end; put the optical aperture upwards in use.
+    return check_solid(Pos(0, 7.7, 8)*Rot(90, 0, 0)*shape, expected, s)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--design", type=Path, default=ROOT/"design")
@@ -89,6 +106,7 @@ def main():
     for thickness in shims:
         save(shim(thickness, s), args.output/name("sensor-shim", thickness))
     save(stand(g, lift, s), args.output/"sensor-stand")
+    save(reference_holder(s), args.output/"orbit40-sensor-holder")
 
 
 if __name__ == "__main__":

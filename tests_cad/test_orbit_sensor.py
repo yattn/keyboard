@@ -3,7 +3,7 @@ from pathlib import Path
 
 from scripts.layout import ROOT, read_yaml
 from scripts.orbit_support import geometry
-from scripts.orbit_sensor import dimensions, tray, edge_gauge, shim, stand, name
+from scripts.orbit_sensor import dimensions, tray, edge_gauge, shim, stand, name, reference_holder
 from scripts.plate import settings
 
 
@@ -33,3 +33,13 @@ class OrbitSensorTests(unittest.TestCase):
         data["sensor_tray_widths_mm"] = [12.2, 12.2]
         with self.assertRaises(ValueError):
             dimensions(data)
+
+    def test_reference_holder(self):
+        shape = reference_holder(settings(ROOT/"design"))
+        self.assertTrue(shape.is_valid and shape.is_manifold)
+        self.assertAlmostEqual(shape.volume, 874.88, places=5)
+        bb = shape.bounding_box()
+        self.assertAlmostEqual(bb.size.X, 15.2)
+        self.assertAlmostEqual(bb.size.Y, 7.7)
+        self.assertAlmostEqual(bb.size.Z, 16)
+        self.assertAlmostEqual(bb.min.Z, 0)
