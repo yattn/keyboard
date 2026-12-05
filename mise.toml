@@ -92,3 +92,7 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh py
 [tasks."cad:orbit-sensor"]
 description = "水平センサーの嵌合・高さ調整治具を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.orbit_sensor"
+
+[tasks."cad:c4-integration"]
+description = "C4筐体の収容確認用CADを生成（製造用ではない）"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"

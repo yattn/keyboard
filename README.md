@@ -121,3 +121,5 @@ mise run cad:plate
 ## 印刷用ケースモック
 
 [Print mock](https://github.com/yattn/keyboard/actions/workflows/print-mock.yml) から共通JSONの薄肉ケース・球受け・固定PALMをSTL生成し、Artifacts の keyboard-print-mock を取得する。標準案はC4。ローカルは `mise run mock:env`、`mise run mock`。詳細は[印刷モック](docs/print-mock.md)。完成機CADではない。
+
+C4の筐体収容確認CADは `mise run cad:c4-integration` で生成する。[統合設計と未確定事項](docs/c4-integration.md)（製造用ではない）。
