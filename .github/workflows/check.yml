@@ -75,6 +75,19 @@ jobs:
             test -s "generated/orbit-support/$part.stl"
             test -s "generated/orbit-support/$part.step"
           done
+          sh scripts/run-container.sh python -m scripts.c4_integration
+          for part in c4-{left,right}-{plate,bottom}; do
+            test -s "generated/c4-integration/$part.stl"
+            test -s "generated/c4-integration/$part.step"
+          done
+          test -s generated/c4-integration/integration-report.json
+      - name: Upload C4 integration files
+        uses: actions/upload-artifact@v4
+        with:
+          name: c4-integration-cad
+          path: generated/c4-integration/
+          if-no-files-found: error
+
       - name: Upload prototype files
         uses: actions/upload-artifact@v4
         with:
