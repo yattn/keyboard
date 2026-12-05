@@ -9,5 +9,5 @@ await build({
   minify: true,
   format: "iife",
   globalName: "Shape3D",
-  banner: { js: `/* Three.js and OrbitControls\n${license.trim()}\n*/` },
+  banner: { js: `/* Three.js, OrbitControls and STLLoader\n${license.trim()}\n*/` },
 });

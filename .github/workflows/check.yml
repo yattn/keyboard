@@ -118,11 +118,15 @@ jobs:
           path: generated/trial-c4-cad/
           if-no-files-found: error
 
-      - name: Stage public editor
+      - name: Stage public editors and CAD viewer
         run: |
-          mkdir -p generated/pages
+          mkdir -p generated/pages/cad-models
           cp generated/calibration.html generated/pages/index.html
           cp generated/shape.html generated/pages/shape.html
+          cp scripts/cad.html scripts/cad-viewer.js scripts/editor.css generated/pages/
+          sh scripts/run-container.sh sh -c 'cp "$KEYBOARD_3D_BUNDLE" generated/pages/shape-engine.js'
+          cp generated/c4-integration/c4-{left,right}-{plate,bottom}.stl generated/pages/cad-models/
+          node --check generated/pages/cad-viewer.js
           test -s generated/pages/shape.html
           touch generated/pages/.nojekyll
           cmp generated/calibration.html generated/pages/index.html

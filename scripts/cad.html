@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C4 製造モデル · Keyboard</title>
+<link rel="stylesheet" href="editor.css">
+<style>
+#model { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#model:active { cursor: grabbing; }
+#model:focus-visible { outline-offset: -3px; }
+.stage { display: grid; place-items: center; }
+#status { z-index: 1; padding: 12px; color: #ffd38e; text-align: center; pointer-events: none; }
+.parts { margin: 12px 0 0; padding: 0; list-style: none; }
+.parts li { display: flex; align-items: center; gap: 8px; border-top: 1px solid #282828; }
+.parts label { display: flex; flex: 1; align-items: center; gap: 8px; min-height: 45px; cursor: pointer; }
+.parts input { width: 16px; height: 16px; margin: 0; accent-color: var(--part-color); }
+.parts .dot { background: var(--part-color); }
+.parts a { padding: 9px 11px; border-radius: 6px; border: 1px solid var(--line); font-size: 12px; }
+.parts a:hover { border-color: #777; }
+.dimensions { width: 100%; border-collapse: collapse; text-align: right; table-layout: fixed; }
+.dimensions th { color: var(--muted); font-weight: 400; }
+.dimensions th:first-child { width: 24px; text-align: left; }
+.dimensions td { padding: 8px 0; font-variant-numeric: tabular-nums; }
+.dimensions tbody tr { border-top: 1px solid #282828; }
+.dimensions thead th { padding-bottom: 7px; }
+@media (max-width: 720px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .viewport { position: static; }
+  .buttons button { min-height: 36px; }
+  .parts a { display: grid; place-items: center; min-height: 44px; }
+}
+</style>
+<script src="shape-engine.js" defer></script>
+<script src="cad-viewer.js" defer></script>
+</head>
+<body>
+<header class="header">
+  <a class="back" href="shape.html"><span aria-hidden="true">‹</span><span>3D形状調整</span></a>
+  <h1 class="title"><span class="title-mark" aria-hidden="true"></span>C4 製造モデル</h1>
+</header>
+<main class="workspace">
+  <section class="viewport" aria-label="製造モデルの3D表示">
+    <div class="stage" id="stage">
+      <canvas id="model" tabindex="0" aria-label="C4のプレートと底板。矢印キーで視点を移動"></canvas>
+      <p id="status" role="status">STLを読み込み中…</p>
+      <div class="stage-top">
+        <div class="buttons" role="group" aria-label="視点">
+          <button type="button" data-view="iso" disabled>斜め</button>
+          <button type="button" data-view="top" disabled>上面</button>
+          <button type="button" data-view="front" disabled>正面</button>
+        </div>
+      </div>
+      <div class="stage-bottom">
+        <div class="buttons zoom" role="group" aria-label="拡大縮小">
+          <button type="button" id="zoom-out" aria-label="縮小" disabled>−</button>
+          <button type="button" id="fit" disabled>フィット</button>
+          <button type="button" id="zoom-in" aria-label="拡大" disabled>＋</button>
+        </div>
+      </div>
+    </div>
+    <div class="viewport-caption">
+      <span id="gestures">ドラッグで回転 · 右ドラッグで移動 · ホイールで拡大</span>
+      <span>C4の収容確認用CAD</span>
+    </div>
+  </section>
+  <aside class="aside" aria-label="部品と寸法">
+    <section class="panel">
+      <div class="panel-head"><h2>表示する部品</h2></div>
+      <div class="buttons" role="group" aria-label="表示範囲">
+        <button type="button" data-side="both" aria-pressed="true" disabled>左右</button>
+        <button type="button" data-side="left" aria-pressed="false" disabled>左</button>
+        <button type="button" data-side="right" aria-pressed="false" disabled>右</button>
+      </div>
+      <ul class="parts">
+        <li data-part="left" style="--part-color: #ff9a35">
+          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>左プレート</label>
+          <a href="cad-models/c4-left-plate.stl" download aria-label="左プレートのSTLを保存">STL ↓</a>
+        </li>
+        <li data-part="left" style="--part-color: #bc79f2">
+          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>左底板</label>
+          <a href="cad-models/c4-left-bottom.stl" download aria-label="左底板のSTLを保存">STL ↓</a>
+        </li>
+        <li data-part="right" style="--part-color: #32baff">
+          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>右プレート</label>
+          <a href="cad-models/c4-right-plate.stl" download aria-label="右プレートのSTLを保存">STL ↓</a>
+        </li>
+        <li data-part="right" style="--part-color: #36e58f">
+          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>右底板</label>
+          <a href="cad-models/c4-right-bottom.stl" download aria-label="右底板のSTLを保存">STL ↓</a>
+        </li>
+      </ul>
+    </section>
+    <section class="panel" aria-labelledby="dimensions-title">
+      <div class="panel-head"><h2 id="dimensions-title">表示中の外寸 <span class="units">mm</span></h2></div>
+      <table class="dimensions" aria-labelledby="dimensions-title">
+        <thead><tr><th></th><th scope="col">幅</th><th scope="col">奥行き</th><th scope="col">高さ</th></tr></thead>
+        <tbody>
+          <tr id="left-size"><th scope="row">左</th><td>—</td><td>—</td><td>—</td></tr>
+          <tr id="right-size"><th scope="row">右</th><td>—</td><td>—</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </aside>
+</main>
+</body>
+</html>
