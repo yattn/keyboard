@@ -8,7 +8,7 @@
 
 - 左右分割、平面カラムスタッガード、試作C4は41キー（MX互換・ホットスワップ）。旧YAMLの53キー配列は比較・互換用
 - 右親指40mmトラックボール（PAW3222、固定セラミック球3点支持）
-- 左右の手のひらで操作するモーメンタリレイヤースイッチ
+- 左右の手のひらで操作するモーメンタリレイヤースイッチ（初号機は既製1.5Uキーキャップ）
 - BMP Boost ×2、ZMK、Bluetooth/USB、左右各1本の乾電池またはNiMHを候補
 - 3Dプリント筐体、独立プレート
 - YAMLを正本とするコードベースの設計
@@ -84,9 +84,10 @@ mise run cad:trial-c4
 ```sh
 mise run cad:trial-b
 mise run cad:orbit-support
+mise run cad:orbit-sensor
 ```
 
-出力は `generated/trial-b-cad/` と `generated/orbit-support/`。後者は3点支持の開放型テスト片で、完成ホルダーではない。Web版では [試作B JSON](trials/orbit40-B.json) をJSON読込から開く。
+出力は `generated/trial-b-cad/` と `generated/orbit-support/`。後者は3点支持リング、嵌合比較片、水平センサー単体治具。完成ホルダーではない。[評価手順](docs/orbit40-support.md)を参照。Web版では [試作B JSON](trials/orbit40-B.json) をJSON読込から開く。
 
 ## 配列試作 A（比較用）
 
