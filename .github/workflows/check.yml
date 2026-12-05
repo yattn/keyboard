@@ -59,6 +59,11 @@ jobs:
           sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/fan-C4.json --output generated/trial-c4-cad
           test -s generated/trial-c4-cad/prototype-left.stl && test -s generated/trial-c4-cad/prototype-right.stl
           test -s generated/trial-c4-cad/prototype-left.step && test -s generated/trial-c4-cad/prototype-right.step
+          sh scripts/run-container.sh python -m scripts.palm_cap --output generated/trial-c4-cad
+          for part in palm-C4-cap palm-C4-plate; do
+            test -s "generated/trial-c4-cad/$part.stl"
+            test -s "generated/trial-c4-cad/$part.step"
+          done
           sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad
           test -s generated/trial-a-cad/prototype-left.stl && test -s generated/trial-a-cad/prototype-right.stl
           test -s generated/trial-a-cad/prototype-left.step && test -s generated/trial-a-cad/prototype-right.step
