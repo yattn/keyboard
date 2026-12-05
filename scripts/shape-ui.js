@@ -403,6 +403,7 @@ function bindControls() {
 }
 
 if (location.protocol === "file:") $("designer").href = "calibration.html";
+else $("cad-viewer").hidden = false;
 if (matchMedia("(pointer: coarse)").matches) {
   $("gestures").textContent = "1本指で回転 · 2本指で移動・拡大";
 }

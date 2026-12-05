@@ -1,8 +1,9 @@
 export {
   ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, CircleGeometry,
-  DirectionalLight, ExtrudeGeometry, Float32BufferAttribute, GridHelper,
-  Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
+  DirectionalLight, EdgesGeometry, ExtrudeGeometry, Float32BufferAttribute, GridHelper,
+  Group, HemisphereLight, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, OrthographicCamera, Path, PCFSoftShadowMap, Plane,
   PlaneGeometry, Scene, ShadowMaterial, Shape, SphereGeometry, Vector3, WebGLRenderer,
 } from "three";
 export { OrbitControls } from "three/addons/controls/OrbitControls.js";
+export { STLLoader } from "three/addons/loaders/STLLoader.js";
