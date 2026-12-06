@@ -80,6 +80,14 @@ jobs:
             test -s "generated/c4-integration/$part.stl"
             test -s "generated/c4-integration/$part.step"
           done
+          for side in left right; do
+            for kind in pcb battery bmp sockets usb-access; do
+              test -s "generated/c4-integration/c4-$side-ref-$kind.stl"
+              test -s "generated/c4-integration/c4-$side-ref-$kind.step"
+            done
+          done
+          test -s generated/c4-integration/c4-right-ref-ball.stl
+          test -s generated/c4-integration/c4-right-ref-ball.step
           test -s generated/c4-integration/integration-report.json
       - name: Upload C4 integration files
         uses: actions/upload-artifact@v4
@@ -125,7 +133,7 @@ jobs:
           cp generated/shape.html generated/pages/shape.html
           cp scripts/cad.html scripts/cad-viewer.js scripts/editor.css generated/pages/
           sh scripts/run-container.sh sh -c 'cp "$KEYBOARD_3D_BUNDLE" generated/pages/shape-engine.js'
-          cp generated/c4-integration/c4-{left,right}-{plate,bottom}.stl generated/pages/cad-models/
+          cp generated/c4-integration/c4-*.stl generated/pages/cad-models/
           node --check generated/pages/cad-viewer.js
           test -s generated/pages/shape.html
           touch generated/pages/.nojekyll

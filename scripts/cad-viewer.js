@@ -46,7 +46,7 @@ async function showModels() {
     });
     const mesh = new T.Mesh(geometry, material);
     mesh.add(new T.LineSegments(new T.EdgesGeometry(geometry, 32), outline));
-    return { mesh, bounds, side: row.dataset.part, input: row.querySelector("input") };
+    return { mesh, bounds, side: row.dataset.part, reference: row.hasAttribute("data-reference"), input: row.querySelector("input") };
   }));
 
   function sideBounds(visible) {
@@ -57,7 +57,7 @@ async function showModels() {
 
   // The plates and bottoms share the CAD coordinates within each half.
   // Move the halves apart for viewing and measure the original geometry.
-  const original = sideBounds(parts);
+  const original = sideBounds(parts.filter(part => !part.reference));
   const shift = Math.max(0, original.left.max.x - original.right.min.x + 18) / 2;
   const offsets = { left: -shift, right: shift };
   for (const part of parts) {
@@ -69,6 +69,7 @@ async function showModels() {
     iso: new T.Vector3(0.75, -1.35, 1.35),
     top: new T.Vector3(0, -0.000001, 1),
     front: new T.Vector3(0, -1, 0),
+    bottom: new T.Vector3(0, -0.000001, -1),
   };
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 2000);
   camera.up.set(0, 0, 1);
@@ -124,7 +125,7 @@ async function showModels() {
     left: document.querySelectorAll("#left-size td"),
     right: document.querySelectorAll("#right-size td"),
   };
-  const inPreset = (preset, part) => preset === "both" || preset === part.side;
+  const inPreset = (preset, part) => !part.reference && (preset === "both" || preset === part.side);
   function updateParts() {
     for (const part of parts) part.mesh.visible = part.input.checked;
     const visible = sideBounds(parts.filter(part => part.mesh.visible));
