@@ -1,9 +1,18 @@
 import unittest
 
-from scripts.c4_integration import models
+from build123d import Box, Pos
+
+from scripts.c4_integration import models, volume_intersection
 
 
 class C4IntegrationTests(unittest.TestCase):
+    def test_intersection_volume(self):
+        frame = Box(10, 10, 2) - Box(8, 8, 4)
+        # The bounding boxes overlap, but the inner box is in the empty opening.
+        self.assertEqual(volume_intersection(frame, Box(2, 2, 1)), 0.0)
+        self.assertEqual(volume_intersection(Box(2, 2, 2), Pos(5, 0, 0)*Box(2, 2, 2)), 0.0)
+        self.assertAlmostEqual(volume_intersection(Box(2, 2, 2), Pos(1, 0, 0)*Box(2, 2, 2)), 4.0)
+
     def test_clearance_models(self):
         shapes, report = models(include_references=True)
         parts = {"c4-left-plate", "c4-right-plate", "c4-left-bottom", "c4-right-bottom"}

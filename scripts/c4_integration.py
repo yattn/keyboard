@@ -56,7 +56,8 @@ def volume_intersection(a, b):
     if any(getattr(aa.max, k) <= getattr(bb.min, k) + 1e-7 or
            getattr(bb.max, k) <= getattr(aa.min, k) + 1e-7 for k in ('X', 'Y', 'Z')):
         return 0.0
-    return (a & b).volume
+    intersection = a & b
+    return 0.0 if intersection is None else intersection.volume
 
 
 def empty(a, b, reason):
