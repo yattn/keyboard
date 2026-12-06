@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>C4 製造モデル · Keyboard</title>
+<title>C4 収容確認CAD · Keyboard</title>
 <link rel="stylesheet" href="editor.css">
 <style>
 #model { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
@@ -37,10 +37,10 @@
 <body>
 <header class="header">
   <a class="back" href="shape.html"><span aria-hidden="true">‹</span><span>3D形状調整</span></a>
-  <h1 class="title"><span class="title-mark" aria-hidden="true"></span>C4 製造モデル</h1>
+  <h1 class="title"><span class="title-mark" aria-hidden="true"></span>C4 収容確認CAD</h1>
 </header>
 <main class="workspace">
-  <section class="viewport" aria-label="製造モデルの3D表示">
+  <section class="viewport" aria-label="収容確認CADの3D表示">
     <div class="stage" id="stage">
       <canvas id="model" tabindex="0" aria-label="C4のプレートと底板。矢印キーで視点を移動"></canvas>
       <p id="status" role="status">STLを読み込み中…</p>
@@ -74,68 +74,14 @@
         <button type="button" data-side="right" aria-pressed="false" disabled>右</button>
       </div>
       <ul class="parts">
-        <li data-part="left" style="--part-color: #ff9a35">
-          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>左プレート</label>
-          <a href="cad-models/c4-left-plate.stl" download aria-label="左プレートのSTLを保存">STL ↓</a>
-        </li>
-        <li data-part="left" style="--part-color: #bc79f2">
-          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>左底板</label>
-          <a href="cad-models/c4-left-bottom.stl" download aria-label="左底板のSTLを保存">STL ↓</a>
-        </li>
-        <li data-part="right" style="--part-color: #32baff">
-          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>右プレート</label>
-          <a href="cad-models/c4-right-plate.stl" download aria-label="右プレートのSTLを保存">STL ↓</a>
-        </li>
-        <li data-part="right" style="--part-color: #36e58f">
-          <label><input type="checkbox" checked disabled><span class="dot" aria-hidden="true"></span>右底板</label>
-          <a href="cad-models/c4-right-bottom.stl" download aria-label="右底板のSTLを保存">STL ↓</a>
-        </li>
-        <li data-part="left" data-reference style="--part-color: #00bd64">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>左PCB包絡（参考）</label>
-          <a href="cad-models/c4-left-ref-pcb.stl" download aria-label="左PCB包絡の参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="left" data-reference style="--part-color: #f2ce00">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>左単四ホルダー（参考）</label>
-          <a href="cad-models/c4-left-ref-battery.stl" download aria-label="左単四ホルダーの参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="left" data-reference style="--part-color: #009dff">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>左BMP Boost包絡（参考）</label>
-          <a href="cad-models/c4-left-ref-bmp.stl" download aria-label="左BMP Boost包絡の参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="left" data-reference style="--part-color: #d578ff">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>左MXソケット・ボス（参考）</label>
-          <a href="cad-models/c4-left-ref-sockets.stl" download aria-label="左MXソケット・ボスの参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="left" data-reference style="--part-color: #40dcff">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>左USB挿入包絡（参考）</label>
-          <a href="cad-models/c4-left-ref-usb-access.stl" download aria-label="左USB挿入包絡の参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="right" data-reference style="--part-color: #00bd64">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>右PCB包絡（参考）</label>
-          <a href="cad-models/c4-right-ref-pcb.stl" download aria-label="右PCB包絡の参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="right" data-reference style="--part-color: #f2ce00">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>右単四ホルダー（参考）</label>
-          <a href="cad-models/c4-right-ref-battery.stl" download aria-label="右単四ホルダーの参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="right" data-reference style="--part-color: #009dff">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>右BMP Boost包絡（参考）</label>
-          <a href="cad-models/c4-right-ref-bmp.stl" download aria-label="右BMP Boost包絡の参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="right" data-reference style="--part-color: #d578ff">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>右MXソケット・ボス（参考）</label>
-          <a href="cad-models/c4-right-ref-sockets.stl" download aria-label="右MXソケット・ボスの参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="right" data-reference style="--part-color: #40dcff">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>右USB挿入包絡（参考）</label>
-          <a href="cad-models/c4-right-ref-usb-access.stl" download aria-label="右USB挿入包絡の参考STLを保存">参考 ↓</a>
-        </li>
-        <li data-part="right" data-reference style="--part-color: #ff8b00">
-          <label><input type="checkbox" disabled><span class="dot" aria-hidden="true"></span>右40mm球（参考）</label>
-          <a href="cad-models/c4-right-ref-ball.stl" download aria-label="右40mm球の参考STLを保存">参考 ↓</a>
-        </li>
+__CAD_PARTS__
       </ul>
-      <p>参考部品は寸法包絡です。製造・発注には使用しないでください。</p>
+      <p class="hint">筐体の収容確認用。参考部品は寸法包絡です。</p>
+      <div class="buttons">
+        <a class="back" href="cad-models/c4-clearance-assembly.step" download>組立STEP</a>
+        <a class="back" href="cad-models/keyboard-shape.json" download>設計JSON</a>
+        <a class="back" href="cad-models/integration-report.json" download>検証結果</a>
+      </div>
     </section>
     <section class="panel" aria-labelledby="dimensions-title">
       <div class="panel-head"><h2 id="dimensions-title">表示中の外寸 <span class="units">mm</span></h2></div>

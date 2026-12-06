@@ -3,6 +3,8 @@ import unittest
 from build123d import Box, Pos
 
 from scripts.c4_integration import models, volume_intersection
+from scripts.candidate import default_shape
+from scripts.layout import ROOT
 
 
 class C4IntegrationTests(unittest.TestCase):
@@ -17,7 +19,8 @@ class C4IntegrationTests(unittest.TestCase):
         shapes, report = models(include_references=True)
         parts = {"c4-left-plate", "c4-right-plate", "c4-left-bottom", "c4-right-bottom"}
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
-                for kind in ("pcb", "battery", "bmp", "sockets", "usb-access")}
+                for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
+                             "hatch", "switches", "caps", "top-pins")}
         self.assertEqual(set(shapes), parts | refs | {"c4-right-ref-ball"})
         self.assertEqual(report["left"]["switch_count"], 22)
         self.assertEqual(report["right"]["switch_count"], 21)
@@ -38,5 +41,21 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_pcb_gap_mm"], 1.2)
             self.assertAlmostEqual(report[side]["added_area_mm2"], 280.124, delta=.1)
+            x, y = zip(*report[side]["outer_xy_mm"])
+            self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
+            self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
+            self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
         self.assertAlmostEqual(shapes["c4-right-bottom"].bounding_box().max.Z,
                                19.3300567, places=5)
+
+    def test_edited_shape(self):
+        data = default_shape(ROOT/"design")
+        key = next(p for p in data["candidate"]["parts"] if p["id"] == "L_C2_R2")
+        key["y"] += .2
+        shapes, _ = models(shape=data, include_references=True)
+        switches = shapes["c4-left-ref-switches"].solids()
+        centers = [(s.center().X, -s.center().Y) for s in switches]
+        self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))
+        data["dimensions"]["height"] += 1
+        with self.assertRaisesRegex(ValueError, "C4 ball height"):
+            models(shape=data)

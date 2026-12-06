@@ -136,13 +136,28 @@ function bounds(outline) {
   return { outline, x0, x1, y0, y1, width: x1 - x0, depth: y1 - y0 };
 }
 
-function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed = false) {
+function cadOutlines(boot, candidate, dims) {
+  if (!boot.cad_outlines || ["height", "side", "front", "back", "exposure"]
+    .some(key => dims[key] !== boot.default_dimensions[key])) return null;
+  if (candidate.parts.length !== boot.initial.parts.length) return null;
+  const byId = new Map(boot.initial.parts.map(part => [part.id, part]));
+  const fields = ["side", "kind", "x", "y", "width", "height", "angle", "diameter"];
+  const matches = candidate.parts.every(part => {
+    const original = byId.get(part.id);
+    return original && fields.every(key => part[key] === original[key]);
+  });
+  return matches ? boot.cad_outlines : null;
+}
+
+function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed = false, outlines = null) {
   const d = dimensions(raw);
   const halves = [];
   const left = parts.filter(part => part.side === "left");
   const right = parts.filter(part => part.side === "right");
   let leftOutline, rightOutline;
-  if (left.length && right.length) {
+  if (outlines) {
+    ({ left: leftOutline, right: rightOutline } = outlines);
+  } else if (left.length && right.length) {
     if (!Number.isFinite(mirrorAxis)) throw Error("mirror axis is required");
     // Use the same reflection as the 2D designer. Include both halves so
     // asymmetric keys or a larger holder can never be clipped by the case.
@@ -184,7 +199,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, layout, ballOpening };
+  clamp, radians, dimensions, setDepth, circle, roundedRect, cadOutlines, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

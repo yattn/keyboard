@@ -6,9 +6,9 @@ from itertools import combinations
 from math import cos, pi, sin
 from pathlib import Path
 
-from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
+from build123d import Axis, Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, validate_candidate
+from scripts.candidate import default_shape, revision, validate_shape
 from scripts.layout import ROOT, corners, overlaps, read_yaml
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
@@ -103,7 +103,7 @@ def socket_envelopes(p, pcb_bottom, e):
             for x, y, w, length, depth in items]
 
 
-def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor, h,
+def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
                 bottom, deck, wall_shape, sphere=None, unit=None):
     """Nominal envelope checks, not actual PCB or assembly release geometry."""
     mirror = lambda x: x if side == "right" else axis-x
@@ -131,7 +131,8 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor, h,
     usb_center_z = low-uh/2
     access = box_at(ux, uy-al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
     sockets = [part for key in keys for part in socket_envelopes(key, pcb_bottom, e)]
-    mx = [switch_box(key, 15.6, pcb_top, h) for key in keys]
+    mx = [switch_box(key, 15.6, pcb_top, deck.bounding_box().min.Z) for key in keys]
+    top_pins = []
     for x in (-7.62, 7.62):
         for i in range(-1, 12):
             y = uy+3.82+i*2.54
@@ -142,6 +143,8 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor, h,
                          pcb_top+e["top_pin_projection_mm"])
             for body in mx:
                 empty(pin, body, "top header pin meets MX body")
+            projection = e["top_pin_projection_mm"]
+            top_pins.append(Pos(ux+x, -y, pcb_top+projection/2)*Cylinder(.15, projection))
     controller = [board, above, components, receptacle, *headers]
     obstacles = [*sockets, deck, pcb]
     if unit is not None:
@@ -167,7 +170,9 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor, h,
     revised = bottom-access-hatch
     references = {"pcb": pcb, "battery": battery,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
-                  "sockets": Compound(children=sockets), "usb-access": access}
+                  "sockets": Compound(children=sockets), "usb-access": access,
+                  "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
+                  "hatch": box_at(mirror(bx), by, hw-.5, hl-.5, 0, floor)}
     return revised, references, {
         "header_count": 26, "top_pin_conflicts": 0,
         "battery_pcb_gap_mm": round(pcb_bottom-floor-bh, 6),
@@ -177,9 +182,9 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor, h,
     }
 
 
-def models(design=ROOT/"design", include_references=False):
-    data = default_shape(design)
-    parts, diameter = validate_candidate(data["candidate"], design)
+def models(design=ROOT/"design", include_references=False, shape=None):
+    data = default_shape(design) if shape is None else shape
+    parts, diameter, _ = validate_shape(data, design)
     d = data["dimensions"]
     s = settings(design)
     orbit = read_yaml(design/"orbit40-test.yaml")
@@ -189,8 +194,8 @@ def models(design=ROOT/"design", include_references=False):
     wall = 2
     if d["front"] != d["side"] or d["back"] != d["side"]:
         raise ValueError("this C4 clearance design requires equal margins")
-    if d["side"] <= wall or diameter != orbit["ball_diameter_mm"]:
-        raise ValueError("unexpected C4 envelope")
+    if d["side"] <= wall+.5 or diameter != orbit["ball_diameter_mm"]:
+        raise ValueError("C4 requires a 40 mm ball and room for the case wall and PCB")
     if h != orbit["sensor_case_height_mm"] or h+d["exposure"]-diameter/2 != g["ball_center_z"]:
         raise ValueError("C4 ball height changed")
     axis = 5*read_yaml(design/"layout.yaml")["pitch_mm"][0]
@@ -239,6 +244,8 @@ def models(design=ROOT/"design", include_references=False):
                 raise ValueError("bay changes protected front")
         old_deck = prism(outer, deck_z, s.thickness)
         deck = with_bay(outer, bay["outer_xy_mm"], axis, side, deck_z, s.thickness)
+        wire = deck.faces().sort_by(Axis.Z)[-1].outer_wire()
+        perimeter = [[p.X, -p.Y] for p in (edge @ 0 for edge in wire.order_edges())]
         added_area = (deck.volume-old_deck.volume)/s.thickness
         for k in ("X", "Y"):
             if abs(getattr(deck.bounding_box().size, k)-getattr(old_deck.bounding_box().size, k)) > 1e-6:
@@ -283,13 +290,17 @@ def models(design=ROOT/"design", include_references=False):
         check_solid(deck, expected_deck, s)
         check_solid(bottom, expected, s)
         bottom, references, placement = electronics(
-            side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor, h,
+            side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             bottom, deck, wall_shape, sphere if side == "right" else None,
             unit if side == "right" else None)
         expected -= placement["usb_opening_volume_mm3"]+placement["battery_opening_volume_mm3"]
         check_solid(bottom, expected, s)
         empty(deck, bottom, "top and bottom overlap")
         if include_references:
+            references["caps"] = Compound(children=[
+                Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
+                for key in keys
+            ])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":
@@ -298,19 +309,39 @@ def models(design=ROOT/"design", include_references=False):
         result[f"c4-{side}-bottom"] = bottom
         bb = deck.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
-                        "added_area_mm2": added_area, "placement": placement}
+                        "outer_xy_mm": perimeter, "added_area_mm2": added_area, "placement": placement}
     return result, report
+
+
+def generate(data, output):
+    shapes, report = models(include_references=True, shape=data)
+    left = shapes["c4-left-plate"].bounding_box()
+    right = shapes["c4-right-plate"].bounding_box()
+    shift = left.max.X-right.min.X+data["dimensions"]["gap"]
+    assembly_parts = []
+    for name, shape in shapes.items():
+        save(shape, output/name)
+        placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
+        placed.label = name
+        assembly_parts.append(placed)
+    assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
+    if not export_step(assembly, output/"c4-clearance-assembly.step"):
+        raise RuntimeError("C4 assembly STEP export failed")
+    data = {**data, "candidate": {**data["candidate"], "revision": revision(ROOT/"design")},
+            "palm_caps": data.get("palm_caps", {"left": "A", "right": "A"})}
+    (output/"keyboard-shape.json").write_text(
+        json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+    (output/"integration-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, help="common keyboard-shape.json (defaults to C4)")
     parser.add_argument("--output", type=Path, default=ROOT/"generated/c4-integration")
     args = parser.parse_args()
-    shapes, report = models(include_references=True)
-    for name, shape in shapes.items():
-        save(shape, args.output/name)
-    (args.output/"integration-report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+    data = json.loads(args.input.read_text(encoding="utf-8")) if args.input else default_shape(ROOT/"design")
+    generate(data, args.output)
 
 
 if __name__ == "__main__":

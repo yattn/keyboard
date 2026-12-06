@@ -1,0 +1,77 @@
+"""Check the CAD imported by the deployed 2D and 3D editors."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import threading
+
+pages = Path("generated/pages")
+integration = Path("generated/c4-integration")
+for source in integration.glob("*.stl"):
+    assert (pages/"cad-models"/source.name).read_bytes() == source.read_bytes(), source.name
+for name in ("c4-clearance-assembly.step", "keyboard-shape.json", "integration-report.json"):
+    assert (pages/"cad-models"/name).read_bytes() == (integration/name).read_bytes(), name
+
+scripts = {
+    "index.html": """
+check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
+window.print = () => {};
+$("print").click();
+check(document.querySelectorAll("#printArea [data-case-side]").length === 2, "print outlines");
+const original = snapshot();
+change(() => {data.parts[0].y += .2});
+check(!document.querySelector("#drawing [data-case-side]"), "stale outline shown");
+importShape(original);
+check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "round trip");
+""",
+    "shape.html": """
+check(gpu && cadLoading, "CAD loader");
+await cadLoading;
+check(!cadFailed && viewer.cad, "CAD load");
+const parts = () => viewer.assembly.children.flatMap(group => group.children.map(mesh => mesh.userData.cad));
+check(parts().includes("plate") && parts().includes("bottom") && parts().includes("ref-ball"), "assembled CAD");
+check(model.halves.every(half => half.outline === boot.cad_outlines[half.side]), "CAD measurements");
+$("cad-internals").click();
+check(parts().includes("ref-bmp") && parts().includes("ref-battery") && parts().includes("ref-usb-access")
+  && !parts().includes("plate"), "internal parts");
+dims = {...dims, height: dims.height+1};
+applyModel();
+check(!parts().some(Boolean) && $("cad-internals").hidden, "stale CAD shown");
+$("reset").click();
+check(parts().includes("plate") && !$("cad-internals").hidden, "CAD restore");
+$("section").click();
+check(parts().includes("bottom") && viewer.renderer.clippingPlanes.length === 1, "CAD section");
+""",
+}
+
+chrome = shutil.which("google-chrome") or shutil.which("chromium")
+with tempfile.TemporaryDirectory() as tmp:
+    preview = Path(tmp)/"keyboard"
+    shutil.copytree(pages, preview)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=tmp))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for name, code in scripts.items():
+            file = preview/name
+            script = (
+                '<script>(async()=>{try {function check(ok,label){if(!ok)throw Error(label)}\n'
+                + code + '\n document.body.dataset.smoke="PASS";'
+                '}catch(error){document.body.dataset.smoke="FAIL "+error.message}})();</script>'
+            )
+            file.write_text(file.read_text(encoding="utf-8").replace("</body>", script+"</body>"), encoding="utf-8")
+            run = subprocess.run([
+                chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle",
+                "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--virtual-time-budget=8000",
+                "--user-data-dir="+str(Path(tmp)/file.stem), "--dump-dom",
+                f"http://127.0.0.1:{server.server_port}/keyboard/{name}",
+            ], capture_output=True, text=True, timeout=60)
+            if run.returncode or 'data-smoke="PASS"' not in run.stdout:
+                print(run.stderr[-2000:])
+                print(next((line for line in run.stdout.splitlines() if "<body" in line), "no body"))
+                raise SystemExit(f"C4 Pages smoke failed: {name}")
+            print(f"C4 Pages smoke: {name} PASS")
+    finally:
+        server.shutdown()
+        server.server_close()
