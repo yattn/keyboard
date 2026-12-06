@@ -13,16 +13,12 @@ from shapely.geometry import box, MultiPoint, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from scripts.candidate import default_shape, validate_candidate
+from scripts.candidate import default_shape, validate_shape
 from scripts.layout import ROOT, read_yaml
 
 WALL = 1.2
 SHELL_WALL = {"standard": WALL, "fast": 0.9}
 N = 128
-TILT = {"A": 0, "B": 5, "C": 10, "D": 15}
-BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25),
-          "back": (1, 25), "key": (6, 20), "palm": (0, 15),
-          "exposure": (4, 55), "gap": (5, 200)}
 
 
 def require(ok, reason):
@@ -102,19 +98,9 @@ class Mock:
         require(profile in SHELL_WALL, "unknown print profile")
         self.profile = profile
         self.wall = SHELL_WALL[profile]
-        require(data.get("version") == 1 and isinstance(data.get("candidate"), dict),
-                "use common keyboard-shape.json (shape v1)")
-        validate_candidate(data["candidate"], design)
+        _, _, self.tilt = validate_shape(data, design)
         self.parts = data["candidate"]["parts"]
         self.d = d = data["dimensions"]
-        for k, (lo, hi) in BOUNDS.items():
-            n = d.get(k)
-            require(type(n) in (int, float) and math.isfinite(n) and lo <= n <= hi,
-                    f"invalid dimension: {k}")
-        caps = data.get("palm_caps", {"left": "A", "right": "A"})
-        require(isinstance(caps, dict) and set(caps) == {"left", "right"} and
-                caps["left"] == caps["right"] and caps["left"] in TILT, "invalid PALM preset")
-        self.tilt = TILT[caps["left"]]
         case = read_yaml(design / "case.yaml")
         self.limits = case["printer_build_volume_mm"]
         self.t = case["prototype_plate"]["thickness_mm"]

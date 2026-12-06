@@ -49,7 +49,7 @@
 
 ## 電子部品の配置条件
 
-BMP Boostは左右背面にUSBを向け、アンテナ周辺に金属・銅箔・CF入り樹脂を近接させないようメーカー条件を確認する。電池サイズ・ホルダー寸法とPCB、ソケットの高さが未確定なので筐体の位置・開口・固定穴は確定しない。トラックボール直下にはPCBを配置せず、必要ならPCBを切り欠く。PALMは通常MXの固定・ホットスワップと共通化する。
+BMP Boostと単四電池は完全内蔵する。アンテナ自体の配置条件・絶縁を確認する。フィラメントの種類は現段階の制約外。実部品の寸法、開口・固定・配線は未確定。トラックボール直下にはPCBを配置せず、必要ならPCBを切り欠く。PALMは通常MXの固定・ホットスワップと共通化する。
 
 ## 根拠
 
@@ -58,3 +58,18 @@ BMP Boostは左右背面にUSBを向け、アンテナ周辺に金属・銅箔�
 - [センサーモジュール公開仕様](https://github.com/sekigon-gonnoc/small-mouse-sensor-module/tree/7a3d1370efae4d07156033c25821c8bd5a35f769)：READMEのFPC信号表。
 
 参考機のZMK v0.3・BMP Boost v0.2・PAW3222 torabo-tsuki ブランチは候補。依存の固定とビルド、回路図の完全照合、電気的成立性は未検証。現物の基板リビジョン、電池経路、アンテナ、技適確認も未完。design/electronics.yamlのpin_assignmentは確定するまでnullを維持する。
+
+
+## C4収容候補（2026-12-06、現行案）
+
+横置きの側面USB案では上面の端子突出が左右各5本でMX本体包絡と重なった。ユーザー合意により手前輪郭を固定し、内側の収容スペースを増やす縦置き案に変更した。比較の経緯はPR #34のコメントに残す。現行の寸法包絡・配置は design/electronics.yaml の c4_placement、検証条件は [C4統合設計](c4-integration.md) を参照。
+
+単四ホルダーSN4-1候補、50.5×13.2×11mm、底面取り出し口52.5×15.2mm。PCB下面Z13.4、床上面Z1.2。公称高さ余裕1.2mm。装着した電池・電線・固定・指の操作・蓋は未検証。
+
+BMP Boostの外形17.78×33mm、13接点×2列、ピッチ2.54mm、列間隔15.24mm。PCB下面への縦置き、コンスルー高さ2.5mm候補。端子突出・ソケット・ボスの仮包絡を検査する。実基板の実装面高さ、端子方向と電気的互換性、アンテナ・電源・信号の条件は実物で照合する。USBは内側に追加した収容スペースの奥側段差から直接接続する候補。延長基板は追加しない。
+
+参照：
+- [BMP Boost公式資料・フットプリント](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/tree/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost)
+- [KiSwitch MXホットスワップフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)（公開寸法を参照、CADコードやデータのコピーはしない）
+- [Kailh CPG151101S11 Rev.Bの寸法図](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)
+- [SN4-1の製品寸法](https://www.orange-book.com/ja/c/products/index.html?itemCd=SN41++++++++++++++++++++++++++4318)

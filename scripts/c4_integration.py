@@ -6,9 +6,9 @@ from itertools import combinations
 from math import cos, pi, sin
 from pathlib import Path
 
-from build123d import Box, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
+from build123d import Axis, Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, validate_candidate
+from scripts.candidate import default_shape, revision, validate_shape
 from scripts.layout import ROOT, corners, overlaps, read_yaml
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
@@ -52,7 +52,12 @@ def prism(points, z, height):
 
 
 def volume_intersection(a, b):
-    return (a & b).volume
+    aa, bb = a.bounding_box(), b.bounding_box()
+    if any(getattr(aa.max, k) <= getattr(bb.min, k) + 1e-7 or
+           getattr(bb.max, k) <= getattr(aa.min, k) + 1e-7 for k in ('X', 'Y', 'Z')):
+        return 0.0
+    intersection = a & b
+    return 0.0 if intersection is None else intersection.volume
 
 
 def empty(a, b, reason):
@@ -75,9 +80,111 @@ def switch_box(p, width, z0, z1):
             *Box(width, width, z1-z0))
 
 
-def models(design=ROOT/"design"):
-    data = default_shape(design)
-    parts, diameter = validate_candidate(data["candidate"], design)
+def with_bay(points, bay, axis, side, z, height):
+    """Extend only the inner-side bay; the legacy outline remains the source."""
+    extension = [(x if side == "right" else axis-x, -y) for x, y in bay]
+    return prism(points, z, height) + prism(extension, z, height)
+
+
+def box_at(x, y, w, length, z0, z1):
+    return Pos(x, -y, (z0+z1)/2)*Box(w, length, z1-z0)
+
+
+def socket_envelopes(p, pcb_bottom, e):
+    """Top-view approximation of Kailh MX socket, terminals and switch pegs."""
+    items = [(-.6, -3.8, 11.8, 7, e["socket_height_mm"]),
+             (-7.085, -2.54, 3.05, 3, e["socket_height_mm"]),
+             (5.842, -5.08, 3.05, 3, e["socket_height_mm"]),
+             (0, 0, 5, 5, e["peg_projection_mm"]),
+             (-5.08, 0, 2.5, 2.5, e["peg_projection_mm"]),
+             (5.08, 0, 2.5, 2.5, e["peg_projection_mm"])]
+    return [Pos(p.x, -p.y, pcb_bottom-depth/2)*Rot(Z=-p.angle)*
+            Pos(x, -y, 0)*Box(w, length, depth)
+            for x, y, w, length, depth in items]
+
+
+def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
+                bottom, deck, wall_shape, sphere=None, unit=None):
+    """Nominal envelope checks, not actual PCB or assembly release geometry."""
+    mirror = lambda x: x if side == "right" else axis-x
+    bx, by = e["battery_right_xy_mm"]
+    bw, bl, bh = e["battery_holder_mm"]
+    battery = box_at(mirror(bx), by, bw, bl, floor, floor+bh)
+    hw, hl = e["battery_opening_mm"]
+    removal = box_at(mirror(bx), by, hw, hl, -20, floor+bh)
+    hatch = box_at(mirror(bx), by, hw, hl, -1, floor)
+    ux, uy = e["bmp_right_usb_xy_mm"]
+    ux = mirror(ux)
+    w, length, thick = e["bmp_board_mm"]
+    top = pcb_bottom-e["header_gap_mm"]
+    low = top-thick
+    board = box_at(ux, uy+length/2, w, length, low, top)
+    above = box_at(ux, uy+length/2, w, length, top,
+                   top+e["bmp_top_protrusion_mm"])
+    components = box_at(ux, uy+(length+6.3)/2, w, length-6.3,
+                        low-e["bmp_bottom_protrusion_mm"], low)
+    uw, ul, uh = e["usb_receptacle_mm"]
+    receptacle = box_at(ux, uy+3.07, uw, ul, low-uh, low)
+    headers = [box_at(ux+x, uy+16.52, 2, 31.75, top, pcb_bottom)
+               for x in (-7.62, 7.62)]
+    aw, al, ah = e["usb_access_mm"]
+    usb_center_z = low-uh/2
+    access = box_at(ux, uy-al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
+    sockets = [part for key in keys for part in socket_envelopes(key, pcb_bottom, e)]
+    mx = [switch_box(key, 15.6, pcb_top, deck.bounding_box().min.Z) for key in keys]
+    top_pins = []
+    for x in (-7.62, 7.62):
+        for i in range(-1, 12):
+            y = uy+3.82+i*2.54
+            pad = box_at(ux+x, y, 2.2, 2.2, pcb_bottom, pcb_top)
+            if (pad-pcb).volume > 1e-6:
+                raise ValueError("header pad outside PCB envelope")
+            pin = box_at(ux+x, y, 2.2, 2.2, pcb_top,
+                         pcb_top+e["top_pin_projection_mm"])
+            for body in mx:
+                empty(pin, body, "top header pin meets MX body")
+            projection = e["top_pin_projection_mm"]
+            top_pins.append(Pos(ux+x, -y, pcb_top+projection/2)*Cylinder(.15, projection))
+    controller = [board, above, components, receptacle, *headers]
+    obstacles = [*sockets, deck, pcb]
+    if unit is not None:
+        obstacles.extend([unit, sphere])
+    for item in [battery, *controller]:
+        for obstacle in [bottom, *obstacles]:
+            empty(item, obstacle, "electronic component collision")
+    for item in controller:
+        empty(item, battery, "controller meets battery")
+        empty(item, removal, "controller obstructs battery removal")
+    for obstacle in [*obstacles, wall_shape]:
+        empty(removal, obstacle, "battery removal obstructed")
+    for obstacle in [*obstacles, battery, board, above, components, *headers]:
+        empty(access, obstacle, "USB insertion obstructed")
+    if access.bounding_box().min.Z <= floor:
+        raise ValueError("USB access meets floor")
+    usb_cut_volume = volume_intersection(bottom, access)
+    if usb_cut_volume <= 0:
+        raise ValueError("USB access does not reach wall")
+    hatch_cut_volume = volume_intersection(bottom, hatch)
+    if abs(hatch_cut_volume-hw*hl*floor) > 1e-5:
+        raise ValueError("battery opening meets wall or support")
+    revised = bottom-access-hatch
+    references = {"pcb": pcb, "battery": battery,
+                  "bmp": Compound(children=[board, components, receptacle, *headers]),
+                  "sockets": Compound(children=sockets), "usb-access": access,
+                  "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
+                  "hatch": box_at(mirror(bx), by, hw-.5, hl-.5, 0, floor)}
+    return revised, references, {
+        "header_count": 26, "top_pin_conflicts": 0,
+        "battery_pcb_gap_mm": round(pcb_bottom-floor-bh, 6),
+        "usb_opening_volume_mm3": usb_cut_volume,
+        "battery_opening_volume_mm3": hatch_cut_volume,
+        "nominal_clearance_pass": True
+    }
+
+
+def models(design=ROOT/"design", include_references=False, shape=None):
+    data = default_shape(design) if shape is None else shape
+    parts, diameter, _ = validate_shape(data, design)
     d = data["dimensions"]
     s = settings(design)
     orbit = read_yaml(design/"orbit40-test.yaml")
@@ -87,8 +194,8 @@ def models(design=ROOT/"design"):
     wall = 2
     if d["front"] != d["side"] or d["back"] != d["side"]:
         raise ValueError("this C4 clearance design requires equal margins")
-    if d["side"] <= wall or diameter != orbit["ball_diameter_mm"]:
-        raise ValueError("unexpected C4 envelope")
+    if d["side"] <= wall+.5 or diameter != orbit["ball_diameter_mm"]:
+        raise ValueError("C4 requires a 40 mm ball and room for the case wall and PCB")
     if h != orbit["sensor_case_height_mm"] or h+d["exposure"]-diameter/2 != g["ball_center_z"]:
         raise ValueError("C4 ball height changed")
     axis = 5*read_yaml(design/"layout.yaml")["pitch_mm"][0]
@@ -97,7 +204,10 @@ def models(design=ROOT/"design"):
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
     deck_z = h-s.thickness
     # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
-    pcb_top, pcb_bottom = h-5, h-5-1.6
+    e = read_yaml(design/"electronics.yaml")["c4_placement"]
+    bay = read_yaml(design/"case.yaml")["c4_bay"]
+    pcb_top = h-e["pcb_top_below_plate_mm"]
+    pcb_bottom = pcb_top-e["pcb_thickness_mm"]
     # Conservative windows derived from the actual 56-degree STEP sections.
     # The extra top relief is provisional FPC access, not a cable bend specification.
     deck_cut = window(ball, diameter/2+.5, (18, 26.5, -9.2, 8), deck_z-1, h+1)
@@ -116,7 +226,10 @@ def models(design=ROOT/"design"):
                                     "z_mm": [pcb_bottom, pcb_top],
                                     "circle_radius_mm": 18.5,
                                     "rectangle_relative_xy_mm": [16, 30.1, -9.2, 8]},
-              "unresolved": ["PCB and sockets", "battery and BMP Boost mounting",
+              "placement_assumptions_mm": e,
+              "final_fit_verified": False,
+              "protected_front_y_mm": bay["protected_front_y_mm"],
+              "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
     for side in ("left", "right"):
@@ -126,10 +239,26 @@ def models(design=ROOT/"design"):
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
-        deck = prism(outer, deck_z, s.thickness)
-        floor_shape = prism(outer, 0, floor)
-        outside = prism(outer, 0, deck_z)
-        cavity = prism(inner, floor, deck_z-floor+1)
+        for name in ("outer_xy_mm", "inner_xy_mm", "pcb_xy_mm"):
+            if any(y > bay["protected_front_y_mm"] for x, y in bay[name]):
+                raise ValueError("bay changes protected front")
+        old_deck = prism(outer, deck_z, s.thickness)
+        deck = with_bay(outer, bay["outer_xy_mm"], axis, side, deck_z, s.thickness)
+        wire = deck.faces().sort_by(Axis.Z)[-1].outer_wire()
+        perimeter = [[p.X, -p.Y] for p in (edge @ 0 for edge in wire.order_edges())]
+        added_area = (deck.volume-old_deck.volume)/s.thickness
+        for k in ("X", "Y"):
+            if abs(getattr(deck.bounding_box().size, k)-getattr(old_deck.bounding_box().size, k)) > 1e-6:
+                raise ValueError("bay changes overall case dimensions")
+        floor_shape = with_bay(outer, bay["outer_xy_mm"], axis, side, 0, floor)
+        outside = with_bay(outer, bay["outer_xy_mm"], axis, side, 0, deck_z)
+        cavity = with_bay(inner, bay["inner_xy_mm"], axis, side, floor, deck_z-floor+1)
+        pcb = with_bay(outline(parts, axis, d["side"]-wall-.5, side),
+                       bay["pcb_xy_mm"], axis, side, pcb_bottom, pcb_top-pcb_bottom)
+        if side == "right":
+            pcb -= pcb_cut
+        wall_shape = outside-cavity-floor_shape
+        empty(pcb, wall_shape, "PCB meets case wall")
         bottom = outside - cavity
         expected = outside.volume-volume_intersection(outside, cavity)
         for p in keys:
@@ -145,7 +274,7 @@ def models(design=ROOT/"design"):
                 empty(pcb_cut, body, "PCB keepout meets MX envelope")
                 empty(deck_cut, switch_box(p, s.cutout+2*s.web, deck_z-1, h+1),
                       "insufficient web near trackball window")
-        expected_deck = prism(outer, deck_z, s.thickness).volume-len(keys)*s.cutout**2*s.thickness
+        expected_deck = old_deck.volume+added_area*s.thickness-len(keys)*s.cutout**2*s.thickness
         if side == "right":
             expected_deck -= volume_intersection(deck, deck_cut)
             deck -= deck_cut
@@ -160,23 +289,59 @@ def models(design=ROOT/"design"):
             empty(bottom, sphere, "ball intersects bottom")
         check_solid(deck, expected_deck, s)
         check_solid(bottom, expected, s)
+        bottom, references, placement = electronics(
+            side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
+            bottom, deck, wall_shape, sphere if side == "right" else None,
+            unit if side == "right" else None)
+        expected -= placement["usb_opening_volume_mm3"]+placement["battery_opening_volume_mm3"]
+        check_solid(bottom, expected, s)
         empty(deck, bottom, "top and bottom overlap")
+        if include_references:
+            references["caps"] = Compound(children=[
+                Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
+                for key in keys
+            ])
+            for name, shape in references.items():
+                result[f"c4-{side}-ref-{name}"] = shape
+            if side == "right":
+                result["c4-right-ref-ball"] = sphere
         result[f"c4-{side}-plate"] = deck
         result[f"c4-{side}-bottom"] = bottom
         bb = deck.bounding_box()
-        report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h]}
+        report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
+                        "outer_xy_mm": perimeter, "added_area_mm2": added_area, "placement": placement}
     return result, report
+
+
+def generate(data, output):
+    shapes, report = models(include_references=True, shape=data)
+    left = shapes["c4-left-plate"].bounding_box()
+    right = shapes["c4-right-plate"].bounding_box()
+    shift = left.max.X-right.min.X+data["dimensions"]["gap"]
+    assembly_parts = []
+    for name, shape in shapes.items():
+        save(shape, output/name)
+        placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
+        placed.label = name
+        assembly_parts.append(placed)
+    assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
+    if not export_step(assembly, output/"c4-clearance-assembly.step"):
+        raise RuntimeError("C4 assembly STEP export failed")
+    data = {**data, "candidate": {**data["candidate"], "revision": revision(ROOT/"design")},
+            "palm_caps": data.get("palm_caps", {"left": "A", "right": "A"})}
+    (output/"keyboard-shape.json").write_text(
+        json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+    (output/"integration-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, help="common keyboard-shape.json (defaults to C4)")
     parser.add_argument("--output", type=Path, default=ROOT/"generated/c4-integration")
     args = parser.parse_args()
-    shapes, report = models()
-    for name, shape in shapes.items():
-        save(shape, args.output/name)
-    (args.output/"integration-report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+    data = json.loads(args.input.read_text(encoding="utf-8")) if args.input else default_shape(ROOT/"design")
+    generate(data, args.output)
 
 
 if __name__ == "__main__":

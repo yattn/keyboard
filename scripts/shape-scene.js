@@ -236,6 +236,9 @@ const ShapeView = (() => {
       this.scene = new T.Scene();
       this.addLighting();
       this.materials = materials();
+      this.transparentBottom = new T.MeshStandardMaterial({
+        color: 0x878996, roughness: .6, transparent: true, opacity: .36, depthWrite: false,
+      });
       this.assembly = new T.Group();
       this.scene.add(this.assembly);
 
@@ -289,20 +292,64 @@ const ShapeView = (() => {
       this.requestFrame();
     }
 
-    setModel(model, focus, section, fit) {
+    async loadCAD(meshes) {
+      const loader = new T.STLLoader();
+      const names = Object.entries(meshes).flatMap(([side, parts]) =>
+        Object.entries(parts).map(([name, asset]) => ({ side, name, ...asset })));
+      const loaded = await Promise.all(names.map(async ({ side, name, url, color }) => {
+        const geometry = await loader.loadAsync(url);
+        // CAD Z points up and CAD Y points away from the user.
+        geometry.rotateX(-Math.PI / 2);
+        const translucent = ["ref-pcb", "ref-usb-access"].includes(name);
+        const material = new T.MeshStandardMaterial({
+          color, roughness: .72, transparent: translucent, opacity: translucent ? .36 : 1,
+          depthWrite: !translucent,
+        });
+        return [side + "/" + name, { geometry, material }];
+      }));
+      this.cad = new Map(loaded);
+    }
+
+    addCAD(group, side, name, material) {
+      const part = this.cad.get(side + "/" + name);
+      if (!part) return;
+      const mesh = makeMesh(part.geometry, material ?? part.material);
+      mesh.castShadow = !mesh.material.transparent;
+      mesh.userData.cad = name;
+      group.add(mesh);
+    }
+
+    setModel(model, focus, section, fit, exact, internals) {
       this.model = model;
       this.section = section;
       this.halves = model.halves.filter(half => focus === "both" || half.side === focus);
-      this.assembly.traverse(node => node.geometry?.dispose());
+      this.assembly.traverse(node => {
+        if (!node.userData.cad) node.geometry?.dispose();
+      });
       this.assembly.clear();
 
       for (const half of this.halves) {
         const group = new T.Group();
         group.position.x = half.dx;
-        body(group, half, model, this.materials, section);
+        if (exact) {
+          const add = (name, material) => this.addCAD(group, half.side, name, material);
+          add("bottom", internals ? this.transparentBottom : this.materials.floor);
+          if (internals) {
+            for (const name of ["pcb", "battery", "bmp", "sockets", "usb-access", "top-pins"]) {
+              add("ref-" + name);
+            }
+          } else {
+            add("plate", this.materials.deck);
+            if (!section) add("ref-ball", this.materials.ball);
+          }
+        } else {
+          body(group, half, model, this.materials, section);
+        }
         for (const part of half.members) {
-          if (part.kind === "ball") addBall(group, part, model, this.materials, section);
-          else if (section) continue;
+          if (internals) continue;
+          if (part.kind === "ball") {
+            if (!exact || section) addBall(group, part, model, this.materials, section);
+          } else if (section) continue;
           else if (part.kind === "palm") {
             addPalmSwitch(group, part, model, this.materials);
             group.add(palmPad(part, model, this.materials));

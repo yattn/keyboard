@@ -13,6 +13,9 @@ from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
           "pair", "row", "column", "group", "cap", "diameter", "radius", "direction"}
+SHAPE_BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25), "back": (1, 25),
+                "key": (6, 20), "palm": (0, 15), "exposure": (4, 55), "gap": (5, 200)}
+PALM_TILT = {"A": 0, "B": 5, "C": 10, "D": 15}
 
 
 def catalog(design):
@@ -159,6 +162,21 @@ def load_candidate(path, design):
     return validate_candidate(extract_candidate(json.loads(path.read_text(encoding="utf-8"))), design)
 
 
+def validate_shape(data, design):
+    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
+            or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
+        raise ValueError("use common keyboard-shape.json (shape v1)")
+    parts, diameter = validate_candidate(data["candidate"], design)
+    for name, (lo, hi) in SHAPE_BOUNDS.items():
+        bounded(data["dimensions"].get(name), name, lo, hi)
+    caps = data.get("palm_caps", {"left": "A", "right": "A"})
+    if (not isinstance(caps, dict) or set(caps) != {"left", "right"}
+            or not isinstance(caps["left"], str) or caps["left"] not in PALM_TILT
+            or caps["left"] != caps["right"]):
+        raise ValueError("invalid PALM preset")
+    return parts, diameter, PALM_TILT[caps["left"]]
+
+
 def default_shape(design):
     """The provisional trial is independent of the original YAML baseline."""
     data = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
@@ -173,12 +191,14 @@ def default_candidate(design):
     return default_shape(design)["candidate"]
 
 
-def editor(design, output):
-    default = default_shape(ROOT / "design")
-    data = json.dumps({"initial": default_candidate(design), "catalog": catalog(design),
+def editor(design, output, shape=None, outlines=None):
+    default = default_shape(ROOT / "design") if shape is None else shape
+    initial_layout = default_candidate(design) if shape is None else shape["candidate"]
+    data = json.dumps({"initial": initial_layout, "catalog": catalog(design),
                        "default_dimensions": default["dimensions"], "default_palm_caps": default["palm_caps"],
                        "compatible_revisions": compatible_revisions(design),
-                       "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]},
+                       "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
+                       "cad_outlines": outlines},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")

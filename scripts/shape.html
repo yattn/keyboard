@@ -79,7 +79,7 @@ td[data-edited="true"] { color: #ffbc7e; }
   <a class="back" id="designer" href="./"><span aria-hidden="true">‹</span><span>配列エディター</span></a>
   <h1 class="title"><span class="title-mark" aria-hidden="true"></span>3D形状調整</h1>
   <div class="header-tools">
-    <a class="back" id="cad-viewer" href="cad.html" hidden>製造モデル</a>
+    <a class="back" id="cad-viewer" href="cad.html" hidden>CAD・STL</a>
     <select id="source" aria-label="配列">
       <option value="C">試作C4 · Orbit 40 mm（標準）</option>
       <option value="B">試作B · Orbit 40 mm</option>
@@ -112,6 +112,7 @@ td[data-edited="true"] { color: #ffbc7e; }
           </div>
           <button id="section" type="button" aria-pressed="false">球の断面</button>
           <button id="measure" type="button" aria-pressed="true" title="上面・側面・断面に寸法線を表示">寸法線</button>
+          <button id="cad-internals" type="button" aria-pressed="false" hidden>内部部品</button>
         </div>
       </div>
       <p class="fallback" id="fallback" role="status" hidden>WebGL 2を利用できないため、上面図を表示中。</p>
@@ -120,6 +121,13 @@ td[data-edited="true"] { color: #ffbc7e; }
           <li><span class="dot thumb"></span>親指キー</li>
           <li><span class="dot palm"></span>PALM</li>
           <li id="ball-legend"><span class="dot ball"></span><span id="ball-label"></span></li>
+        </ul>
+        <ul class="legend" id="cad-legend" aria-label="内部部品の色" hidden>
+          <li><span class="dot" data-color="ref-pcb"></span>PCB</li>
+          <li><span class="dot" data-color="ref-battery"></span>単四</li>
+          <li><span class="dot" data-color="ref-bmp"></span>BMP Boost</li>
+          <li><span class="dot" data-color="ref-sockets"></span>ソケット</li>
+          <li><span class="dot" data-color="ref-usb-access"></span>USB</li>
         </ul>
         <div class="buttons zoom" role="group" aria-label="拡大縮小">
           <button id="zoomOut" type="button" aria-label="縮小">−</button>
@@ -130,6 +138,7 @@ td[data-edited="true"] { color: #ffbc7e; }
     </div>
     <div class="viewport-caption">
       <span id="gestures">ドラッグで回転 · 右ドラッグで移動 · ホイールで拡大</span>
+      <span id="cad-status" role="status" hidden></span>
       <span id="notice" role="status"></span>
     </div>
   </section>

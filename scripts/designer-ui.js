@@ -74,6 +74,10 @@ function refreshVariants(){
 }
 function bounds(side=null){
  const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
+ if(outlines)for(const [half,points] of Object.entries(outlines)){
+  if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
+ }
  if($("showGuides").checked)for(const g of data.guides.filter(g=>!side||g.side===side)){const r=g.kind==="reach"?g.radius:2;pts.push({x:g.x+dx(g.side),y:g.y,width:2*r||1,height:2*r||1,angle:0})}
  const b=M.bounds(pts);return {x:b.x-15,y:b.y-20,w:b.w+30,h:b.h+35};
 }
@@ -150,8 +154,16 @@ function drawGuide(root,g,i,print=false,global=true){
  element("path",{d:"M-3 0 H3 M0 -3 V3",stroke:color,"stroke-width":i===guideIndex?.9:.45},group);
  element("text",{x:3,y:-3,fill:color,"font-size":3},group).textContent=g.name;
 }
+function drawCaseOutline(root,side,points,print=false){
+ const offset=print?0:dx(side);
+ element("polygon",{points:points.map(([x,y])=>[x+offset,y].join(",")).join(" "),
+  "data-case-side":side,fill:"none",stroke:print?"#444":"#797979",
+  "stroke-width":print?.25:.5,"pointer-events":"none"},root);
+}
 function draw(){
  drawing.replaceChildren();
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
+ if(outlines)for(const [side,points] of Object.entries(outlines))drawCaseOutline(drawing,side,points);
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
   if(!parts.length)continue;
@@ -411,14 +423,17 @@ on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)cha
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
 on("print",()=>{
  const area=$("printArea");area.replaceChildren();
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
  for(const side of ["left","right"]){
   const ps=data.parts.filter(p=>p.side===side);if(!ps.length)continue;
   const guideBounds=$("showGuides").checked?data.guides.filter(g=>g.side===side).map(g=>({x:g.x,y:g.y,width:Math.max(6,2*g.radius),height:Math.max(6,2*g.radius),angle:0})):[];
-  const b=M.bounds([...ps,...guideBounds]),w=Math.max(110,b.w+10),h=b.h+25;
+  const caseBounds=outlines?.[side].map(([x,y])=>({x,y,width:0,height:0,angle:0}))||[];
+  const b=M.bounds([...ps,...guideBounds,...caseBounds]),w=Math.max(110,b.w+10),h=b.h+25;
   if(w>190||h>255){notice("A4実寸印刷範囲を超えています: "+side);return}
   const page=document.createElement("section");page.className="print-page";area.append(page);
   const label=document.createElement("p");label.textContent=data.name+" / "+side+" / 100%・余白10mm・拡大縮小なし";page.append(label);
   const s=element("svg",{width:w+"mm",height:h+"mm",viewBox:[b.x-5,b.y-5,w,h].join(" ")},page);
+  if(outlines)drawCaseOutline(s,side,outlines[side],true);
   for(const p of ps)drawPart(s,p,{print:true,global:false});
   if($("showGuides").checked)for(const [i,g] of data.guides.entries())if(g.side===side)drawGuide(s,g,i,true,false);
   const y=b.y+b.h+9,x=b.x;

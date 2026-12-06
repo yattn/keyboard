@@ -14,3 +14,22 @@ battery:
   size: null
 matrix_candidate: {rows: 4, columns: 6}
 pin_assignment: null
+
+# 寸法包絡のみ。現物寸法・実装方法は未確定。
+c4_placement:
+  pcb_thickness_mm: 1.6
+  pcb_top_below_plate_mm: 5
+  battery_holder_candidate: SN4-1
+  battery_holder_mm: [50.5, 13.2, 11]
+  battery_right_xy_mm: [75, 68]
+  battery_opening_mm: [52.5, 15.2]
+  bmp_right_usb_xy_mm: [-28, 38.5]  # 長手+Y、USBは-Y
+  bmp_board_mm: [17.78, 33, 1.6]
+  header_gap_mm: 2.5
+  bmp_top_protrusion_mm: 0.5
+  bmp_bottom_protrusion_mm: 3
+  usb_receptacle_mm: [9.2, 6.3, 3.2]
+  usb_access_mm: [13, 30, 8]  # 幅、挿入包絡の長さ、高さ
+  socket_height_mm: 1.95
+  peg_projection_mm: 3
+  top_pin_projection_mm: 1.4

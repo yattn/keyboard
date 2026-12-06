@@ -2,6 +2,12 @@ name: Layout check
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      shape:
+        description: 収容確認CADに使うリポジトリ内の共通JSON（空欄は標準C4）
+        required: false
+        default: ""
+        type: string
   push:
     branches: [main]
 permissions:
@@ -75,11 +81,27 @@ jobs:
             test -s "generated/orbit-support/$part.stl"
             test -s "generated/orbit-support/$part.step"
           done
-          sh scripts/run-container.sh python -m scripts.c4_integration
+      - name: Generate C4 integration
+        env:
+          CAD_SHAPE: ${{ inputs.shape }}
+        run: |
+          export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
+          set --
+          if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
+          sh scripts/run-container.sh python -m scripts.c4_integration "$@"
           for part in c4-{left,right}-{plate,bottom}; do
             test -s "generated/c4-integration/$part.stl"
             test -s "generated/c4-integration/$part.step"
           done
+          for side in left right; do
+            for kind in pcb battery bmp sockets usb-access hatch switches caps top-pins; do
+              test -s "generated/c4-integration/c4-$side-ref-$kind.stl"
+              test -s "generated/c4-integration/c4-$side-ref-$kind.step"
+            done
+          done
+          test -s generated/c4-integration/c4-right-ref-ball.stl
+          test -s generated/c4-integration/c4-right-ref-ball.step
+          test -s generated/c4-integration/c4-clearance-assembly.step
           test -s generated/c4-integration/integration-report.json
       - name: Upload C4 integration files
         uses: actions/upload-artifact@v4
@@ -120,25 +142,23 @@ jobs:
 
       - name: Stage public editors and CAD viewer
         run: |
-          mkdir -p generated/pages/cad-models
-          cp generated/calibration.html generated/pages/index.html
-          cp generated/shape.html generated/pages/shape.html
-          cp scripts/cad.html scripts/cad-viewer.js scripts/editor.css generated/pages/
-          sh scripts/run-container.sh sh -c 'cp "$KEYBOARD_3D_BUNDLE" generated/pages/shape-engine.js'
-          cp generated/c4-integration/c4-{left,right}-{plate,bottom}.stl generated/pages/cad-models/
+          sh scripts/run-container.sh python -m scripts.pages
           node --check generated/pages/cad-viewer.js
-          test -s generated/pages/shape.html
-          touch generated/pages/.nojekyll
-          cmp generated/calibration.html generated/pages/index.html
-          test -s generated/pages/index.html
+          python3 tests_js/c4_pages_smoke.py
+      - name: Upload editor and CAD preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: c4-editors
+          path: generated/pages/
+          if-no-files-found: error
       - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.shape == ''
         uses: actions/upload-pages-artifact@v4
         with:
           path: generated/pages
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.shape == ''
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -18,6 +18,7 @@ let source = "C", candidate = loaded.draft.candidate;
 let palmPreset = S.readPalmPreset(loaded.draft.palm_caps), palmPressed = false;
 let dims = loaded.draft.dimensions, focus = "both", section = false, previousAxis;
 let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
+let cadLoading, cadFailed = false, internals = false;
 
 const note = text => { $("notice").textContent = text; };
 const mm = n => n.toFixed(1);
@@ -152,7 +153,9 @@ function updateStats() {
     }
   }
   const { ball, exposure, ballBottom, ballAboveKeys } = model;
-  $("ball-metrics").hidden = !ball;
+  $("ball-metrics").hidden = !ball || internals;
+  $("legend").hidden = internals;
+  $("cad-legend").hidden = !internals;
   $("legend").classList.toggle("section-legend", section);
   $("ball-legend").hidden = !ball || (focus === "left" && !section);
   if (ball) {
@@ -178,7 +181,7 @@ function updateStats() {
     if (Math.min(fit.pcbClearance, fit.pinClearance) < 0) problems.push("PCB・端子とケース底");
     if (problems.length) warnings.push([id + "：参考MX形状と寸法不足（" + problems.join("、") + "）", "error"]);
   }
-  $("palm-metrics").hidden = !model.palms.size;
+  $("palm-metrics").hidden = !model.palms.size || internals;
   const fits = [...model.palms.values()].map(s => s.fit);
   if (fits.length) {
     const min = key => Math.min(...fits.map(f => f[key]));
@@ -246,7 +249,7 @@ function updatePreset(view) {
 }
 
 function updateControls() {
-  $("palm-controls").hidden = !model.palms.size;
+  $("palm-controls").hidden = !model.palms.size || internals;
   $("palm-cap").value = palmPreset;
   $("palm-pressed").setAttribute("aria-pressed", String(palmPressed));
   $("palm-pressed").textContent = palmPressed ? "底打ち → 静止" : "静止 → 底打ち";
@@ -267,14 +270,33 @@ function updateControls() {
 function applyModel(fit = false) {
   cancelAnimationFrame(drawFrame);
   drawFrame = 0;
-  model = S.layout(candidate.parts, dims, boot.mirror_axis, palmPreset, palmPressed);
+  const outlines = S.cadOutlines(boot, candidate, dims);
+  if (gpu && outlines && !cadLoading && boot.cad_meshes) {
+    cadLoading = viewer.loadCAD(boot.cad_meshes).catch(error => {
+      cadFailed = true;
+      console.warn("CAD rendering unavailable:", error);
+    }).then(() => applyModel());
+  }
+  const exact = Boolean(gpu && outlines && viewer.cad);
+  if (!exact || section) internals = false;
+  $("cad-internals").hidden = !exact || section;
+  $("cad-internals").setAttribute("aria-pressed", String(internals));
+  const status = $("cad-status");
+  status.hidden = !boot.cad_meshes;
+  if (exact) status.textContent = "C4 収容確認CAD";
+  else if (!outlines) status.textContent = "編集中の外形プレビュー";
+  else if (!gpu) status.textContent = "C4 CADの上面外形";
+  else if (cadFailed) status.textContent = "CAD読込失敗 · 外形プレビュー";
+  else status.textContent = "生成CADを読み込み中…";
+  model = S.layout(candidate.parts, dims, boot.mirror_axis, palmPreset, palmPressed,
+    exact || !gpu ? outlines : null);
   if (!model.ball) section = false;
   if (focus !== "both" && !model.halves.some(half => half.side === focus)) focus = "both";
   updateStats();
   updateControls();
   if (gpu) {
     viewer.controls.enableRotate = !section;
-    viewer.setModel(model, section ? "right" : focus, section, fit);
+    viewer.setModel(model, section ? "right" : focus, section, fit, exact, internals);
   } else {
     paintPlan();
   }
@@ -357,6 +379,10 @@ function bindControls() {
     });
   }
   $("section").addEventListener("click", () => setSection(!section));
+  $("cad-internals").addEventListener("click", () => {
+    internals = !internals;
+    applyModel();
+  });
   $("measure").addEventListener("click", event => {
     viewer.measures = !viewer.measures;
     event.currentTarget.setAttribute("aria-pressed", String(viewer.measures));
@@ -402,8 +428,16 @@ function bindControls() {
   new ResizeObserver(() => gpu ? viewer.resize() : paintPlan()).observe($("stage"));
 }
 
-if (location.protocol === "file:") $("designer").href = "calibration.html";
-else $("cad-viewer").hidden = false;
+if (location.protocol === "file:") $("designer").href = boot.cad_meshes ? "index.html" : "calibration.html";
+if (boot.cad_meshes) {
+  $("cad-viewer").hidden = false;
+  const registered = $("source").querySelector('[value="C"]');
+  registered.textContent = "登録C4 · Orbit 40 mm";
+  registered.title = boot.initial.name;
+  for (const dot of $("cad-legend").querySelectorAll("[data-color]")) {
+    dot.style.backgroundColor = boot.cad_meshes.right[dot.dataset.color].color;
+  }
+}
 if (matchMedia("(pointer: coarse)").matches) {
   $("gestures").textContent = "1本指で回転 · 2本指で移動・拡大";
 }

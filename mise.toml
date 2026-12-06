@@ -96,3 +96,7 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."cad:c4-integration"]
 description = "C4筐体の収容確認用CADを生成（製造用ではない）"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"
+
+[tasks.pages]
+description = "生成済みのC4 CADと2D・3DエディターをGitHub Pagesと同じ構成にまとめる"
+run = "sh scripts/run-container.sh python -m scripts.pages"
