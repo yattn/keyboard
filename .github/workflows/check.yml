@@ -144,6 +144,8 @@ jobs:
           sh scripts/run-container.sh python -m scripts.pages
           node --check scripts/studio-view.js
           node --check scripts/shape-scene.js
+          node tests_js/c4_outline_smoke.cjs > generated/c4-outline-cases.json
+          KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m tests_cad.check_outline generated/c4-outline-cases.json
           python3 tests_js/c4_pages_smoke.py
       - name: Edited C4 round trip
         if: inputs.shape == ''
