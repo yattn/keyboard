@@ -13,7 +13,7 @@ from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
-          "pair", "row", "column", "group", "cap", "diameter", "radius", "direction"}
+          "pair", "row", "column", "group", "cap", "diameter"}
 SHAPE_BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25), "back": (1, 25),
                 "key": (6, 20), "exposure": (4, 55), "gap": (5, 200)}
 
@@ -56,10 +56,9 @@ def initial(design):
                           column=int(m[1]) if m else None,
                           group="thumb" if p["kind"] == "thumb" else "",
                           cap=match if p["kind"] in ("key", "thumb", "palm") else None,
-                          diameter=base["diameter"] if p["kind"] == "ball" else None,
-                          radius=0, direction=0))
+                          diameter=base["diameter"] if p["kind"] == "ball" else None))
     return dict(version=2, revision=revision(design), name="Prototype",
-                parts=parts, guides=[], view={"gap": 65, "px_per_mm": 3.78, "zoom": 1})
+                parts=parts, guides=[], view={"px_per_mm": 3.78, "zoom": 1})
 
 
 def bounded(value, name, lo, hi):
@@ -70,15 +69,25 @@ def bounded(value, name, lo, hi):
 
 
 def normalize_candidate(data, design):
-    """Migrate old PALM envelopes, retaining position and rotation."""
-    if not isinstance(data, dict) or data.get("revision") not in compatible_revisions(design):
+    """Accept recognized old layouts, discarding only obsolete display/cap fields."""
+    current = revision(design)
+    if not isinstance(data, dict) or data.get("revision") not in (current, *compatible_revisions(design)):
         return data
-    width, height = catalog(design)["keycaps"]["1.5U"]
-    return {**data, "parts": [
-        {**p, "width": width, "height": height, "cap": "1.5U", "radius": 0, "direction": 0}
-        if isinstance(p, dict) and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None else p
-        for p in data["parts"]
-    ]} if isinstance(data.get("parts"), list) else data
+    result = {**data}
+    if isinstance(data.get("view"), dict):
+        result["view"] = {k: v for k, v in data["view"].items() if k != "gap"}
+    if isinstance(data.get("parts"), list):
+        width, height = catalog(design)["keycaps"]["1.5U"]
+        result["parts"] = []
+        for raw in data["parts"]:
+            if not isinstance(raw, dict):
+                result["parts"].append(raw)
+                continue
+            p = {k: v for k, v in raw.items() if k not in ("radius", "direction")}
+            if data["revision"] != current and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None:
+                p.update(width=width, height=height, cap="1.5U")
+            result["parts"].append(p)
+    return result
 
 
 def validate_candidate(data, design):
@@ -109,8 +118,6 @@ def validate_candidate(data, design):
         for k in ("width", "height"):
             bounded(item[k], k, 1, 200)
         bounded(item["angle"], "angle", -360, 360)
-        bounded(item["direction"], "direction", -360, 360)
-        bounded(item["radius"], "radius", 0, min(item["width"], item["height"])/2)
         for k in ("row", "column"):
             if item[k] is not None and (type(item[k]) is not int or not 0 <= item[k] <= 99):
                 raise ValueError("invalid row or column")
@@ -157,9 +164,8 @@ def validate_candidate(data, design):
         bounded(g["y"], "guide y", -1000, 1000)
         bounded(g["radius"], "guide radius", 0, 200)
     v = data["view"]
-    if not isinstance(v, dict) or set(v) != {"gap", "px_per_mm", "zoom"}:
+    if not isinstance(v, dict) or set(v) != {"px_per_mm", "zoom"}:
         raise ValueError("invalid view")
-    bounded(v["gap"], "display separation", 0, 300)
     bounded(v["px_per_mm"], "monitor calibration", 0.5, 30)
     bounded(v["zoom"], "zoom", 0.1, 5)
     return parts, diameter
@@ -241,8 +247,8 @@ def engine_bundle():
 
 def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     standard = default_shape(ROOT / "design")
-    default = standard if shape is None else shape
-    initial_layout = default_candidate(design) if shape is None else shape["candidate"]
+    default = standard if shape is None else normalize_shape(shape, design)
+    initial_layout = default_candidate(design) if shape is None else default["candidate"]
     trials = {}
     for name, filename in (("A", "ergonomic-A.json"), ("B", "orbit40-B.json")):
         trial = json.loads((ROOT / "trials" / filename).read_text(encoding="utf-8"))

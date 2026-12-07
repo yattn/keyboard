@@ -50,7 +50,7 @@ function sync(parts,ids,axis,activeSide) {
     const q=counterpart(parts,p);
     if(!q||set.has(q.id)&&p.side!==activeSide)continue;
     Object.assign(q,{x:round(axis-p.x),y:p.y,angle:angle(-p.angle),width:p.width,height:p.height,
-      cap:p.cap,radius:p.radius,direction:angle(-p.direction),row:p.row,column:p.column,group:p.group});
+      cap:p.cap,row:p.row,column:p.column,group:p.group});
   }
 }
 function move(parts,ids,dx,dy) {
@@ -97,14 +97,14 @@ function add(parts,side,kind,x,y,catalog,mirror,axis,source=null) {
   if(kind==="ball"&&(side!=="right"||parts.some(p=>p.kind==="ball")))throw Error("ボールは右に1個まで");
   if(parts.length+(mirror&&kind!=="ball"?2:1)>200)throw Error("最大200部品");
   const p={id:newId(parts,side==="left"?"L_NEW":"R_NEW"),side,kind,x:round(x),y:round(y),width:18,height:18,angle:0,
-    pair:null,row:null,column:null,group:kind==="thumb"?"thumb":"",cap:keys({kind})?"1U":null,diameter:null,radius:0,direction:0};
+    pair:null,row:null,column:null,group:kind==="thumb"?"thumb":"",cap:keys({kind})?"1U":null,diameter:null};
   if(kind==="palm")Object.assign(p,{width:catalog.keycaps["1.5U"][0],height:catalog.keycaps["1.5U"][1],cap:"1.5U"});
   if(kind==="ball"){const d=catalog.ball_diameters_mm[0];Object.assign(p,{diameter:d,width:d+5,height:d+5})}
-  if(source){for(const k of ["width","height","angle","row","column","group","cap","diameter","radius","direction"])p[k]=source[k]}
+  if(source){for(const k of ["width","height","angle","row","column","group","cap","diameter"])p[k]=source[k]}
   parts.push(p);
   if(mirror&&kind!=="ball"){
     const pair=newId(parts,"PAIR"),q={...p,id:newId(parts,side==="left"?"R_NEW":"L_NEW"),
-      side:side==="left"?"right":"left",pair,x:round(axis-p.x),angle:angle(-p.angle),direction:angle(-p.direction)};
+      side:side==="left"?"right":"left",pair,x:round(axis-p.x),angle:angle(-p.angle)};
     p.pair=pair;parts.push(q);
   }
   return p;
@@ -122,9 +122,8 @@ function shapeCheck(data,base,cat){
     !Array.isArray(data.parts)||!data.parts.length||data.parts.length>200||!Array.isArray(data.guides)||data.guides.length>100)throw Error("試作案の形式または元設計が一致しません");
   const ids=new Set(),pairs=new Map();let balls=0;
   for(const p of data.parts){
-    if(!exact(p,"id side kind x y width height angle pair row column group cap diameter radius direction")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
+    if(!exact(p,"id side kind x y width height angle pair row column group cap diameter")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
       !num(p.x,-1000,1000)||!num(p.y,-1000,1000)||!num(p.width,1,200)||!num(p.height,1,200)||!num(p.angle,-360,360)||
-      !num(p.radius,0,Math.min(p.width,p.height)/2)||!num(p.direction,-360,360)||
       ![p.row,p.column].every(v=>v===null||Number.isInteger(v)&&num(v,0,99))||typeof p.group!=="string"||p.group.length>64)throw Error("不正な部品");
     ids.add(p.id);
     if(p.pair!==null){if(!validId(p.pair)||p.kind==="ball")throw Error("不正なペア");if(!pairs.has(p.pair))pairs.set(p.pair,[]);pairs.get(p.pair).push(p)}
@@ -137,7 +136,7 @@ function shapeCheck(data,base,cat){
   }
   for(const ps of pairs.values())if(ps.length!==2||ps[0].side===ps[1].side||ps[0].kind!==ps[1].kind)throw Error("不正な左右ペア");
   for(const g of data.guides)if(!exact(g,"side kind name x y radius")||!["left","right"].includes(g.side)||!["home","reach"].includes(g.kind)||typeof g.name!=="string"||g.name.length>80||!num(g.x,-1000,1000)||!num(g.y,-1000,1000)||!num(g.radius,0,200))throw Error("不正なガイド");
-  const v=data.view;if(!exact(v,"gap px_per_mm zoom")||!num(v.gap,0,300)||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
+  const v=data.view;if(!exact(v,"px_per_mm zoom")||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
   return data;
 }
 // Repair the exact legacy default topology, not explicitly customized pairs.
@@ -160,9 +159,12 @@ function ballDimensions(p, values, catalog) {
 function upgradeRevision(data,base,cat,compatible) {
   if(data?.revision!==base.revision && !compatible.includes(data?.revision))throw Error("試作案の元設計が一致しません");
   // Validate using the current catalog before accepting the migration.
-  const next={...data,revision:base.revision};
-  if(data.revision!==base.revision&&Array.isArray(next.parts))for(const p of next.parts){
-    if(p?.kind==="palm"&&p.cap===null){const [width,height]=cat.keycaps["1.5U"];Object.assign(p,{width,height,cap:"1.5U",radius:0,direction:0})}
+  const next=clone(data);next.revision=base.revision;
+  if(next.view&&typeof next.view==="object"&&!Array.isArray(next.view))delete next.view.gap;
+  if(Array.isArray(next.parts))for(const p of next.parts){
+    if(!p||typeof p!=="object"||Array.isArray(p))continue;
+    delete p.radius;delete p.direction;
+    if(data.revision!==base.revision&&p.kind==="palm"&&p.cap===null){const [width,height]=cat.keycaps["1.5U"];Object.assign(p,{width,height,cap:"1.5U"})}
   }
   return shapeCheck(next,base,cat);
 }

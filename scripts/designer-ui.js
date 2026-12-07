@@ -429,7 +429,7 @@ on("applyProps",()=>{
   for(const p of data.parts.filter(p=>selected.has(p.id))){
    const dimensions=p.kind==="ball"?M.ballDimensions(p,values,cat):{};
    Object.assign(p,values,dimensions);
-   if("angle" in values)p.angle=M.angle(p.angle);if("direction" in values)p.direction=M.angle(p.direction);
+   if("angle" in values)p.angle=M.angle(p.angle);
    if("cap" in values)[p.width,p.height]=cat.keycaps[p.cap];
   }
   sync();

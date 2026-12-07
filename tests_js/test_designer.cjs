@@ -29,7 +29,7 @@ test("mirror of both selected uses active side",()=>{
 });
 test("candidate structural validation",()=>{
  const ps=[];M.add(ps,"left","key",0,0,cat,true,95.25);
- const d={version:2,revision:"r",name:"test",parts:ps,guides:[],view:{gap:65,px_per_mm:3.78,zoom:1}};
+ const d={version:2,revision:"r",name:"test",parts:ps,guides:[],view:{px_per_mm:3.78,zoom:1}};
  assert.equal(M.shapeCheck(d,d,cat),d);d.parts[0].width=19;
  assert.throws(()=>M.shapeCheck(d,d,cat));
 });
@@ -67,11 +67,13 @@ test("ball holder follows diameter both ways and honors explicit width",()=>{
 
 test("additive catalog revision migration preserves geometry",()=>{
  const ps=[];M.add(ps,"left","key",0,0,cat,true,95.25);
- const old={version:2,revision:"old",name:"test",parts:ps,guides:[],view:{gap:65,px_per_mm:3.78,zoom:1}};
+ const old={version:2,revision:"old",name:"test",parts:ps,guides:[],view:{px_per_mm:3.78,zoom:1}};
  const base={revision:"new"};
+ old.view.gap=65;old.parts.forEach(p=>Object.assign(p,{radius:0,direction:0}));
  const out=M.upgradeRevision(old,base,cat,["old"]);
  assert.equal(out.revision,"new");assert.equal(old.revision,"old");
- assert.deepEqual(out.parts,old.parts);
+ assert.deepEqual(out.parts,old.parts.map(({radius,direction,...p})=>p));
+ assert.ok(!Object.hasOwn(out.view,"gap"));
  assert.throws(()=>M.upgradeRevision(old,base,cat,[]));
 });
 
@@ -79,7 +81,7 @@ test("PALM addition is a standard fixed 1.5U MX key",()=>{
  const parts=[],p=M.add(parts,"left","palm",8,83.5,cat,true,95.25);
  for(const q of parts)assert.deepEqual([q.cap,q.width,q.height],["1.5U",27.525,18]);
  assert.ok(M.keys(p));
- const d={version:2,revision:"r",name:"test",parts,guides:[],view:{gap:65,px_per_mm:3.78,zoom:1}};
+ const d={version:2,revision:"r",name:"test",parts,guides:[],view:{px_per_mm:3.78,zoom:1}};
  M.shapeCheck(d,d,cat);
  p.cap="1U";p.width=18;
  assert.throws(()=>M.shapeCheck(d,d,cat),/1.5U/);

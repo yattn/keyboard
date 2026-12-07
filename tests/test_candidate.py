@@ -67,19 +67,23 @@ class CandidateTests(unittest.TestCase):
         data["candidate"]["revision"] = "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f"
         data["dimensions"]["palm"] = 14.5
         data["palm_caps"] = {"left": "C", "right": "C"}
+        data["candidate"]["view"]["gap"] = 65
         for p in data["candidate"]["parts"]:
+            p.update(radius=0, direction=0)
             if p["kind"] == "palm":
                 p.update(cap=None, width=28, height=20)
         new = normalize_shape(data, self.design)
         self.assertNotIn("palm_caps", new)
         self.assertNotIn("palm", new["dimensions"])
+        self.assertNotIn("gap", new["candidate"]["view"])
+        self.assertTrue(all("radius" not in p and "direction" not in p for p in new["candidate"]["parts"]))
         for old, part in zip(data["candidate"]["parts"], new["candidate"]["parts"]):
             self.assertEqual((old["id"], old["x"], old["y"], old["angle"]),
                              (part["id"], part["x"], part["y"], part["angle"]))
             if part["kind"] == "palm":
                 self.assertEqual((part["cap"], part["width"], part["height"]), ("1.5U", 27.525, 18))
             else:
-                self.assertEqual(old, part)
+                self.assertEqual({k: v for k, v in old.items() if k not in ("radius", "direction")}, part)
         current = default_shape(self.design)
         palm = next(p for p in current["candidate"]["parts"] if p["kind"] == "palm")
         palm.update(cap="1U", width=18, height=18)
