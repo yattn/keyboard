@@ -169,6 +169,13 @@ function draw(){
  const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
  const visibleOutline=showElectronics?ShapeModel.cadOutlines(boot,data,dimensions,boot.default_electronics):outlines;
  if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
+ if(showElectronics&&!outlines&&visibleOutline&&(show("plate")||show("bottom"))){
+  for(const side of ["left","right"])for(const guide of ShapeModel.expansionGuides(electronics,boot.electronics_spec,axis,side,2)){
+   const points=M.corners(worldPart(guide));
+   element("polygon",{points:points.map(p=>p.join(",")).join(" "),fill:"none",stroke:"#ff9a00",
+     "stroke-width":.6,"stroke-dasharray":"2 1","pointer-events":"none","data-extension-guide":guide.kind},drawing);
+  }
+ }
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
   if(!parts.length)continue;

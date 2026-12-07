@@ -151,7 +151,7 @@ function createStudioView(boot, edit) {
       boot.electronics_spec,boot.electronics_floor,draft.dimensions.height).join(" / "):"";
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
-    $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。印刷は従来どおり全キーを出力します。":"";
+    $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。橙の破線は必要収容領域の候補（実際の追加形状はCAD生成時に確定）。印刷は従来どおり全キーを出力します。":"";
     if (mode === "2d") return;
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
@@ -160,7 +160,7 @@ function createStudioView(boot, edit) {
 
     $("studio-info").textContent = mode === "cad"
       ? "登録CADは読取専用。設計変更後は再生成が必要です。"
-      : "編集中の外形プレビュー。製造可能性は保証しません。";
+      : "編集中の外形プレビュー。電子部品に応じた筐体の自動拡張はCAD再生成で確定します。製造可能性は保証しません。";
     ensureViewer();
     if (!viewer) {
       canvas.hidden = true;

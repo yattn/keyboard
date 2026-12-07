@@ -263,7 +263,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
           <button id="electronics-reset" type="button">電子部品を初期配置に戻す</button>
           <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dは数値編集。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p id="electronics-warning" role="status"></p>
-          <p class="hint">寸法包絡による簡易表示。壁・端子・ソケット・球との精密干渉はCAD生成時に検査します。</p>
+          <p class="hint">寸法包絡による簡易表示。必要な筐体・PCBの追加領域はCAD生成時に計算します。手前輪郭・外接寸法を維持できない場合や精密干渉がある場合は生成を停止します。</p>
         </div>
       </div>
       <div id="studio-dimensions" class="stack"></div>

@@ -190,6 +190,24 @@ function electronicsBoxes(placement, spec, floor, height, axis, side) {
   return out;
 }
 
+// Required footprint guides, not the boolean-union CAD result.
+function expansionGuides(placement, spec, axis, side, wall) {
+  const e=electronicsPlacement(placement);
+  const guides=[];
+  const add=(kind, width, y0, y1, margin)=>{
+    const p=e[kind], angle=side==="left"?-p.angle:p.angle;
+    const x=side==="left"?axis-p.x:p.x, y=p.y;
+    const t=radians(angle), offset=(y0+y1)/2;
+    guides.push({kind,side,angle,x:x-offset*Math.sin(t),y:y+offset*Math.cos(t),
+      width:width+2*margin,height:y1-y0+2*margin});
+  };
+  const [bw,bl]=spec.battery_opening_mm;
+  add("battery",bw,-bl/2,bl/2,wall+.25);
+  const [w,l]=spec.bmp_board_mm;
+  add("controller",w,-.08,l,wall+.5);
+  return guides;
+}
+
 function moveElectronics(placement, kind, side, dx, dy) {
   const result=electronicsPlacement(placement), p=result[kind];
   p.x=designer.round(clamp(p.x+(side==="left"?-dx:dx),-1000,1000));
@@ -276,7 +294,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, layout, ballOpening };
+  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);
