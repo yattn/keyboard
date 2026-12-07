@@ -32,7 +32,7 @@ def hull(points):
     return chain(points) + chain(reversed(points))
 
 
-def outline(parts, axis, margin, side):
+def outline(parts, axis, margin, side, clearance=()):
     """Same symmetric convex envelope and 20-segment round margin as C4 mock."""
     points = []
     for p in parts:
@@ -42,6 +42,7 @@ def outline(parts, axis, margin, side):
         else:
             q = corners(p)
         points.extend((x if p.side == side else axis-x, -y) for x, y in q)
+    points.extend((x if side == "right" else axis-x, -y) for x, y in clearance)
     return hull((x+margin*cos(i*pi/10), y+margin*sin(i*pi/10))
                 for x, y in hull(points) for i in range(20))
 
@@ -305,7 +306,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     deck_z = h-s.thickness
     # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
     e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
-    bay = read_yaml(design/"case.yaml")["c4_bay"]
+    case = read_yaml(design/"case.yaml")
+    bay = case["c4_bay"]
+    clearance = case.get("c4_front_clearance_xy_mm", [])
+    if d["key"] < 7:
+        raise ValueError("keycap envelope meets plate")
+    if any(sum(p.side == side and p.kind != "ball" for p in parts) > 24 for side in ("left", "right")):
+        raise ValueError("4x6 matrix capacity exceeded")
     pcb_top = h-e["pcb_top_below_plate_mm"]
     pcb_bottom = pcb_top-e["pcb_thickness_mm"]
     # Conservative windows derived from the actual 56-degree STEP sections.
@@ -333,8 +340,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
     for side in ("left", "right"):
-        outer = outline(parts, axis, d["side"], side)
-        inner = outline(parts, axis, d["side"]-wall, side)
+        outer = outline(parts, axis, d["side"], side, clearance)
+        inner = outline(parts, axis, d["side"]-wall, side, clearance)
         keys = [p for p in parts if p.side == side and p.kind != "ball"]
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
@@ -342,7 +349,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         for name in ("outer_xy_mm", "inner_xy_mm", "pcb_xy_mm"):
             if any(y > bay["protected_front_y_mm"] for x, y in bay[name]):
                 raise ValueError("bay changes protected front")
-        pcb_outline = outline(parts, axis, d["side"]-wall-.5, side)
+        pcb_outline = outline(parts, axis, d["side"]-wall-.5, side, clearance)
         extensions = case_extensions(outer, inner, pcb_outline, bay, axis, side, e, wall)
         old_deck = prism(outer, deck_z, s.thickness)
         deck = region(outer, bay["outer_xy_mm"], extensions["outer"], axis, side, deck_z, s.thickness)

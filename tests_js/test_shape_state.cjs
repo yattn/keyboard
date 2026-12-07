@@ -38,12 +38,13 @@ test("legacy flat shape, invalid draft and revision migration",()=>{
  assert.ok(!Object.hasOwn(a.read(legacy),"palm_caps")&&!Object.hasOwn(a.read(legacy).dimensions,"palm"));
  assert.equal(a.read(old).candidate.revision,c.candidate.revision);
  assert.throws(()=>a.read({...c,dimensions:{...c.dimensions,height:99}}));
+ assert.throws(()=>a.read({...c,dimensions:{height:20}}));
  a.save(a.read(c),{});
  const raw=mem.getItem(a.key);
  const invalid=JSON.stringify({draft:JSON.parse(raw).draft,variants:{bad:{}}});
  mem.setItem(a.key,invalid);
  const b=P.create(boot,mem);
- assert.ok(b.open().notice);
+ const recovered=b.open();assert.ok(recovered.notice);assert.deepEqual(recovered.draft,JSON.parse(raw).draft);
  assert.throws(()=>b.save(c,{}));
  assert.equal(mem.getItem(a.key),invalid);
 });

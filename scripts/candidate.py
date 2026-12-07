@@ -240,7 +240,8 @@ def engine_bundle():
 
 
 def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
-    default = default_shape(ROOT / "design") if shape is None else shape
+    standard = default_shape(ROOT / "design")
+    default = standard if shape is None else shape
     initial_layout = default_candidate(design) if shape is None else shape["candidate"]
     trials = {}
     for name, filename in (("A", "ergonomic-A.json"), ("B", "orbit40-B.json")):
@@ -249,7 +250,11 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
         trials[name] = trial
     data = json.dumps({"initial": initial_layout, "catalog": catalog(design), "trials": trials,
                        "build_volume": read_yaml(design / "case.yaml")["printer_build_volume_mm"],
-                       "default_dimensions": default["dimensions"],
+                       "default_dimensions": default["dimensions"], "standard_shape": standard,
+                       "case_bay": read_yaml(design / "case.yaml")["c4_bay"],
+                       "front_clearance": read_yaml(design / "case.yaml").get("c4_front_clearance_xy_mm", []),
+                       "plate_thickness": read_yaml(design / "case.yaml")["prototype_plate"]["thickness_mm"],
+                       "orbit": read_yaml(ROOT / "design/orbit40-test.yaml"),
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
                        "default_electronics": electronics_placement(default),

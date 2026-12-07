@@ -72,7 +72,7 @@ function footprints(parts) {
 function envelope(points, d) {
   const base = hull(points);
   // Minkowski sum with a rounded margin keeps the specified X/Y extents.
-  const margin = roundedRect(-d.side, -d.back, d.side, d.front, 4);
+  const margin = d.side===d.front&&d.side===d.back?circle(0,0,d.side,20):roundedRect(-d.side, -d.back, d.side, d.front, 4);
   return hull(base.flatMap(([x, y]) => margin.map(([u, v]) => [x + u, y + v])));
 }
 
@@ -193,8 +193,102 @@ function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics
 
 // A registered outline may also serve as a reference during electronics edits.
 // It is not the current generated CAD unless cadOutlines matches all placement.
-function previewOutlines(boot, candidate, dims) {
-  return cadOutlines(boot, candidate, dims, boot.default_electronics);
+const area = poly=>poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2;
+const ccw = poly=>area(poly)<0?poly.slice().reverse():poly;
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+const same=(a,b)=>Math.hypot(...sub(a,b))<1e-6;
+function inside(point,poly) {
+  let hit=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const a=poly[j],b=poly[i],v=sub(b,a),w=sub(point,a);
+    if(Math.abs(cross(v,w))<1e-7&&dot(w,sub(point,b))<=1e-7)return true;
+    if((a[1]>point[1])!==(b[1]>point[1])&&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+  }
+  return hit;
+}
+// Union connected polygons; reject disconnected or ambiguous results rather
+// than showing an invented contour. Exact solids remain the CAD authority.
+function union(a,b){
+  a=ccw(a);b=ccw(b);
+  const edges=[];
+  function add(poly,other){
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length],v=sub(q,p),n=dot(v,v);
+      if(n<1e-14)continue;
+      const ts=[0,1];
+      for(let j=0;j<other.length;j++){
+        const x=other[j],y=other[(j+1)%other.length],w=sub(y,x),d=sub(x,p),den=cross(v,w);
+        if(Math.abs(den)>1e-10){
+          const t=cross(d,w)/den,u=cross(d,v)/den;
+          if(t>0&&t<1&&u>=-1e-8&&u<=1+1e-8)ts.push(t);
+        }else if(Math.abs(cross(d,v))<1e-7){
+          for(const z of [x,y]){const t=dot(sub(z,p),v)/n;if(t>0&&t<1)ts.push(t)}
+        }
+      }
+      ts.sort((u,v)=>u-v);
+      const at=t=>[p[0]+v[0]*t,p[1]+v[1]*t];
+      for(let k=1;k<ts.length;k++){
+        const x=at(ts[k-1]),y=at(ts[k]);if(same(x,y))continue;
+        const mid=at((ts[k-1]+ts[k])/2),len=Math.sqrt(n);
+        // A small point just outside the CCW edge distinguishes shared boundaries.
+        const out=[mid[0]+v[1]*1e-5/len,mid[1]-v[0]*1e-5/len];
+        if(!inside(out,other)&&!edges.some(([u,v])=>same(u,x)&&same(v,y)))edges.push([x,y]);
+      }
+    }
+  }
+  add(a,b);add(b,a);
+  if(!edges.length)return null;
+  const first=edges.shift(),out=[first[0]],start=first[0];let end=first[1];
+  while(!same(end,start)){
+    out.push(end);const i=edges.findIndex(([p])=>same(p,end));if(i<0)return null;
+    end=edges.splice(i,1)[0][1];
+  }
+  return edges.length||out.length<3?null:out;
+}
+function previewModel(boot,candidate,dims,electronics){
+  const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,bay=boot.case_bay,e=boot.electronics_spec;
+  const warnings=[];
+  const raw=layout(candidate.parts,dims,boot.mirror_axis);
+  const c4=raw.ball?.diameter===40&&raw.halves.length===2;
+  if(orbit){
+    if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
+    if(dims.height!==orbit.sensor_case_height_mm||dims.exposure!==orbit.ball_diameter_mm+orbit.ball_bottom_clearance_mm-orbit.sensor_case_height_mm)warnings.push("C4 CADはケース20mm・球露出25mm固定");
+    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=2.5)warnings.push("C4 CADは同じ余白（2.5mm超）が必要");
+    if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
+    if(raw.halves.some(h=>h.members.filter(designer.keys).length>24))warnings.push("片側4×6マトリクスの容量を超過");
+  }
+  let outlines=exact;
+  if(c4&&bay&&e&&electronics){
+    const axis=boot.mirror_axis;
+    const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]);
+    const base=envelope(points,dims);
+    let right=union(base,bay.outer_xy_mm)||base;
+    const bounds0=bounds(base),limit=bay.protected_front_y_mm;
+    // Use inner and PCB footprint containment to match the CAD growth trigger.
+    const inner=union(envelope(points,{side:dims.side-2,front:dims.front-2,back:dims.back-2}),bay.inner_xy_mm);
+    const pcb=union(envelope(points,{side:dims.side-2.5,front:dims.front-2.5,back:dims.back-2.5}),bay.pcb_xy_mm);
+    if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
+      const guides=expansionGuides(electronics,e,axis,"right",2);
+      for(const g of guides){
+        const required={...g,width:g.width-(g.kind==="battery"?4.5:5),height:g.height-(g.kind==="battery"?4.5:5)};
+        const requiredPts=designer.corners(required);
+        if(requiredPts.every(p=>inside(p,inner)&&(g.kind==="battery"||inside(p,pcb))))continue;
+        const pts=designer.corners(g),bb=bounds(pts);
+        const next=union(right,pts);
+        if(!next||bb.x0<bounds0.x0-1e-6||bb.x1>bounds0.x1+1e-6||bb.y0<bounds0.y0-1e-6||bb.y1>bounds0.y1+1e-6||pts.some(p=>p[1]>=limit&&!inside(p,right))){
+          warnings.push(g.kind==="battery"?"電池の収容領域が許容外":"マイコンの収容領域が許容外");continue;
+        }
+        right=next;
+      }
+    }
+    if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
+  }
+  const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
+  model.warnings=warnings;model.electronicsFloor=boot.electronics_floor??1.2;
+  model.plateThickness=boot.plate_thickness??1.5;
+  return model;
 }
 
 function layout(parts, raw, mirrorAxis, outlines = null) {
@@ -242,7 +336,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec, defaults,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, previewOutlines, layout, ballOpening };
+  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

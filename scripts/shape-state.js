@@ -16,10 +16,11 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     const full=raw?.version===1;
     if(full&&(!raw.candidate||!raw.dimensions||typeof raw.dimensions!=="object"||Array.isArray(raw.dimensions)))
       throw Error("寸法JSONの形式が違います");
+    if(full&&Object.keys(S.spec).some(k=>!Object.hasOwn(raw.dimensions,k)||raw.dimensions[k]===null))throw Error("寸法項目が不足しています");
     const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible);
     M.repairLegacyThumbPairs(candidate.parts);
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},
-      full?(Object.hasOwn(raw,"electronics")?raw.electronics:defaults.electronics):fallback.electronics);
+      full?(Object.hasOwn(raw,"electronics")?raw.electronics:(boot.standard_shape?.electronics??defaults.electronics)):fallback.electronics);
   }
   function readVariants(raw, fallback, strict=false) {
     const result=Object.create(null);
@@ -32,7 +33,10 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
   function parse(raw) {
     const saved=JSON.parse(raw);
     const draft=read(saved.draft);
-    return {draft,variants:readVariants(saved.variants,draft,true),notice:""};
+    const variants=readVariants(saved.variants,draft);
+    const skipped=Object.keys(saved.variants||{}).length-Object.keys(variants).length;
+    if(skipped){blocked=true;return {draft,variants,notice:"不正な保存案を"+skipped+"件除外しました。元データ保護のため自動保存を停止しました。JSON保存を使用してください。"}}
+    return {draft,variants,notice:""};
   }
   function save(draft,variants) {
     if(blocked||storage.getItem(key)!==seen)
@@ -48,7 +52,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       if(seen!==null)return parse(seen);
       for(const revision of compatible) {
         const old=storage.getItem("keyboard-project-v1:"+revision);
-        if(old!==null){const next=parse(old);save(next.draft,next.variants);return next}
+        if(old!==null){const next=parse(old);if(!blocked)save(next.draft,next.variants);return next}
       }
       function legacy(prefix,decode) {
         for(const revision of [base.revision,...compatible]){
