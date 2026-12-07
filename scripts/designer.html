@@ -256,12 +256,12 @@ label.check { display: flex; gap: 6px; align-items: center; }
     <section class="panel" id="studio-controls" hidden>
       <div class="panel-head"><h2>形状・表示</h2></div>
       <div class="stack" id="electronics-controls" hidden>
-        <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集・表示</label>
+        <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集（内部表示）</label>
         <div id="electronics-fields" class="stack" hidden>
           <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単四電池</option></select></label>
           <div id="electronics-numbers" class="stack"></div>
           <button id="electronics-reset" type="button">電子部品を初期配置に戻す</button>
-          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dは数値編集。</p>
+          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dは数値編集。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p id="electronics-warning" role="status"></p>
           <p class="hint">寸法包絡による簡易表示。壁・端子・ソケット・球との精密干渉はCAD生成時に検査します。</p>
         </div>
@@ -272,7 +272,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <label class="check"><input id="studio-measures" type="checkbox" checked>寸法線</label>
       </div>
       <div class="stack" id="studio-layers" hidden>
-        <p class="hint">生成CADの部品表示</p>
+        <p class="hint">共通表示レイヤー</p>
       </div>
       <details id="studio-download-panel" hidden>
         <summary>登録CADのダウンロード</summary>

@@ -94,7 +94,8 @@ const ShapeView = (() => {
     return [Math.min(...xs), Math.max(...xs)];
   }
 
-  function body(group, half, model, mat, section, electronics = false) {
+  function body(group, half, model, mat, section, electronics = false, layers = null) {
+    const show=name=>!layers||layers.has(name);
     const { d } = model;
     const x = (half.x0 + half.x1) / 2;
     const y = (half.y0 + half.y1) / 2;
@@ -102,12 +103,12 @@ const ShapeView = (() => {
       u + (x - u) * 2 * inset / half.width,
       v + (y - v) * 2 * inset / half.depth,
     ]);
-    if (electronics) {
+    const plateBase = d.height - 1.6;
+    if (electronics && show("bottom")) {
       const floor=model.electronicsFloor;
       group.add(extrude(half.outline,floor,0,mat.floor));
-      group.add(extrude(half.outline,d.height-1.6-floor,floor,mat.case,border(2)));
-      return;
-    }
+      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,border(2)));
+    } else if (!electronics && show("bottom")) {
     const footRings = [
       { points: border(.95), height: 0 },
       { points: half.outline, height: 1 },
@@ -115,18 +116,18 @@ const ShapeView = (() => {
       { points: border(.35), height: 2.5 },
     ];
     group.add(makeMesh(profile(footRings), mat.floor));
-    const plateBase = d.height - 1.6;
     group.add(extrude(border(.35), plateBase - 2.5, 2.5, mat.case, border(2.1)));
+    }
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && S.ballOpening(model, plateBase, d.height);
     const hole = ball && S.circle(ball.x, ball.y, holeRadius);
-    group.add(extrude(half.outline, 1.6, plateBase, mat.deck, hole));
+    if(show("plate"))group.add(extrude(half.outline, 1.6, plateBase, mat.deck, hole));
 
     if (ball) {
       const bezelTop = d.height + 1.3;
       const opening = S.ballOpening(model, d.height, bezelTop);
-      if (ball.width / 2 - opening > .25) {
+      if (show("plate") && ball.width / 2 - opening > .25) {
         group.add(extrude(S.circle(ball.x, ball.y, ball.width / 2), 1.3, d.height, mat.bezel,
           S.circle(ball.x, ball.y, opening)));
       }
@@ -138,15 +139,19 @@ const ShapeView = (() => {
         };
         const span = points => sectionSpan(points, ball.y);
         const [baseL, baseR] = span(border(.95));
-        strip(baseL, baseR, 0, 2.5);
+        if(show("bottom"))strip(baseL, baseR, 0, 2.5);
         const [wallL, wallR] = span(border(.35));
         const [innerL, innerR] = span(border(2.1));
-        strip(wallL, innerL, 2.5, plateBase);
-        strip(innerR, wallR, 2.5, plateBase);
+        if(show("bottom")){
+          strip(wallL, innerL, 2.5, plateBase);
+          strip(innerR, wallR, 2.5, plateBase);
+        }
         const [deckL, deckR] = span(half.outline);
-        strip(deckL, ball.x - holeRadius, plateBase, d.height);
-        strip(ball.x + holeRadius, deckR, plateBase, d.height);
-        if (ball.width / 2 - opening > .25) {
+        if(show("plate")){
+          strip(deckL, ball.x - holeRadius, plateBase, d.height);
+          strip(ball.x + holeRadius, deckR, plateBase, d.height);
+        }
+        if (show("plate") && ball.width / 2 - opening > .25) {
           strip(ball.x - ball.width / 2, ball.x - opening, d.height, bezelTop);
           strip(ball.x + opening, ball.x + ball.width / 2, d.height, bezelTop);
         }
@@ -360,7 +365,7 @@ const ShapeView = (() => {
             if (!section) add("ref-ball", this.materials.ball);
           }
         } else {
-          body(group, half, model, this.materials, section, Boolean(model.electronicsBoxes));
+          body(group, half, model, this.materials, section, Boolean(model.electronicsBoxes), layers);
           if (model.electronicsBoxes) {
             for (const b of model.electronicsBoxes.filter(p=>p.side===half.side)) {
               if (b.z1<=b.z0) continue;
@@ -374,7 +379,7 @@ const ShapeView = (() => {
           }
         }
         for (const part of half.members) {
-          if (internals || model.electronicsBoxes) continue;
+          if (internals || (layers&&!layers.has(part.kind==="ball"?"ref-ball":"ref-caps"))) continue;
           if (part.kind === "ball") {
             if (!exact || section) addBall(group, part, model, this.materials, section);
           } else if (section) continue;

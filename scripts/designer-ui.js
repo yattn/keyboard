@@ -78,7 +78,7 @@ function bounds(side=null){
  if(outlines)for(const [half,points] of Object.entries(outlines)){
   if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
  }
- if(studio?.electronicsVisible())for(const half of ["left","right"].filter(h=>!side||h===side))
+ if(studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(studio.visibleLayer))for(const half of ["left","right"].filter(h=>!side||h===side))
   pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half).map(worldPart));
  if($("showGuides").checked)for(const g of data.guides.filter(g=>!side||g.side===side)){const r=g.kind==="reach"?g.radius:2;pts.push({x:g.x+dx(g.side),y:g.y,width:2*r||1,height:2*r||1,angle:0})}
  const b=M.bounds(pts);return {x:b.x-15,y:b.y-20,w:b.w+30,h:b.h+35};
@@ -165,8 +165,10 @@ function drawCaseOutline(root,side,points,print=false){
 function draw(){
  drawing.replaceChildren();
  const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
- const visibleOutline=studio?.electronicsVisible()?ShapeModel.cadOutlines(boot,data,dimensions,boot.default_electronics):outlines;
- if(visibleOutline)for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
+ const show=name=>!studio||studio.visibleLayer(name);
+ const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
+ const visibleOutline=showElectronics?ShapeModel.cadOutlines(boot,data,dimensions,boot.default_electronics):outlines;
+ if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
   if(!parts.length)continue;
@@ -174,17 +176,18 @@ function draw(){
   element("text",{x:b.x+b.w/2,y:b.y-7,fill:"#aaa","font-size":4,"text-anchor":"middle"},drawing).textContent=side==="left"?"L":"R";
  }
  const gv=$("ghost").value,g=gv==="initial"?base:gv.startsWith("v:")?variants[gv.slice(2)]?.candidate:null;
- if(g)for(const p of g.parts)drawPart(drawing,p,{ghost:true});
+ if(g)for(const p of g.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{ghost:true});
  if($("showGuides").checked)for(const [i,g] of data.guides.entries())drawGuide(drawing,g,i);
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
- for(const p of data.parts)drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
- if(studio?.electronicsVisible())for(const side of ["left","right"]){
+ for(const p of data.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
+ if(showElectronics)for(const side of ["left","right"]){
   const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side);
-  for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name))){
+  for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name)&&show(studio.boxLayer(p.name)))){
    const active=studio.electronicKind()===b.kind,main=["battery","board"].includes(b.name),color=b.kind==="battery"?"#ffe500":"#009dff";
    const g=element("g",{transform:"translate("+(b.x+dx(side))+" "+b.y+") rotate("+b.angle+")"},drawing);
    const attrs={x:-b.width/2,y:-b.height/2,width:b.width,height:b.height,rx:.6,stroke:color,"stroke-width":active?.8:.45,fill:color,"fill-opacity":main?.45:.06};
-   if(main){g.dataset.electronic=b.kind;g.dataset.side=side}
+   if(main&&studio.electronicsVisible()){g.dataset.electronic=b.kind;g.dataset.side=side}
+   if(main&&!studio.electronicsVisible()){g.setAttribute("pointer-events","none");g.dataset.electronicsView=b.kind}
    else {attrs["stroke-dasharray"]="2 1";attrs["pointer-events"]="none"}
    element("rect",attrs,g);
    if(main)element("text",{fill:"#fff","font-size":3,"text-anchor":"middle",y:1},g).textContent=b.kind==="battery"?"AAA":"BMP";
