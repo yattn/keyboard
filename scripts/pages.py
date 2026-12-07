@@ -56,7 +56,7 @@ def stage(integration, output):
           <a href="{url}" download aria-label="{name}のSTLを保存">{link}</a>
         </li>''')
 
-    editor(ROOT/"design", output/"index.html", shape, outlines)
+    editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle())
     generate(output/"shape.html", shape, outlines, meshes)
     template = (ROOT/"scripts/cad.html").read_text(encoding="utf-8")
     (output/"cad.html").write_text(template.replace("__CAD_PARTS__", "\n".join(rows)), encoding="utf-8")

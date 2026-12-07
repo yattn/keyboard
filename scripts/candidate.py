@@ -213,7 +213,7 @@ def default_candidate(design):
     return default_shape(design)["candidate"]
 
 
-def editor(design, output, shape=None, outlines=None):
+def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     default = default_shape(ROOT / "design") if shape is None else shape
     initial_layout = default_candidate(design) if shape is None else shape["candidate"]
     data = json.dumps({"initial": initial_layout, "catalog": catalog(design),
@@ -221,7 +221,8 @@ def editor(design, output, shape=None, outlines=None):
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
                        "default_electronics": electronics_placement(default),
-                       "cad_outlines": outlines},
+                       "cad_outlines": outlines, "cad_meshes": meshes,
+                       "switch_cutout": read_yaml(design / "case.yaml")["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")
@@ -230,6 +231,12 @@ def editor(design, output, shape=None, outlines=None):
                          ("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
                          ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):
         html = html.replace(marker, (scripts / name).read_text(encoding="utf-8"))
+    # The local 2D-only generator remains usable without the 3D bundle.
+    studio = ""
+    if engine is not None:
+        studio = "\n".join("<script>"+p.read_text(encoding="utf-8")+"</script>"
+                           for p in (engine, scripts/"shape-scene.js", scripts/"studio-view.js"))
+    html = html.replace("__STUDIO_JS__", studio)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(html, encoding="utf-8")
 

@@ -138,11 +138,25 @@ label.check { display: flex; gap: 6px; align-items: center; }
   .print-page svg { display: block; max-width: none; max-height: none; }
   .print-page p { margin: 6px 0; font-size: 10pt; }
 }
+#studio-tabs { flex-wrap: wrap; }
+#studio-canvas, #studio-guides { position:absolute; inset:0; width:100%; height:100%; }
+#studio-canvas { touch-action:none; cursor:grab; }
+#studio-guides { pointer-events:none; }
+#studio-status { position:absolute; left:14px; right:14px; bottom:14px; pointer-events:none; color:#ffca8c; }
+#studio-controls .stack + .stack { margin-top:12px; }
+#studio-downloads { max-height:230px; overflow:auto; }
+#studio-downloads a { display:block; padding:5px 0; }
+#studio-controls [data-layer] { accent-color:var(--accent); }
 </style>
 </head>
 <body>
 <header class="header">
   <button id="open3d" type="button">3D形状調整<span aria-hidden="true">›</span></button>
+  <div id="studio-tabs" class="buttons" role="group" aria-label="表示方式" hidden>
+    <button type="button" data-studio-view="2d" aria-pressed="true">2D</button>
+    <button type="button" data-studio-view="3d" aria-pressed="false">3D</button>
+    <button type="button" data-studio-view="cad" aria-pressed="false">生成CAD</button>
+  </div>
   <h1 class="title"><span class="title-mark" aria-hidden="true"></span>配列エディター</h1>
   <div class="header-tools">
     <button id="load" type="button">JSON読込</button>
@@ -201,6 +215,31 @@ label.check { display: flex; gap: 6px; align-items: center; }
         </div>
       </div>
     </div>
+    <div class="stage" id="studio-stage" hidden>
+      <canvas id="studio-canvas" tabindex="0" aria-label="立体プレビュー" hidden></canvas>
+      <canvas id="studio-guides" aria-hidden="true"></canvas>
+      <div class="stage-top">
+        <div class="buttons" role="group" aria-label="視点">
+          <button data-studio-camera="iso" type="button">斜め</button>
+          <button data-studio-camera="top" type="button">上面</button>
+          <button data-studio-camera="front" type="button">正面</button>
+          <button data-studio-camera="right" type="button">側面</button>
+        </div>
+        <div class="buttons" role="group" aria-label="表示範囲">
+          <button data-studio-side="both" type="button" aria-pressed="true">左右</button>
+          <button data-studio-side="left" type="button">左</button>
+          <button data-studio-side="right" type="button">右</button>
+        </div>
+      </div>
+      <div class="stage-bottom">
+        <div class="buttons zoom">
+          <button id="studio-zoom-out" type="button">−</button>
+          <button id="studio-fit" type="button">フィット</button>
+          <button id="studio-zoom-in" type="button">＋</button>
+        </div>
+      </div>
+      <p id="studio-status" role="status"></p>
+    </div>
     <div class="viewport-caption">
       <span class="desktop-hint">ドラッグで編集 · 中ボタンで移動 · ホイールで拡大</span>
       <span class="touch-hint">タップで選択 · 2本指で移動・拡大</span>
@@ -209,7 +248,23 @@ label.check { display: flex; gap: 6px; align-items: center; }
     </div>
   </section>
 
-  <aside class="aside" aria-label="配列の編集">
+  <aside class="aside" aria-label="設計編集">
+    <section class="panel" id="studio-controls" hidden>
+      <div class="panel-head"><h2>形状・表示</h2></div>
+      <div id="studio-dimensions" class="stack"></div>
+      <div class="stack" id="studio-preview-controls" hidden>
+        <label class="check"><input id="studio-section" type="checkbox">球の断面</label>
+        <label class="check"><input id="studio-measures" type="checkbox" checked>寸法線</label>
+      </div>
+      <div class="stack" id="studio-layers" hidden>
+        <p class="hint">生成CADの部品表示</p>
+      </div>
+      <details id="studio-download-panel" hidden>
+        <summary>登録CADのダウンロード</summary>
+        <div id="studio-downloads" class="stack"></div>
+      </details>
+      <p class="hint" id="studio-info"></p>
+    </section>
     <section class="panel" id="editPanel">
       <div class="panel-head"><h2>部品編集</h2></div>
       <div class="inline selection-tools">
@@ -337,6 +392,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
 <script>__MODEL_JS__</script>
 <script>__SHAPE_JS__</script>
 <script>__STATE_JS__</script>
+__STUDIO_JS__
 <script>__UI_JS__</script>
 </body>
 </html>

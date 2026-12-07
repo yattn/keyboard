@@ -25,6 +25,32 @@ change(() => {data.parts[0].y += .2});
 check(!document.querySelector("#drawing [data-case-side]"), "stale outline shown");
 importShape(original);
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "round trip");
+const before = JSON.stringify(snapshot());
+document.querySelector('[data-studio-view="3d"]').click();
+check(!$("studio-stage").hidden && $("stage").hidden && !$("studio-canvas").hidden, "3D in same document");
+check(JSON.stringify(snapshot()) === before, "switch preserves state");
+const field = document.querySelector('[data-studio-dimension="height"]');
+field.value = 21;
+field.dispatchEvent(new Event("change"));
+check(snapshot().dimensions.height === 21, "shared dimension edit");
+document.querySelector('[data-studio-view="cad"]').click();
+check($("studio-canvas").hidden && $("studio-status").textContent.includes("再生成"), "stale CAD blocked");
+$("undo").click();
+check(snapshot().dimensions.height === 20, "same undo history");
+document.querySelector('[data-studio-view="2d"]').click();
+check(!$("stage").hidden && $("studio-stage").hidden, "return to 2D");
+check(JSON.stringify(snapshot()) === before, "same document state restored");
+document.querySelector('[data-studio-view="cad"]').click();
+await new Promise((resolve,reject)=>{
+ let tries=0;const timer=setInterval(()=>{
+  if(!$("studio-canvas").hidden){clearInterval(timer);resolve();}
+  else if(++tries>100){clearInterval(timer);reject(Error("studio CAD load"));}
+ },50);
+});
+check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");
+document.querySelector('[data-layer="ref-bmp"]').click();
+check(document.querySelector('[data-layer="ref-bmp"]').checked, "CAD layer toggle");
+check(JSON.stringify(snapshot()) === before, "view layers are not design edits");
 """,
     "shape.html": """
 check(gpu && cadLoading, "CAD loader");

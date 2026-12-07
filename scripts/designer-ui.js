@@ -13,7 +13,7 @@ let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(load
 const compatible=boot.compatible_revisions||[];
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
-let storageOK=true,profiles=Object.create(null);
+let storageOK=true,profiles=Object.create(null),studio;
 const narrow=matchMedia("(max-width:800px)");
 let touchMode="pan",touchMulti=false;
 const touches=new Map();
@@ -213,6 +213,7 @@ function render(){
  }
  $("ballHelp").hidden=$("diameter").disabled;
  dirty.clear();$("applyProps").disabled=!p;
+ studio?.refresh();
 }
 function coordinate(e){
  const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());
@@ -444,7 +445,7 @@ on("print",()=>{
 });
 document.addEventListener("keydown",e=>{
  if(e.key==="Escape"){setTool(null);$("menu").hidden=true;return}
- if(e.target.matches("input,textarea,select,[contenteditable]")||drag)return;
+ if(e.target.matches("input,textarea,select,[contenteditable]")||drag||studio?.in3D()&&e.target.closest("#studio-stage"))return;
  const key=e.key.toLowerCase();
  if((e.ctrlKey||e.metaKey)&&key==="z"){e.preventDefault();e.shiftKey?redoIt():undoIt();return}
  if((e.ctrlKey||e.metaKey)&&key==="y"){e.preventDefault();redoIt();return}
@@ -466,4 +467,11 @@ new ResizeObserver(sizeScene).observe(canvas);
 if(loaded.notice)notice(loaded.notice);
 window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice("別の画面で保存されました。再読み込みして最新の案を開いてください。")});
 
-on("open3d",()=>{if(persist())location.href="shape.html"});
+if(typeof createStudioView==="function"){
+ studio=createStudioView(boot,{
+   read:snapshot,
+   dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)}),
+   palm:next=>change(()=>{palmPreset=ShapeModel.readPalmPreset({left:next,right:next})}),
+   resize2D:()=>{updateSize();render()},
+ });
+}else on("open3d",()=>{if(persist())location.href="shape.html"});

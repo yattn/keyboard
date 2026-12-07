@@ -319,7 +319,7 @@ const ShapeView = (() => {
       group.add(mesh);
     }
 
-    setModel(model, focus, section, fit, exact, internals) {
+    setModel(model, focus, section, fit, exact, internals, layers = null) {
       this.model = model;
       this.section = section;
       this.halves = model.halves.filter(half => focus === "both" || half.side === focus);
@@ -331,6 +331,11 @@ const ShapeView = (() => {
       for (const half of this.halves) {
         const group = new T.Group();
         group.position.x = half.dx;
+        if (exact && layers) {
+          for (const name of layers) this.addCAD(group, half.side, name);
+          this.assembly.add(group);
+          continue;
+        }
         if (exact) {
           const add = (name, material) => this.addCAD(group, half.side, name, material);
           add("bottom", internals ? this.transparentBottom : this.materials.floor);
@@ -361,6 +366,10 @@ const ShapeView = (() => {
       this.renderer.clippingPlanes = section ? [new T.Plane(new T.Vector3(0, 0, -1), model.ball.y)] : [];
       this.grid.visible = this.ground.visible = !section;
       this.bounds = new T.Box3().setFromObject(this.assembly);
+      if (this.bounds.isEmpty()) {
+        this.requestFrame();
+        return;
+      }
       if (section) this.bounds.max.z = model.ball.y;
       const center = this.bounds.getCenter(new T.Vector3());
       const span = this.bounds.getSize(new T.Vector3()).length() / 2;
@@ -389,7 +398,7 @@ const ShapeView = (() => {
     }
 
     fit(axis = this.cameraDirection()) {
-      if (!this.bounds) return;
+      if (!this.bounds || this.bounds.isEmpty()) return;
       const center = this.bounds.getCenter(new T.Vector3());
       const distance = this.bounds.getSize(new T.Vector3()).length() + 120;
       this.controls.target.copy(center);
