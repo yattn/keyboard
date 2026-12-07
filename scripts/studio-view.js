@@ -9,7 +9,7 @@ function createStudioView(boot, edit) {
   const canvas = $("studio-canvas");
   const status = $("studio-status");
   const inputs = new Map();
-  let mode = "2d", side = "both", viewer, model, loading, failed = false, previousAxis;
+  let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis;
   const names = {
     plate: "プレート", bottom: "底ケース", "ref-pcb": "PCB",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
@@ -204,8 +204,7 @@ function createStudioView(boot, edit) {
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
     model = S.layout(draft.candidate.parts,draft.dimensions,boot.mirror_axis,palm.value,
-      mode!=="cad"&&$("studio-palm-pressed").checked,matching?outlines:(boxes?
-        S.cadOutlines(boot,draft.candidate,draft.dimensions,boot.default_electronics):null));
+      mode!=="cad"&&$("studio-palm-pressed").checked,S.previewOutlines(boot,draft.candidate,draft.dimensions));
     updateMetrics(draft);
     if (mode === "2d") return;
     const cadMatches = matching && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key])
@@ -231,11 +230,12 @@ function createStudioView(boot, edit) {
     if (mode === "cad" && !viewer.cad) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
-      if (!loading) loading = viewer.loadCAD(boot.cad_meshes).then(() => refresh(true)).catch(error => {
+      if (!loading && !cadError) loading = viewer.loadCAD(boot.cad_meshes).then(() => refresh(true)).catch(error => {
         console.warn("Studio CAD load failed", error);
-        status.textContent = "生成CADの読み込みに失敗しました。再読み込みしてください。";
+        cadError = true;
+        refresh();
       });
-      status.textContent = "生成CADを読み込み中…";
+      status.textContent = cadError ? "生成CADの読み込みに失敗しました。ページを再読み込みしてください。" : "生成CADを読み込み中…";
       return;
     }
     canvas.hidden = false;
@@ -243,7 +243,7 @@ function createStudioView(boot, edit) {
     if(mode==="3d"&&boxes){model.electronicsBoxes=boxes.filter(b=>visibleLayer(boxLayer(b.name)));
       model.electronicsFloor=boot.electronics_floor;}
     const section = mode === "3d" && !boxes && visibleLayer("ref-ball") && $("studio-section").checked && Boolean(model.ball);
-    $("studio-section").disabled=Boolean(boxes)||!visibleLayer("ref-ball");
+    $("studio-section").disabled=Boolean(boxes)||!visibleLayer("ref-ball")||!model.ball;
     if(side!=="both"&&!model.halves.some(h=>h.side===side))side="both";
     const focus = section ? "right" : side;
     for(const b of stage.querySelectorAll("[data-studio-camera]"))b.disabled=section&&b.dataset.studioCamera!=="front";

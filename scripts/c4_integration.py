@@ -3,7 +3,7 @@ import argparse
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import cos, pi, radians, sin
+from math import cos, hypot, pi, radians, sin, tan
 from pathlib import Path
 
 from build123d import Axis, Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
@@ -173,6 +173,34 @@ def box_at(x, y, w, length, z0, z1):
     return Pos(x, -y, (z0+z1)/2)*Box(w, length, z1-z0)
 
 
+def check_usb_exit(outside, pose, width, length, z0, z1):
+    """The full plug envelope must reach free space, without re-entering the case."""
+    origin = (pose*box_at(0, 0, 1, 1, z0, z1)).center()
+    bb = outside.bounding_box()
+    reach = max(hypot(x-origin.X, y-origin.Y)
+                for x in (bb.min.X, bb.max.X) for y in (bb.min.Y, bb.max.Y)) + width
+    continuation = pose*box_at(0, -length-reach/2, width, reach, z0, z1)
+    empty(continuation, outside, "USB insertion does not reach unobstructed exterior")
+
+
+def cap_envelope(key, dims, palm_tilt):
+    h = dims["height"]
+    if key.kind != "palm":
+        return Pos(key.x, -key.y, h+dims["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
+    # Same reference roof height, slope and scale as shape-model.js.
+    # Rectangular plan is conservative; rounded edges and socket are not modeled.
+    scale = 1-min(.045, dims["palm"]*.025)
+    w, depth = key.width*scale, key.height*scale
+    slope = tan(radians(palm_tilt))
+    top = lambda y: h+dims["palm"]+slope*y  # CAD Y is opposite layout Y
+    y0, y1 = -depth/2, depth/2
+    face = Face(Wire.make_polygon([(-w/2, y0, top(y0)-1.5),
+                                   (-w/2, y1, top(y1)-1.5),
+                                   (-w/2, y1, top(y1)),
+                                   (-w/2, y0, top(y0))], close=True))
+    return Pos(key.x, -key.y, 0)*Rot(Z=-key.angle)*extrude(face, amount=w, dir=(1, 0, 0))
+
+
 def socket_envelopes(p, pcb_bottom, e):
     """Top-view approximation of Kailh MX socket, terminals and switch pegs."""
     items = [(-.6, -3.8, 11.8, 7, e["socket_height_mm"]),
@@ -187,7 +215,7 @@ def socket_envelopes(p, pcb_bottom, e):
 
 
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-                bottom, deck, wall_shape, cavity, sphere=None, unit=None):
+                bottom, deck, wall_shape, cavity, outside, sphere=None, unit=None):
     """Nominal envelope checks, not actual PCB or assembly release geometry."""
     def placement(kind):
         x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
@@ -253,6 +281,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     usb_cut_volume = volume_intersection(bottom, access)
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
+    check_usb_exit(outside, bmp_pose, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
     hatch_cut_volume = volume_intersection(bottom, hatch)
     if abs(hatch_cut_volume-hw*hl*floor) > 1e-5:
         raise ValueError("battery opening meets wall or support")
@@ -273,7 +302,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
 
 def models(design=ROOT/"design", include_references=False, shape=None):
     data = default_shape(design) if shape is None else shape
-    parts, diameter, _ = validate_shape(data, design)
+    parts, diameter, palm_tilt = validate_shape(data, design)
     d = data["dimensions"]
     s = settings(design)
     orbit = read_yaml(design/"orbit40-test.yaml")
@@ -382,16 +411,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         check_solid(bottom, expected, s)
         bottom, references, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-            bottom, deck, wall_shape, cavity, sphere if side == "right" else None,
+            bottom, deck, wall_shape, cavity, outside, sphere if side == "right" else None,
             unit if side == "right" else None)
         expected -= placement["usb_opening_volume_mm3"]+placement["battery_opening_volume_mm3"]
         check_solid(bottom, expected, s)
         empty(deck, bottom, "top and bottom overlap")
         if include_references:
-            references["caps"] = Compound(children=[
-                Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
-                for key in keys
-            ])
+            references["caps"] = Compound(children=[cap_envelope(key, d, palm_tilt) for key in keys])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":

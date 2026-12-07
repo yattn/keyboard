@@ -244,6 +244,12 @@ function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics
   return matches ? boot.cad_outlines : null;
 }
 
+// A registered outline may also serve as a reference during electronics edits.
+// It is not the current generated CAD unless cadOutlines matches all placement.
+function previewOutlines(boot, candidate, dims) {
+  return cadOutlines(boot, candidate, dims, boot.default_electronics);
+}
+
 function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed = false, outlines = null) {
   const d = dimensions(raw);
   const halves = [];
@@ -294,7 +300,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, layout, ballOpening };
+  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, previewOutlines, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

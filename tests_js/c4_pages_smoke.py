@@ -3,12 +3,13 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import shutil
+import sys
 import subprocess
 import tempfile
 import threading
 
-pages = Path("generated/pages")
-integration = Path("generated/c4-integration")
+pages = Path(sys.argv[1]) if len(sys.argv)>1 else Path("generated/pages")
+integration = Path(sys.argv[2]) if len(sys.argv)>2 else Path("generated/c4-integration")
 for source in integration.glob("*.stl"):
     assert (pages/"cad-models"/source.name).read_bytes() == source.read_bytes(), source.name
 for name in ("c4-clearance-assembly.step", "keyboard-shape.json", "integration-report.json"):
@@ -32,20 +33,33 @@ check(!document.querySelector("#drawing [data-case-side]"), "stale outline shown
 importShape(original);
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "round trip");
 const before = JSON.stringify(snapshot());
+const registered=JSON.parse(before), e=registered.electronics;
+const ball=registered.candidate.parts.find(p=>p.kind==="ball");
+const capSelector='#drawing [data-id]:not([data-id="'+ball.id+'"])';
 document.querySelector('[data-studio-view="3d"]').click();
 check(!$("studio-stage").hidden && $("stage").hidden && !$("studio-canvas").hidden, "3D in same document");
 check(JSON.stringify(snapshot()) === before, "switch preserves state");
 const field = document.querySelector('[data-studio-dimension="height"]');
-field.value = 21;
+field.value = registered.dimensions.height+1;
 field.dispatchEvent(new Event("change"));
-check(snapshot().dimensions.height === 21, "shared dimension edit");
+check(snapshot().dimensions.height === registered.dimensions.height+1, "shared dimension edit");
 document.querySelector('[data-studio-view="cad"]').click();
 check($("studio-canvas").hidden && $("studio-status").textContent.includes("再生成"), "stale CAD blocked");
 $("undo").click();
-check(snapshot().dimensions.height === 20, "same undo history");
+check(snapshot().dimensions.height === registered.dimensions.height, "same undo history");
 document.querySelector('[data-studio-view="2d"]').click();
 check(!$("stage").hidden && $("studio-stage").hidden, "return to 2D");
 check(JSON.stringify(snapshot()) === before, "same document state restored");
+const gap=document.querySelector('[data-studio-dimension="gap"]');
+const shift=dx("right");const newGap=registered.dimensions.gap===200?199:registered.dimensions.gap+1;
+gap.value=newGap;gap.dispatchEvent(new Event("change"));
+check(Math.abs(dx("right")-shift-(newGap-registered.dimensions.gap))<1e-6,"2D uses physical gap");
+document.querySelector('[data-studio-view="3d"]').click();
+const [left,right]=studio.model.halves;
+check(Math.abs(right.x0+right.dx-left.x1-left.dx-newGap)<1e-6,"3D uses same gap");
+check(Math.abs(dx("right")-(right.dx-left.dx))<1e-6,"same relative translation");
+$("undo").click();document.querySelector('[data-studio-view="2d"]').click();
+check(JSON.stringify(snapshot())===before,"gap undo");
 document.querySelector('[data-studio-view="cad"]').click();
 await new Promise((resolve,reject)=>{
  let tries=0;const timer=setInterval(()=>{
@@ -62,19 +76,20 @@ check(document.querySelector('[data-layer="ref-bmp"]').checked &&
  document.querySelectorAll('[data-electronics-view="controller"]').length===2,"CAD layer preserved in 2D");
 check(document.querySelector('[data-layer="ref-pcb"]').disabled,"CAD-only layers unavailable in 2D");
 document.querySelector('[data-layer="ref-caps"]').click();
-check(!document.querySelector('#drawing [data-id]:not([data-id="R_BALL"])'),"2D cap layer hidden");
+check(!document.querySelector(capSelector),"2D cap layer hidden");
 document.querySelector('[data-layer="ref-caps"]').click();
-check(document.querySelector('#drawing [data-id]:not([data-id="R_BALL"])'),"2D cap layer restored");
+check(document.querySelector(capSelector),"2D cap layer restored");
 $("electronics-visible").click();
 check(document.querySelectorAll("[data-electronic]").length===4,"both halves electronic overlay");
 const number=document.querySelector('[data-electronics-field="x"]');
-number.value=-27;number.dispatchEvent(new Event("change"));
-check(snapshot().electronics.controller.x===-27,"electronics number edit");
+const movedX=e.controller.x+1;
+number.value=movedX;number.dispatchEvent(new Event("change"));
+check(snapshot().electronics.controller.x===movedX,"electronics number edit");
 $("undo").click();
-check(snapshot().electronics.controller.x===-28,"electronics undo");
+check(snapshot().electronics.controller.x===e.controller.x,"electronics undo");
 const target=document.querySelector('[data-electronic="battery"][data-side="left"]');
 check(getComputedStyle(target.querySelector("rect")).pointerEvents!=="none","editable electronic receives pointer events");
-const point=svg.createSVGPoint();point.x=axis-75;point.y=68;
+const point=svg.createSVGPoint();point.x=axis-e.battery.x;point.y=e.battery.y;
 const screen=point.matrixTransform(svg.getScreenCTM());
 const event={target,button:0,pointerType:"touch",pointerId:123,clientX:screen.x,clientY:screen.y,preventDefault(){}};
 beginPointer(event);
@@ -82,7 +97,7 @@ point.x+=2;point.y+=1;
 const next=point.matrixTransform(svg.getScreenCTM());
 movePointer({...event,clientX:next.x,clientY:next.y});
 finish(event);
-check(snapshot().electronics.battery.x<75&&snapshot().electronics.battery.y>68,"left drag mirrors right");
+check(snapshot().electronics.battery.x<e.battery.x&&snapshot().electronics.battery.y>e.battery.y,"left drag mirrors right");
 $("undo").click();
 check(JSON.stringify(snapshot())===before,"electronics drag undo");
 document.querySelector('[data-studio-view="3d"]').click();
@@ -94,8 +109,9 @@ check(!document.querySelector('[data-electronic="battery"]'),"3D layer change re
 document.querySelector('[data-layer="ref-battery"]').click();
 document.querySelector('[data-studio-view="3d"]').click();
 const angle=document.querySelector('[data-electronics-field="angle"]');
-angle.value=12;angle.dispatchEvent(new Event("change"));
-check(snapshot().electronics.battery.angle===12,"3D angle edit");
+const movedAngle=e.battery.angle===360?359:e.battery.angle+1;
+angle.value=movedAngle;angle.dispatchEvent(new Event("change"));
+check(snapshot().electronics.battery.angle===movedAngle,"3D angle edit");
 document.querySelector('[data-studio-view="cad"]').click();
 check($("studio-canvas").hidden,"changed electronics blocks stale CAD");
 $("electronics-reset").click();
@@ -103,6 +119,7 @@ check(JSON.stringify(snapshot())===before,"reset electronics only");
 check(!studio.viewer.bounds.isEmpty(),"CAD returns after reset");
 check(studio.viewer.assembly.children.some(group=>group.children.some(mesh=>mesh.userData.cad==="ref-bmp")),"actual CAD mesh visible");
 check(studio.model.halves.every(half=>half.outline===boot.cad_outlines[half.side]),"exact CAD outlines");
+check(JSON.stringify(snapshot().electronics)===JSON.stringify(boot.default_electronics),"registered edited placement restored");
 document.querySelector('[data-studio-camera="bottom"]').click();
 check(studio.viewer.cameraDirection().y<-.99,"bottom camera");
 document.querySelector('[data-studio-view="3d"]').click();

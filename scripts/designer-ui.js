@@ -24,7 +24,16 @@ function saveProfiles(){try{localStorage.setItem("keyboard-designer-monitors",JS
 function notice(t){$("notice").textContent=t}
 function part(id){return data.parts.find(p=>p.id===id)}
 function act(){return part(active)||data.parts.find(p=>selected.has(p.id))}
-function dx(side){return side==="right"?axis+data.view.gap:0}
+let offsets={left:0,right:0};
+function updateOffsets(){
+ // Freeze the displayed coordinate frame during a drag.
+ if(drag)return;
+ const model=ShapeModel.layout(data.parts,dimensions,axis,palmPreset,false,
+   ShapeModel.previewOutlines(boot,data,dimensions));
+ const left=model.halves.find(h=>h.side==="left"),right=model.halves.find(h=>h.side==="right");
+ offsets={left:0,right:left&&right?right.dx-left.dx:0};
+}
+function dx(side){return offsets[side]}
 function worldPart(p){return {...p,x:p.x+dx(p.side)}}
 function element(tag,attrs,parent){
  const n=document.createElementNS(ns,tag);
@@ -73,6 +82,7 @@ function refreshVariants(){
  }
 }
 function bounds(side=null){
+ updateOffsets();
  const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
  const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  if(outlines)for(const [half,points] of Object.entries(outlines)){
@@ -95,7 +105,7 @@ function sizeScene(){
 function updateSize(){
  sizeScene();
  $("zoom").value=data.view.zoom;$("zoomText").textContent=Math.round(data.view.zoom*100)+"%";
- $("cal").value=data.view.px_per_mm;$("gap").value=data.view.gap;
+ $("cal").value=data.view.px_per_mm;
  drawRuler();
 }
 function expand(){const b=bounds(),x=Math.min(b.x,world.x),y=Math.min(b.y,world.y);world={x,y,w:Math.max(b.x+b.w,world.x+world.w)-x,h:Math.max(b.y+b.h,world.y+world.h)-y};updateSize()}
@@ -163,11 +173,12 @@ function drawCaseOutline(root,side,points,print=false){
   "stroke-width":print?.25:.5,"pointer-events":"none"},root);
 }
 function draw(){
+ updateOffsets();
  drawing.replaceChildren();
  const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  const show=name=>!studio||studio.visibleLayer(name);
  const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
- const visibleOutline=showElectronics?ShapeModel.cadOutlines(boot,data,dimensions,boot.default_electronics):outlines;
+ const visibleOutline=showElectronics?ShapeModel.previewOutlines(boot,data,dimensions):outlines;
  if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
  if(showElectronics&&!outlines&&visibleOutline&&(show("plate")||show("bottom"))){
   for(const side of ["left","right"])for(const guide of ShapeModel.expansionGuides(electronics,boot.electronics_spec,axis,side,2)){
@@ -434,7 +445,6 @@ $("guideList").onchange=()=>{guideIndex=$("guideList").value===""?null:Number($(
 for(const id of ["guideName","guideRadius"])$(id).addEventListener("change",()=>{if(guideIndex!==null)change(()=>{const g=data.guides[guideIndex];g.name=$("guideName").value;g.radius=g.kind==="reach"?finite("guideRadius",0,200):0},true)});
 $("showGuides").onchange=draw;
 $("ghost").onchange=draw;$("name").addEventListener("change",()=>change(()=>{data.name=$("name").value.trim()||"Prototype"}));
-$("gap").onchange=()=>change(()=>{data.view.gap=finite("gap",0,300)},true);
 $("zoom").oninput=()=>setZoom(Number($("zoom").value));
 on("fit",fit);on("fitLeft",()=>fitView("left"));on("fitRight",()=>fitView("right"));
 on("zoomOut",()=>setZoom(data.view.zoom/1.25));on("zoomIn",()=>setZoom(data.view.zoom*1.25));
@@ -509,12 +519,12 @@ window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice
 
 studio=createStudioView(boot,{
    read:snapshot,
-   dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)}),
+   dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)},true),
    palm:next=>change(()=>{palmPreset=ShapeModel.readPalmPreset({left:next,right:next})}),
    electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)},true),
    trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.defaults);data.view=view},true);
      else if(boot.trials[id])importShape(boot.trials[id])},
-   resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions};palmPreset=ShapeModel.readPalmPreset(project.defaults.palm_caps)}),
+   resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions};palmPreset=ShapeModel.readPalmPreset(project.defaults.palm_caps)},true),
    redraw2D:()=>draw(),
    resize2D:()=>{updateSize();render()},
  });

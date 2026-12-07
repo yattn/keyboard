@@ -1,8 +1,10 @@
 import unittest
 
-from build123d import Box, Pos
+from build123d import Box, Pos, Rot
 
-from scripts.c4_integration import models, volume_intersection, extend_region, planar_rectangle, contains
+from scripts.c4_integration import models, volume_intersection, extend_region, planar_rectangle, contains, check_usb_exit, cap_envelope
+from scripts.layout import Part
+from math import radians, tan
 from scripts.candidate import default_shape
 from scripts.layout import ROOT
 
@@ -48,6 +50,30 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
         self.assertAlmostEqual(shapes["c4-right-bottom"].bounding_box().max.Z,
                                19.3300567, places=5)
+
+    def test_usb_exit(self):
+        outside = Box(40, 20, 20)
+        for angle in (0, 90, 180, 270):
+            case = Rot(Z=angle)*outside
+            pose = Rot(Z=angle)
+            check_usb_exit(case, pose, 10, 12, -4, 4)
+            with self.assertRaisesRegex(ValueError, "unobstructed exterior"):
+                check_usb_exit(case, pose, 10, 8, -4, 4)
+        # A narrow passage that opens at the center but is still blocked at its edges.
+        with self.assertRaisesRegex(ValueError, "unobstructed exterior"):
+            check_usb_exit(outside+Pos(8, 20, 0)*Box(10, 25, 20),
+                           Pos(0, 0, 0), 10, 12, -4, 4)
+
+    def test_palm_reference_roof(self):
+        p = Part("L_PALM", "left", "palm", 0, 0, 28, 20)
+        dims = default_shape(ROOT/"design")["dimensions"]
+        for tilt in (0, 5, 10, 15):
+            roof = cap_envelope(p, dims, tilt)
+            bb = roof.bounding_box()
+            delta = tan(radians(tilt))*20*.955/2
+            self.assertAlmostEqual(bb.max.Z, dims["height"]+dims["palm"]+delta)
+            self.assertAlmostEqual(bb.min.Z, dims["height"]+dims["palm"]-delta-1.5)
+            self.assertAlmostEqual(roof.volume, 28*20*.955**2*1.5)
 
     def test_additive_region(self):
         base = planar_rectangle([(0, 0), (10, 0), (10, 100), (0, 100)], 95.25, "right")

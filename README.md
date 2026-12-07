@@ -133,3 +133,5 @@ mise run cad:plate
 ローカルでは `mise run cad:c4-integration` で生成し、`mise run pages` でPagesと同じ構成にまとめる。暫定寸法は [統合設計と未確定事項](docs/c4-integration.md) を参照。
 
 共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。公開版の統合エディターでは「電子部品を編集（内部表示）」を有効にすると2Dでドラッグ、2D/3Dで座標・回転・コンスルー間隔を数値編集できる。必要な筐体・PCB包絡をCAD再生成時に追加する。手前輪郭・外接寸法・干渉制約を満たさなければ生成を停止する。編集プレビューの破線は収容候補で、完成形状ではない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。
+
+左右ケース間隔は共通の `dimensions.gap` で編集する（旧 `candidate.view.gap` は形式互換用で表示には使わない）。標準C4と変更済みJSONのCAD生成・統合エディター読込をCIで検証する。
