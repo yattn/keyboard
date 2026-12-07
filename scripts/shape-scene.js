@@ -356,6 +356,7 @@ const ShapeView = (() => {
 
     ray(event) {
       const rect=this.canvas.getBoundingClientRect();
+      this.camera.updateMatrixWorld();
       const ray=new T.Raycaster();
       ray.setFromCamera(new T.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2),this.camera);
       return ray;
