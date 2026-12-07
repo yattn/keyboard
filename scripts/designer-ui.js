@@ -9,11 +9,11 @@ const kindNames={key:"メインキー",thumb:"親指キー",palm:"PALM"};
 const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人差し指":"#00f050","親指":"#b050ff","手のひら":"#009dff"};
 const project=ShapeState.create(boot),storageKey=project.key;
 const loaded=project.open();
-let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(loaded.draft.palm_caps);
+let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(loaded.draft.palm_caps),electronics=loaded.draft.electronics;
 const compatible=boot.compatible_revisions||[];
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
-let storageOK=true,profiles=Object.create(null);
+let storageOK=true,profiles=Object.create(null),studio;
 const narrow=matchMedia("(max-width:800px)");
 let touchMode="pan",touchMulti=false;
 const touches=new Map();
@@ -24,7 +24,16 @@ function saveProfiles(){try{localStorage.setItem("keyboard-designer-monitors",JS
 function notice(t){$("notice").textContent=t}
 function part(id){return data.parts.find(p=>p.id===id)}
 function act(){return part(active)||data.parts.find(p=>selected.has(p.id))}
-function dx(side){return side==="right"?axis+data.view.gap:0}
+let offsets={left:0,right:0};
+function updateOffsets(){
+ // Freeze the displayed coordinate frame during a drag.
+ if(drag)return;
+ const model=ShapeModel.layout(data.parts,dimensions,axis,palmPreset,false,
+   ShapeModel.previewOutlines(boot,data,dimensions));
+ const left=model.halves.find(h=>h.side==="left"),right=model.halves.find(h=>h.side==="right");
+ offsets={left:0,right:left&&right?right.dx-left.dx:0};
+}
+function dx(side){return offsets[side]}
 function worldPart(p){return {...p,x:p.x+dx(p.side)}}
 function element(tag,attrs,parent){
  const n=document.createElementNS(ns,tag);
@@ -33,8 +42,8 @@ function element(tag,attrs,parent){
 }
 function option(select,value,label=value){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o)}
 function on(id,fn){$(id).addEventListener("click",fn)}
-function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,palmPreset))}
-function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;palmPreset=ShapeModel.readPalmPreset(next.palm_caps)}
+function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,palmPreset,electronics))}
+function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;electronics=next.electronics;palmPreset=ShapeModel.readPalmPreset(next.palm_caps)}
 function persist(){
  try{project.save(snapshot(),variants);storageOK=true;return true}
  catch(e){storageOK=false;notice(e.message);return false}
@@ -73,11 +82,14 @@ function refreshVariants(){
  }
 }
 function bounds(side=null){
+ updateOffsets();
  const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  if(outlines)for(const [half,points] of Object.entries(outlines)){
   if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
  }
+ if(studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(studio.visibleLayer))for(const half of ["left","right"].filter(h=>!side||h===side))
+  pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half).map(worldPart));
  if($("showGuides").checked)for(const g of data.guides.filter(g=>!side||g.side===side)){const r=g.kind==="reach"?g.radius:2;pts.push({x:g.x+dx(g.side),y:g.y,width:2*r||1,height:2*r||1,angle:0})}
  const b=M.bounds(pts);return {x:b.x-15,y:b.y-20,w:b.w+30,h:b.h+35};
 }
@@ -93,7 +105,7 @@ function sizeScene(){
 function updateSize(){
  sizeScene();
  $("zoom").value=data.view.zoom;$("zoomText").textContent=Math.round(data.view.zoom*100)+"%";
- $("cal").value=data.view.px_per_mm;$("gap").value=data.view.gap;
+ $("cal").value=data.view.px_per_mm;
  drawRuler();
 }
 function expand(){const b=bounds(),x=Math.min(b.x,world.x),y=Math.min(b.y,world.y);world={x,y,w:Math.max(b.x+b.w,world.x+world.w)-x,h:Math.max(b.y+b.h,world.y+world.h)-y};updateSize()}
@@ -161,9 +173,20 @@ function drawCaseOutline(root,side,points,print=false){
   "stroke-width":print?.25:.5,"pointer-events":"none"},root);
 }
 function draw(){
+ updateOffsets();
  drawing.replaceChildren();
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
- if(outlines)for(const [side,points] of Object.entries(outlines))drawCaseOutline(drawing,side,points);
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
+ const show=name=>!studio||studio.visibleLayer(name);
+ const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
+ const visibleOutline=showElectronics?ShapeModel.previewOutlines(boot,data,dimensions):outlines;
+ if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
+ if(showElectronics&&!outlines&&visibleOutline&&(show("plate")||show("bottom"))){
+  for(const side of ["left","right"])for(const guide of ShapeModel.expansionGuides(electronics,boot.electronics_spec,axis,side,2)){
+   const points=M.corners(worldPart(guide));
+   element("polygon",{points:points.map(p=>p.join(",")).join(" "),fill:"none",stroke:"#ff9a00",
+     "stroke-width":.6,"stroke-dasharray":"2 1","pointer-events":"none","data-extension-guide":guide.kind},drawing);
+  }
+ }
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
   if(!parts.length)continue;
@@ -171,10 +194,23 @@ function draw(){
   element("text",{x:b.x+b.w/2,y:b.y-7,fill:"#aaa","font-size":4,"text-anchor":"middle"},drawing).textContent=side==="left"?"L":"R";
  }
  const gv=$("ghost").value,g=gv==="initial"?base:gv.startsWith("v:")?variants[gv.slice(2)]?.candidate:null;
- if(g)for(const p of g.parts)drawPart(drawing,p,{ghost:true});
+ if(g)for(const p of g.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{ghost:true});
  if($("showGuides").checked)for(const [i,g] of data.guides.entries())drawGuide(drawing,g,i);
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
- for(const p of data.parts)drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
+ for(const p of data.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
+ if(showElectronics)for(const side of ["left","right"]){
+  const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side);
+  for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name)&&show(studio.boxLayer(p.name)))){
+   const active=studio.electronicKind()===b.kind,main=["battery","board"].includes(b.name),color=b.kind==="battery"?"#ffe500":"#009dff";
+   const g=element("g",{transform:"translate("+(b.x+dx(side))+" "+b.y+") rotate("+b.angle+")"},drawing);
+   const attrs={x:-b.width/2,y:-b.height/2,width:b.width,height:b.height,rx:.6,stroke:color,"stroke-width":active?.8:.45,fill:color,"fill-opacity":main?.45:.06};
+   if(main&&studio.electronicsVisible()){g.dataset.electronic=b.kind;g.dataset.side=side}
+   else if(main){g.setAttribute("pointer-events","none");g.dataset.electronicsView=b.kind}
+   else {attrs["stroke-dasharray"]="2 1";attrs["pointer-events"]="none"}
+   element("rect",attrs,g);
+   if(main)element("text",{fill:"#fff","font-size":3,"text-anchor":"middle",y:1},g).textContent=b.kind==="battery"?"AAA":"BMP";
+  }
+ }
  if(drag?.kind==="box"){
   const a=drag.start,b=drag.end;
   element("rect",{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y),stroke:"var(--accent)",fill:"var(--accent)","fill-opacity":.12,"stroke-dasharray":"1 1","stroke-width":.5,"pointer-events":"none"},drawing);
@@ -213,6 +249,7 @@ function render(){
  }
  $("ballHelp").hidden=$("diameter").disabled;
  dirty.clear();$("applyProps").disabled=!p;
+ studio?.refresh();
 }
 function coordinate(e){
  const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());
@@ -235,6 +272,14 @@ function beginPointer(e,additive=e.shiftKey){
   change(()=>{if(t.kind==="add"){const p=M.add(data.parts,t.side,t.part,snap(at.x-dx(t.side)),snap(at.y),cat,$("mirror").checked,axis);selected=new Set([p.id]);active=p.id}
    else{data.guides.push({side:t.side,kind:t.kind,name:$("guideName").value,x:snap(at.x-dx(t.side)),y:snap(at.y),radius:t.kind==="home"?0:Number($("guideRadius").value)});guideIndex=data.guides.length-1;selected.clear();active=null}},true);return;
  }
+ const electronic=e.target.closest("[data-electronic]");
+ if(electronic&&studio?.electronicsVisible()){
+  studio.selectElectronic(electronic.dataset.electronic);
+  selected.clear();active=null;guideIndex=null;
+  drag={kind:"electronic",id:e.pointerId,start:at,electronicBefore:snapshot(),part:electronic.dataset.electronic,side:electronic.dataset.side};
+  if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);
+  render();return;
+ }
  if(guide&&!node){guideIndex=Number(guide.dataset.guide);selected.clear();active=null;const g=data.guides[guideIndex];$("guideSide").value=g.side;$("guideName").value=g.name;$("guideRadius").value=g.radius;drag={kind:"guide",id:e.pointerId,start:at,before:M.clone(data),index:guideIndex};if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);render();return}
  if(node){
   const id=node.dataset.id;if(!selected.has(id)||additive)select(id,additive);else active=id;
@@ -250,6 +295,11 @@ function movePointer(e){
  if(!drag||e.pointerId!==drag.id)return;
  if(drag.kind==="pan"){canvas.scrollLeft=drag.left-(e.clientX-drag.x);canvas.scrollTop=drag.top-(e.clientY-drag.y);return}
  const at=coordinate(e);if(drag.kind==="box"){drag.end=at;draw();return}
+ if(drag.kind==="electronic"){
+  electronics=ShapeModel.moveElectronics(drag.electronicBefore.electronics,drag.part,drag.side,
+    snap(at.x-drag.start.x),snap(at.y-drag.start.y));
+  draw();return;
+ }
  data=M.clone(drag.before);
  if(drag.kind==="guide"){const g=data.guides[drag.index];g.x=M.round(g.x+snap(at.x-drag.start.x));g.y=M.round(g.y+snap(at.y-drag.start.y))}
  if(drag.kind==="move"){M.move(data.parts,[...selected],snap(at.x-drag.start.x),snap(at.y-drag.start.y));sync()}
@@ -265,7 +315,8 @@ function finish(e,cancel=false){
   const x=Math.min(d.start.x,d.end.x),y=Math.min(d.start.y,d.end.y),w=Math.abs(d.start.x-d.end.x),h=Math.abs(d.start.y-d.end.y);
   selected=d.prior;if(w>.3||h>.3)for(const p of data.parts){const q=worldPart(p);if(q.x>=x&&q.x<=x+w&&q.y>=y&&q.y<=y+h)selected.add(p.id)}
   active=[...selected][0]||null;
- }else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(snapshot(d.before));expand()}catch(err){data=d.before;notice(err.message)}}}
+ }else if(d.electronicBefore){if(cancel)setShape(d.electronicBefore);else{remember(d.electronicBefore);expand()}}
+ else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(snapshot(d.before));expand()}catch(err){data=d.before;notice(err.message)}}}
  if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);render();
 }
 // Defer edits until a tap or drag is distinguished from a two-finger gesture.
@@ -280,7 +331,8 @@ function touchDown(e){
   touchStart={event:e,left:canvas.scrollLeft,top:canvas.scrollTop,selected:new Set(selected),active,guideIndex,moved:false};
   return;
  }
- if(drag?.before)data=drag.before;
+ if(drag?.electronicBefore)setShape(drag.electronicBefore);
+ else if(drag?.before)data=drag.before;
  drag=null;
  if(touchStart){selected=touchStart.selected;active=touchStart.active;guideIndex=touchStart.guideIndex;render()}
  touchStart=null;touchBlocked=true;pinch=pinchPoints();
@@ -302,7 +354,7 @@ function touchMove(e){
    const at=coordinate(s.event);if(!touchMulti)selected.clear();
    active=[...selected][0]||null;guideIndex=null;
    drag={kind:"box",id:e.pointerId,start:at,end:at,prior:new Set(selected)};
-  }else if(!tool&&touchMode==="edit"&&s.event.target.closest("[data-id],[data-guide]")){
+  }else if(!tool&&touchMode==="edit"&&s.event.target.closest("[data-id],[data-guide],[data-electronic]")){
    const node=s.event.target.closest("[data-id]");
    beginPointer(s.event,touchMulti&&(!node||!selected.has(node.dataset.id)));
   }else s.pan=true;
@@ -393,7 +445,6 @@ $("guideList").onchange=()=>{guideIndex=$("guideList").value===""?null:Number($(
 for(const id of ["guideName","guideRadius"])$(id).addEventListener("change",()=>{if(guideIndex!==null)change(()=>{const g=data.guides[guideIndex];g.name=$("guideName").value;g.radius=g.kind==="reach"?finite("guideRadius",0,200):0},true)});
 $("showGuides").onchange=draw;
 $("ghost").onchange=draw;$("name").addEventListener("change",()=>change(()=>{data.name=$("name").value.trim()||"Prototype"}));
-$("gap").onchange=()=>change(()=>{data.view.gap=finite("gap",0,300)},true);
 $("zoom").oninput=()=>setZoom(Number($("zoom").value));
 on("fit",fit);on("fitLeft",()=>fitView("left"));on("fitRight",()=>fitView("right"));
 on("zoomOut",()=>setZoom(data.view.zoom/1.25));on("zoomIn",()=>setZoom(data.view.zoom*1.25));
@@ -423,7 +474,7 @@ on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)cha
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
 on("print",()=>{
  const area=$("printArea");area.replaceChildren();
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  for(const side of ["left","right"]){
   const ps=data.parts.filter(p=>p.side===side);if(!ps.length)continue;
   const guideBounds=$("showGuides").checked?data.guides.filter(g=>g.side===side).map(g=>({x:g.x,y:g.y,width:Math.max(6,2*g.radius),height:Math.max(6,2*g.radius),angle:0})):[];
@@ -444,7 +495,7 @@ on("print",()=>{
 });
 document.addEventListener("keydown",e=>{
  if(e.key==="Escape"){setTool(null);$("menu").hidden=true;return}
- if(e.target.matches("input,textarea,select,[contenteditable]")||drag)return;
+ if(e.target.matches("input,textarea,select,[contenteditable]")||drag||studio?.in3D()&&e.target.closest("#studio-stage"))return;
  const key=e.key.toLowerCase();
  if((e.ctrlKey||e.metaKey)&&key==="z"){e.preventDefault();e.shiftKey?redoIt():undoIt();return}
  if((e.ctrlKey||e.metaKey)&&key==="y"){e.preventDefault();redoIt();return}
@@ -466,4 +517,16 @@ new ResizeObserver(sizeScene).observe(canvas);
 if(loaded.notice)notice(loaded.notice);
 window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice("別の画面で保存されました。再読み込みして最新の案を開いてください。")});
 
-on("open3d",()=>{if(persist())location.href="shape.html"});
+studio=createStudioView(boot,{
+   read:snapshot,
+   dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)},true),
+   palm:next=>change(()=>{palmPreset=ShapeModel.readPalmPreset({left:next,right:next})}),
+   electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)},true),
+   trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.defaults);data.view=view},true);
+     else if(boot.trials[id])importShape(boot.trials[id])},
+   resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions};palmPreset=ShapeModel.readPalmPreset(project.defaults.palm_caps)},true),
+   redraw2D:()=>draw(),
+   resize2D:()=>{updateSize();render()},
+ });
+const initialView=new URLSearchParams(location.search).get("view");
+if(initialView==="3d"||initialView==="cad"&&boot.cad_meshes)studio.select(initialView);

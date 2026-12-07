@@ -47,3 +47,62 @@ test("legacy flat shape, invalid draft and revision migration",()=>{
  assert.throws(()=>b.save(c,{}));
  assert.equal(mem.getItem(a.key),invalid);
 });
+
+test("electronics placement survives shared draft and rejects stale CAD",()=>{
+ const S=require("../scripts/shape-model.js");
+ const c4=require("../trials/fan-C4.json");
+ const b={...boot,initial:c4.candidate,default_dimensions:c4.dimensions,
+  default_palm_caps:c4.palm_caps,default_electronics:c4.electronics,
+  cad_outlines:{left:[[0,0]],right:[[1,0]]}};
+ // Use the actual catalog entries for this C4 candidate.
+ b.catalog={...boot.catalog,keycaps:Object.fromEntries(c4.candidate.parts.filter(p=>p.cap).map(p=>[p.cap,[p.width,p.height]]))};
+ const mem=storage(),a=P.create(b,mem);a.open();
+ const next=a.read(c4);next.electronics.controller.angle=15;
+ a.save(next,{edited:next});
+ const opened=P.create(b,mem).open();
+ assert.deepEqual(opened.draft.electronics,next.electronics);
+ assert.deepEqual(opened.variants.edited.electronics,next.electronics);
+ assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,next.electronics),null);
+ assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,c4.electronics),b.cad_outlines);
+ assert.deepEqual(a.read(c4.candidate,next).electronics,next.electronics);
+ assert.throws(()=>a.read({...c4,electronics:null}));
+ assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));
+});
+
+test("electronics movement mirrors both sides and box geometry follows rotation",()=>{
+ const S=require("../scripts/shape-model.js"), c4=require("../trials/fan-C4.json");
+ // Small synthetic envelope dimensions: test transforms, not part datasheet.
+ const spec={battery_holder_mm:[50,13,11],battery_opening_mm:[52,15],bmp_board_mm:[18,34,1.6],
+  pcb_top_below_plate_mm:5,pcb_thickness_mm:1.6,bmp_top_protrusion_mm:.5,bmp_bottom_protrusion_mm:3,
+  usb_receptacle_mm:[9,6,3.2],usb_access_mm:[13,30,8]};
+ const placement=S.moveElectronics(c4.electronics,"battery","left",2,3);
+ assert.equal(placement.battery.x,c4.electronics.battery.x-2);
+ assert.equal(placement.battery.y,c4.electronics.battery.y+3);
+ placement.controller.angle=90;
+ const right=S.electronicsBoxes(placement,spec,1.2,20,95.25,"right");
+ const left=S.electronicsBoxes(placement,spec,1.2,20,95.25,"left");
+ for(const p of right){
+  // Mirroring exchanges the two identical header rows.
+  assert.ok(left.some(q=>q.name===p.name&&Math.abs(q.x+p.x-95.25)<1e-8&&
+    Math.abs(q.y-p.y)<1e-8&&q.angle===-p.angle));
+ }
+ assert.ok(Math.abs(right.find(p=>p.name==="board").x-(placement.controller.x-17))<1e-8);
+ assert.ok(Math.abs(right.find(p=>p.name==="usb").x-(placement.controller.x+15))<1e-8);
+ placement.controller.header_gap=8;
+ assert.ok(S.electronicsWarnings(S.electronicsBoxes(placement,spec,1.2,20,95.25,"right"),spec,1.2,20).length);
+});
+
+test("expansion guides mirror the editable footprint, not USB insertion",()=>{
+ const S=require("../scripts/shape-model.js"), c4=require("../trials/fan-C4.json");
+ const spec={battery_opening_mm:[52.5,15.2],bmp_board_mm:[17.78,33,1.6]};
+ const e=structuredClone(c4.electronics);e.controller.angle=25;
+ const r=S.expansionGuides(e,spec,95.25,"right",2),l=S.expansionGuides(e,spec,95.25,"left",2);
+ assert.equal(r.length,2);
+ for(let i=0;i<r.length;i++){
+  assert.ok(Math.abs(l[i].x+r[i].x-95.25)<1e-8);
+  assert.equal(l[i].y,r[i].y);
+  assert.equal(l[i].angle,-r[i].angle);
+ }
+ assert.equal(r[0].width,57);
+ assert.ok(Math.abs(r[1].height-38.08)<1e-8);
+});

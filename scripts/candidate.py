@@ -4,6 +4,7 @@ from dataclasses import asdict
 from hashlib import sha256
 from itertools import combinations
 import json
+import os
 from pathlib import Path
 import re
 
@@ -162,6 +163,27 @@ def load_candidate(path, design):
     return validate_candidate(extract_candidate(json.loads(path.read_text(encoding="utf-8"))), design)
 
 
+def electronics_placement(data):
+    """Validate editable C4 placement; legacy shape files use the standard C4."""
+    if "electronics" in data:
+        raw = data["electronics"]
+    else:
+        raw = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))["electronics"]
+    if not isinstance(raw, dict) or set(raw) != {"battery", "controller"}:
+        raise ValueError("invalid electronics placement")
+    result = {}
+    for kind in ("battery", "controller"):
+        fields = {"x": (-1000, 1000), "y": (-1000, 1000), "angle": (-360, 360)}
+        if kind == "controller":
+            fields["header_gap"] = (0.5, 8)
+        values = raw[kind]
+        if not isinstance(values, dict) or set(values) != set(fields):
+            raise ValueError(f"invalid electronics fields: {kind}")
+        result[kind] = {k: bounded(values[k], f"electronics.{kind}.{k}", *limits)
+                        for k, limits in fields.items()}
+    return result
+
+
 def validate_shape(data, design):
     if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
             or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
@@ -174,13 +196,14 @@ def validate_shape(data, design):
             or not isinstance(caps["left"], str) or caps["left"] not in PALM_TILT
             or caps["left"] != caps["right"]):
         raise ValueError("invalid PALM preset")
+    electronics_placement(data)
     return parts, diameter, PALM_TILT[caps["left"]]
 
 
 def default_shape(design):
     """The provisional trial is independent of the original YAML baseline."""
     data = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
-    validate_candidate(data["candidate"], design)
+    validate_shape(data, design)
     return data
 
 
@@ -191,14 +214,31 @@ def default_candidate(design):
     return default_shape(design)["candidate"]
 
 
-def editor(design, output, shape=None, outlines=None):
+def engine_bundle():
+    path = Path(os.environ.get("KEYBOARD_3D_BUNDLE", ROOT / "generated/shape-engine.js"))
+    if not path.is_file():
+        raise SystemExit("3Dエンジンがありません。mise run env で開発コンテナを再構築してください。")
+    return path
+
+
+def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     default = default_shape(ROOT / "design") if shape is None else shape
     initial_layout = default_candidate(design) if shape is None else shape["candidate"]
-    data = json.dumps({"initial": initial_layout, "catalog": catalog(design),
+    trials = {}
+    for name, filename in (("A", "ergonomic-A.json"), ("B", "orbit40-B.json")):
+        trial = json.loads((ROOT / "trials" / filename).read_text(encoding="utf-8"))
+        validate_candidate(trial, ROOT / "design")
+        trials[name] = trial
+    data = json.dumps({"initial": initial_layout, "catalog": catalog(design), "trials": trials,
+                       "build_volume": read_yaml(design / "case.yaml")["printer_build_volume_mm"],
                        "default_dimensions": default["dimensions"], "default_palm_caps": default["palm_caps"],
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
-                       "cad_outlines": outlines},
+                       "default_electronics": electronics_placement(default),
+                       "electronics_spec": read_yaml(ROOT / "design/electronics.yaml")["c4_placement"],
+                       "electronics_floor": read_yaml(ROOT / "design/orbit40-test.yaml")["sensor_case_floor_mm"],
+                       "cad_outlines": outlines, "cad_meshes": meshes,
+                       "switch_cutout": read_yaml(design / "case.yaml")["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")
@@ -207,6 +247,12 @@ def editor(design, output, shape=None, outlines=None):
                          ("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
                          ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):
         html = html.replace(marker, (scripts / name).read_text(encoding="utf-8"))
+    # Without an engine (e.g. Python unit tests) the same editor still supports 2D.
+    view_scripts = [scripts/"studio-view.js"]
+    if engine is not None:
+        view_scripts[:0] = [engine, scripts/"shape-scene.js"]
+    studio = "\n".join("<script>"+p.read_text(encoding="utf-8")+"</script>" for p in view_scripts)
+    html = html.replace("__STUDIO_JS__", studio)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(html, encoding="utf-8")
 
@@ -220,7 +266,7 @@ def main():
     args = p.parse_args()
     if args.command == "editor":
         out = args.output or ROOT / "generated" / "calibration.html"
-        editor(args.design, out)
+        editor(args.design, out, engine=engine_bundle())
         print(out)
     elif args.command == "example":
         out = args.output or args.input or ROOT / "generated/keyboard-shape.json"

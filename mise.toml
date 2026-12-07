@@ -32,7 +32,7 @@ description = "左右の配列試作プレートを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate"
 
 [tasks.calibrate]
-description = "配列キャリブレーションHTMLを生成"
+description = "統合設計エディターHTMLを生成"
 run = "sh scripts/run-container.sh python -m scripts.candidate editor"
 
 [tasks."calibrate:apply"]
@@ -58,10 +58,6 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."cad:orbit-support"]
 description = "Orbit 40mmの3点支持テスト片を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.orbit_support"
-
-[tasks."calibrate:3d"]
-description = "3D形状調整HTMLを生成"
-run = "sh scripts/run-container.sh python -m scripts.shape_preview"
 
 [tasks."cad:trial-c"]
 description = "試作Cの配列プレートSTL/STEPを生成"
@@ -98,5 +94,5 @@ description = "C4筐体の収容確認用CADを生成（製造用ではない）
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"
 
 [tasks.pages]
-description = "生成済みのC4 CADと2D・3DエディターをGitHub Pagesと同じ構成にまとめる"
+description = "生成済みのC4 CADと統合エディターをGitHub Pagesと同じ構成にまとめる"
 run = "sh scripts/run-container.sh python -m scripts.pages"

@@ -41,7 +41,7 @@ mise run preview
 
 ## 配列キャリブレーション
 
-[ブラウザで配列エディターを開く](https://yattn.github.io/keyboard/)（GitHub Pages）。編集・JSON保存・実寸印刷ができる。登録モデルを開くと、CADが出力した外周が画面と実寸印刷に入る。編集した案はブラウザに保存される。GitHub上で再生成する手順は [C4の筐体収容確認CAD](#c4の筐体収容確認cad) を参照。
+[ブラウザで配列エディターを開く](https://yattn.github.io/keyboard/)（GitHub Pages）。編集・JSON保存・実寸印刷ができる。公開版には同じ編集状態で2D・3D外形プレビュー・生成CADを切り替える表示タブがある。生成CADは登録案と一致する場合だけ表示し、部品レイヤーとダウンロードを提供する。旧個別URLは統合画面の対応タブに転送する。登録モデルを開くと、CADが出力した外周が画面と実寸印刷に入る。編集した案はブラウザに保存される。GitHub上で再生成する手順は [C4の筐体収容確認CAD](#c4の筐体収容確認cad) を参照。
 
 ローカルで使う場合：
 
@@ -63,9 +63,9 @@ mise run cad:trial
 
 ## 3D形状調整
 
-[Web版3D形状調整](https://yattn.github.io/keyboard/shape.html)では、登録モデルの筐体をCAD生成済みのSTLで表示する。「内部部品」でPCB・電池・BMP Boost・USBの挿入範囲を確認できる。ケース寸法やキー位置を編集すると外形プレビューに切り替わる。2Dと共通のJSON・自動保存状態・名前付き保存案を使う。旧配列JSONも読み込める。
+[Web版3D形状調整](https://yattn.github.io/keyboard/?view=3d)は統合エディターの3Dタブ。外形・寸法・PALM底打ちを確認し、精密な収容確認には生成CADタブを使う。
 
-ローカルでは `mise run env` のあと、`mise run calibrate:3d` で `generated/shape.html` を生成する。詳しくは [3D形状調整](docs/shape-preview.md)を参照。
+ローカルでも `mise run env` のあと、`mise run calibrate` で `generated/calibration.html` を生成する。詳しくは [3D形状調整](docs/shape-preview.md)を参照。
 
 ## 配列試作 C（暫定標準）
 
@@ -124,10 +124,14 @@ mise run cad:plate
 
 ## C4の筐体収容確認CAD
 
-[C4の収容確認CADをブラウザで開く](https://yattn.github.io/keyboard/cad.html)。左右のプレート・底板・部品包絡を切り替え、外寸を確認できる。個別STL、組立STEP、検証結果、生成時の配列・寸法JSONを保存できる。
+[C4の収容確認CADをブラウザで開く](https://yattn.github.io/keyboard/?view=cad)。左右のプレート・底板・部品包絡を切り替え、外寸を確認できる。個別STL、組立STEP、検証結果、生成時の配列・寸法JSONを保存できる。
 
 1. 標準C4は [Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) で `main` の成功した実行を開く。手動で再生成するときは **Run workflow** で入力を空にする。
 2. 編集案を生成するには、エディターの **JSON保存** で得たファイルを対象ブランチにコミットする。**Run workflow** でそのブランチを選び、`shape` にJSONのリポジトリ内パスを入れる。高さ20 mm・40 mm球・球の露出25 mm・等しい外周余白が基準。生成時に干渉と開口を検査する。
 3. 実行結果の **c4-integration-cad** からSTL・STEP・組立STEP・設計JSON・検証結果をダウンロードする。**c4-editors** には同じ出力から組み立てたプレビュー一式が入る。ZIPを展開し、そのディレクトリで `python3 -m http.server 8000` を実行すると `http://localhost:8000/` を開ける。Pagesには `main` の標準C4を公開する。
 
 ローカルでは `mise run cad:c4-integration` で生成し、`mise run pages` でPagesと同じ構成にまとめる。暫定寸法は [統合設計と未確定事項](docs/c4-integration.md) を参照。
+
+共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。公開版の統合エディターでは「電子部品を編集（内部表示）」を有効にすると2Dでドラッグ、2D/3Dで座標・回転・コンスルー間隔を数値編集できる。必要な筐体・PCB包絡をCAD再生成時に追加する。手前輪郭・外接寸法・干渉制約を満たさなければ生成を停止する。編集プレビューの破線は収容候補で、完成形状ではない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。
+
+左右ケース間隔は共通の `dimensions.gap` で編集する（旧 `candidate.view.gap` は形式互換用で表示には使わない）。標準C4と変更済みJSONのCAD生成・統合エディター読込をCIで検証する。

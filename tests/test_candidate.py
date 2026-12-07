@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import extract_candidate, load_candidate, initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate
+from scripts.candidate import extract_candidate, load_candidate, initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate, electronics_placement, validate_shape
 from scripts.layout import ROOT
 
 
@@ -58,6 +58,23 @@ class CandidateTests(unittest.TestCase):
         palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
         self.assertEqual([(p["x"], p["y"], p["width"], p["height"], p["angle"]) for p in palms],
                          [(8, 83.5, 28, 20, 0), (87.25, 83.5, 28, 20, 0)])
+
+    def test_electronics_placement(self):
+        data = default_shape(self.design)
+        expected = electronics_placement(data)
+        self.assertEqual(expected["battery"], {"x": 75, "y": 68, "angle": 0})
+        self.assertEqual(expected["controller"], {"x": -28, "y": 38.5, "angle": 0, "header_gap": 2.5})
+        del data["electronics"]
+        self.assertEqual(electronics_placement(data), expected)
+        data["electronics"] = copy.deepcopy(expected)
+        data["electronics"]["controller"]["angle"] = 12.5
+        validate_shape(data, self.design)
+        data["electronics"]["controller"]["header_gap"] = 0
+        with self.assertRaisesRegex(ValueError, "header_gap"):
+            validate_shape(data, self.design)
+        data["electronics"] = None
+        with self.assertRaisesRegex(ValueError, "electronics"):
+            validate_shape(data, self.design)
 
     def test_common_shape_input(self):
         path = ROOT / 'trials/balanced-C.json'

@@ -43,9 +43,8 @@ jobs:
         run: |
           python3 tests_js/browser_smoke.py
           python3 tests_js/mobile_smoke.py
-      - name: Generate 3D shape editor
+      - name: Unified editor 3D and persistence tests
         run: |
-          sh scripts/run-container.sh python -m scripts.shape_preview
           node --test tests_js/test_shape.cjs
           python3 tests_js/shape_smoke.py
           python3 tests_js/shared_smoke.py
@@ -143,8 +142,24 @@ jobs:
       - name: Stage public editors and CAD viewer
         run: |
           sh scripts/run-container.sh python -m scripts.pages
-          node --check generated/pages/cad-viewer.js
+          node --check scripts/studio-view.js
+          node --check scripts/shape-scene.js
           python3 tests_js/c4_pages_smoke.py
+      - name: Edited C4 round trip
+        if: inputs.shape == ''
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("trials/fan-C4.json").read_text())
+          data["electronics"]["controller"]["x"] -= 2
+          data["dimensions"]["gap"] += 5
+          data["palm_caps"] = {"left": "D", "right": "D"}
+          Path("generated/edited-c4.json").write_text(json.dumps(data))
+          PY
+          KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration --input generated/edited-c4.json --output generated/edited-c4
+          sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --output generated/edited-pages
+          python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4
       - name: Upload editor and CAD preview
         uses: actions/upload-artifact@v4
         with:

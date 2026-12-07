@@ -819,4 +819,9 @@
     "left": "C",
     "right": "C"
   }
+,
+  "electronics": {
+    "battery": {"x": 75, "y": 68, "angle": 0},
+    "controller": {"x": -28, "y": 38.5, "angle": 0, "header_gap": 2.5}
+  }
 }
