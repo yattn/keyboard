@@ -50,8 +50,14 @@ function createStudioView(boot, edit) {
     const slider=document.createElement("input");
     slider.type="range";slider.min=lo;slider.max=hi;slider.step=".1";
     slider.setAttribute("aria-label",label+" mm");
-    slider.addEventListener("input",()=>{input.value=slider.value});
-    slider.addEventListener("change",()=>input.dispatchEvent(new Event("change")));
+    let before;
+    slider.addEventListener("input",()=>{
+      before??=edit.read();
+      edit.previewDimensions({...edit.read().dimensions,[key]:slider.valueAsNumber});refresh();
+    });
+    function commit(){if(before){const saved=before;before=null;edit.commitPreview(saved)}}
+    slider.addEventListener("change",commit);
+    slider.addEventListener("blur",commit);
     input.parentElement.append(slider);
     inputs.set(key, {input,slider});
   }
@@ -176,7 +182,7 @@ function createStudioView(boot, edit) {
     const boxes=boot.electronics_spec&&draft.electronics
       ? ["left","right"].filter(side=>draft.candidate.parts.some(p=>p.side===side)).flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
           boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side)) : null;
-    $("electronics-warning").textContent=boxes?.some(p=>p.side==="right")?S.electronicsWarnings(boxes.filter(p=>p.side==="right"),
+    $("electronics-warning").textContent=boxes?.length?S.electronicsWarnings(boxes.filter(p=>p.side===boxes[0].side),
       boot.electronics_spec,boot.electronics_floor,draft.dimensions.height).join(" / "):"";
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";

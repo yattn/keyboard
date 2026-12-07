@@ -259,16 +259,24 @@ function previewModel(boot,candidate,dims,electronics){
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
     if(raw.halves.some(h=>h.members.filter(designer.keys).length>24))warnings.push("片側4×6マトリクスの容量を超過");
   }
-  let outlines=exact;
+  let outlines=exact,innerOutlines;
   if(c4&&bay&&e&&electronics){
     const axis=boot.mirror_axis;
     const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]);
     const base=envelope(points,dims);
+    if(boot.standard_shape){
+      const std=boot.standard_shape,sp=std.candidate.parts;
+      const ref=envelope(footprints(sp.filter(p=>p.side==="right")).concat(footprints(sp.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]),std.dimensions);
+      const front=poly=>poly.flatMap((p,i)=>{const q=poly[(i+1)%poly.length],y=bay.protected_front_y_mm;return [...(p[1]>=y?[p]:[]),...((p[1]>=y)!==(q[1]>=y)?[[p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1]),y]]:[])]});
+      const a=front(base),b=front(ref);
+      if(!a.length||!b.length||a.some(p=>!inside(p,b))||b.some(p=>!inside(p,a)))warnings.push("C4の保護された手前輪郭が変更されています");
+    }
     let right=union(base,bay.outer_xy_mm)||base;
     const bounds0=bounds(base),limit=bay.protected_front_y_mm;
     // Use inner and PCB footprint containment to match the CAD growth trigger.
-    const inner=union(envelope(points,{side:dims.side-2,front:dims.front-2,back:dims.back-2}),bay.inner_xy_mm);
-    const pcb=union(envelope(points,{side:dims.side-2.5,front:dims.front-2.5,back:dims.back-2.5}),bay.pcb_xy_mm);
+    const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
+    let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?union(inset(2),bay.inner_xy_mm):null;
+    let pcb=inner?union(inset(2.5),bay.pcb_xy_mm):null;
     if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
       const guides=expansionGuides(electronics,e,axis,"right",2);
       for(const g of guides){
@@ -280,12 +288,18 @@ function previewModel(boot,candidate,dims,electronics){
         if(!next||bb.x0<bounds0.x0-1e-6||bb.x1>bounds0.x1+1e-6||bb.y0<bounds0.y0-1e-6||bb.y1>bounds0.y1+1e-6||pts.some(p=>p[1]>=limit&&!inside(p,right))){
           warnings.push(g.kind==="battery"?"電池の収容領域が許容外":"マイコンの収容領域が許容外");continue;
         }
-        right=next;
+        const insetGuide={...g,width:g.width-4,height:g.height-4};
+        const nextInner=union(inner,designer.corners(insetGuide));
+        const nextPCB=g.kind==="controller"?union(pcb,requiredPts):pcb;
+        if(!nextInner||!nextPCB){warnings.push("収容領域が連結していません");continue;}
+        right=next;inner=nextInner;pcb=nextPCB;
       }
     }
+    if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
     if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
+  for(const h of model.halves)h.innerOutline=innerOutlines?.[h.side];
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor??1.2;
   model.plateThickness=boot.plate_thickness??1.5;
   return model;

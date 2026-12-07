@@ -91,7 +91,7 @@ const ShapeView = (() => {
     return [Math.min(...xs), Math.max(...xs)];
   }
 
-  function body(group, half, model, mat, section, electronics = false, layers = null) {
+  function body(group, half, model, mat, section, layers = null) {
     const show=name=>!layers||layers.has(name);
     const { d } = model;
     const x = (half.x0 + half.x1) / 2;
@@ -104,7 +104,7 @@ const ShapeView = (() => {
     const floor=model.electronicsFloor;
     if(show("bottom")){
       group.add(extrude(half.outline,floor,0,mat.floor));
-      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,border(2)));
+      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(2)));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
@@ -129,7 +129,7 @@ const ShapeView = (() => {
         const [baseL, baseR] = span(half.outline);
         if(show("bottom"))strip(baseL, baseR, 0, floor);
         const [wallL, wallR] = span(half.outline);
-        const [innerL, innerR] = span(border(2));
+        const [innerL, innerR] = span(half.innerOutline||border(2));
         if(show("bottom")){
           strip(wallL, innerL, floor, plateBase);
           strip(innerR, wallR, floor, plateBase);
@@ -305,7 +305,7 @@ const ShapeView = (() => {
           continue;
         }
         {
-          body(group, half, model, this.materials, section, Boolean(model.electronicsBoxes), layers);
+          body(group, half, model, this.materials, section, layers);
           if (model.electronicsBoxes) {
             for (const b of model.electronicsBoxes.filter(p=>p.side===half.side)) {
               if (b.z1<=b.z0) continue;

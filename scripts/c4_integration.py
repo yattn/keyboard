@@ -228,7 +228,17 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     aw, al, ah = e["usb_access_mm"]
     usb_center_z = low-uh/2
     access = bmp_pose*box_at(0, -al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
-    sockets = [part for key in keys for part in socket_envelopes(key, pcb_bottom, e)]
+    socket_groups = [socket_envelopes(key, pcb_bottom, e) for key in keys]
+    sockets = [part for group in socket_groups for part in group]
+    for i, group in enumerate(socket_groups):
+        for item in group:
+            empty(item, bottom, "socket meets case")
+            if unit is not None:
+                empty(item, unit, "socket meets sensor unit")
+                empty(item, sphere, "socket meets ball")
+            for other in socket_groups[i+1:]:
+                for obstacle in other:
+                    empty(item, obstacle, "socket envelopes overlap")
     mx = [switch_box(key, 15.6, pcb_top, deck.bounding_box().min.Z) for key in keys]
     top_pins = []
     for x in (-7.62, 7.62):
@@ -325,6 +335,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             raise ValueError("PCB keepout does not cover the ball or sensor")
 
     result = {}
+    usb_accesses = {}
     report = {"status": "clearance CAD only; do not print for assembly",
               "case_height_mm": h, "floor_mm": floor, "nominal_wall_mm": wall,
               "plate_mm": s.thickness, "ball_center_z_mm": g["ball_center_z"],
@@ -352,6 +363,21 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         pcb_outline = outline(parts, axis, d["side"]-wall-.5, side, clearance)
         extensions = case_extensions(outer, inner, pcb_outline, bay, axis, side, e, wall)
         old_deck = prism(outer, deck_z, s.thickness)
+        standard = default_shape(design)
+        reference_parts, _ = validate_shape(standard, design)
+        front_reference = prism(outline(reference_parts, axis, standard["dimensions"]["side"], side, clearance), deck_z, s.thickness)
+        bb = old_deck.bounding_box()
+        rb = front_reference.bounding_box()
+        cut_y = -bay["protected_front_y_mm"]
+        min_y = min(bb.min.Y, rb.min.Y)
+        min_x, max_x = min(bb.min.X, rb.min.X), max(bb.max.X, rb.max.X)
+        if min_y < cut_y:
+            front = Pos((min_x+max_x)/2, (min_y+cut_y)/2, deck_z+s.thickness/2)*Box(max_x-min_x+2, cut_y-min_y, s.thickness)
+            a, b = old_deck & front, front_reference & front
+            av, bv = (a.volume if a is not None else 0), (b.volume if b is not None else 0)
+            common = volume_intersection(a,b) if a is not None and b is not None else 0
+            if abs(av+bv-2*common) > 1e-5:
+                raise ValueError("case changes protected C4 front contour")
         deck = region(outer, bay["outer_xy_mm"], extensions["outer"], axis, side, deck_z, s.thickness)
         wire = deck.faces().sort_by(Axis.Z)[-1].outer_wire()
         perimeter = [[p.X, -p.Y] for p in (edge @ 0 for edge in wire.order_edges())]
@@ -366,6 +392,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                      axis, side, pcb_bottom, pcb_top-pcb_bottom)
         if side == "right":
             pcb -= pcb_cut
+        check_solid(pcb, pcb.volume, s)
         wall_shape = outside-cavity-floor_shape
         empty(pcb, wall_shape, "PCB meets case wall")
         bottom = outside - cavity
@@ -402,6 +429,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             bottom, deck, wall_shape, cavity, outside, sphere if side == "right" else None,
             unit if side == "right" else None)
+        usb_accesses[side] = references["usb-access"]
         expected -= placement["usb_opening_volume_mm3"]+placement["battery_opening_volume_mm3"]
         check_solid(bottom, expected, s)
         empty(deck, bottom, "top and bottom overlap")
@@ -421,6 +449,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                         "outer_xy_mm": perimeter, "added_area_mm2": added_area,
                         "automatic_extensions": {name: len(items) for name, items in extensions.items()},
                         "placement": placement}
+    shift = result["c4-left-plate"].bounding_box().max.X-result["c4-right-plate"].bounding_box().min.X+d["gap"]
+    for part in ("plate", "bottom"):
+        empty(usb_accesses["left"], Pos(shift,0,0)*result[f"c4-right-{part}"], "USB access meets opposite case")
+        empty(Pos(shift,0,0)*usb_accesses["right"], result[f"c4-left-{part}"], "USB access meets opposite case")
     return result, report
 
 

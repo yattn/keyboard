@@ -25,10 +25,9 @@ function notice(t){$("notice").textContent=t}
 function part(id){return data.parts.find(p=>p.id===id)}
 function act(){return part(active)||data.parts.find(p=>selected.has(p.id))}
 let offsets={left:0,right:0};
-function updateOffsets(){
+function updateOffsets(model=preview()){
  // Freeze the displayed coordinate frame during a drag.
  if(drag)return;
- const model=preview();
  const left=model.halves.find(h=>h.side==="left"),right=model.halves.find(h=>h.side==="right");
  offsets={left:0,right:left&&right?right.dx-left.dx:0};
 }
@@ -83,9 +82,9 @@ function refreshVariants(){
  }
 }
 function bounds(side=null){
- updateOffsets();
+ const model=preview();updateOffsets(model);
  const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
- const outlines=Object.fromEntries(preview().halves.map(h=>[h.side,h.outline]));
+ const outlines=Object.fromEntries(model.halves.map(h=>[h.side,h.outline]));
  for(const [half,points] of Object.entries(outlines)){
   if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
  }
@@ -170,12 +169,12 @@ function drawCaseOutline(root,side,points,print=false){
   "stroke-width":print?.25:.5,"pointer-events":"none"},root);
 }
 function draw(){
- updateOffsets();
+ const model=preview();updateOffsets(model);
  drawing.replaceChildren();
  const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  const show=name=>!studio||studio.visibleLayer(name);
  const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
- const visibleOutline=Object.fromEntries(preview().halves.map(h=>[h.side,h.outline]));
+ const visibleOutline=Object.fromEntries(model.halves.map(h=>[h.side,h.outline]));
  if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
  if(showElectronics&&!outlines&&visibleOutline&&(show("plate")||show("bottom"))){
   for(const side of ["left","right"])for(const guide of ShapeModel.expansionGuides(electronics,boot.electronics_spec,axis,side,2)){
@@ -517,6 +516,10 @@ window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice
 studio=createStudioView(boot,{
    read:snapshot,
    dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)},true),
+   previewDimensions:next=>{dimensions=ShapeModel.dimensions(next);draw()},
+   commitPreview:before=>{remember(before);expand();render()},
+   previewElectronics:next=>{electronics=ShapeModel.electronicsPlacement(next);draw()},
+   cancelPreview:before=>{setShape(before);expand();render()},
    electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)},true),
    trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.read(boot.standard_shape??project.defaults));data.view=view},true);
      else if(boot.trials[id])importShape(boot.trials[id])},
