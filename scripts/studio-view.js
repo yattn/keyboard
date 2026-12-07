@@ -18,6 +18,7 @@ function createStudioView(boot, edit) {
     "ref-top-pins": "端子", "ref-ball": "球"
   };
   const layers = new Set(["plate", "bottom", "ref-caps", "ref-ball"]);
+  let previousLayers;
   const layerInputs = new Map();
   const cadOnly = new Set(["ref-pcb","ref-sockets","ref-switches","ref-top-pins"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
@@ -85,9 +86,10 @@ function createStudioView(boot, edit) {
   $("electronics-kind").addEventListener("change",()=>selectElectronic(electronicKind()));
   $("electronics-visible").addEventListener("change",()=>{
     if(electronicsVisible()){
+      previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
       layers.delete("plate");layers.delete("ref-caps");
-    }
+    }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });
   $("electronics-reset").addEventListener("click",()=>edit.electronics(boot.default_electronics));
@@ -134,7 +136,7 @@ function createStudioView(boot, edit) {
   }
 
   function updateMetrics(draft) {
-    const rows=[], warnings=[], mm=n=>n.toFixed(2)+" mm";
+    const rows=[], warnings=[...(model.warnings||[])], mm=n=>n.toFixed(2)+" mm";
     for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
     if(model.ball){
@@ -171,18 +173,22 @@ function createStudioView(boot, edit) {
         if(value!==undefined)input.value=value;
       }
     }
-    const boxes=(electronicsVisible()||electronicLayers.some(visibleLayer))&&boot.electronics_spec
-      ? ["left","right"].flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
+    const boxes=boot.electronics_spec&&draft.electronics
+      ? ["left","right"].filter(side=>draft.candidate.parts.some(p=>p.side===side)).flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
           boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side)) : null;
-    $("electronics-warning").textContent=boxes?S.electronicsWarnings(boxes.filter(p=>p.side==="right"),
+    $("electronics-warning").textContent=boxes?.some(p=>p.side==="right")?S.electronicsWarnings(boxes.filter(p=>p.side==="right"),
       boot.electronics_spec,boot.electronics_floor,draft.dimensions.height).join(" / "):"";
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
-    $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。橙の破線は必要収容領域の候補（実際の追加形状はCAD生成時に確定）。印刷は従来どおり全キーを出力します。":"";
+    $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。外周は近似プレビュー。橙の破線は必要収容領域、正確な形状はCAD再生成で確定。印刷は従来どおり全キーを出力します。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
-    model = S.layout(draft.candidate.parts,draft.dimensions,boot.mirror_axis,
-      S.previewOutlines(boot,draft.candidate,draft.dimensions));
+    model = S.previewModel(boot,draft.candidate,draft.dimensions,draft.electronics);
+    const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));
+    const sectionInput=$("studio-section");
+    if(showBoxes||!visibleLayer("ref-ball")||!model.ball)sectionInput.checked=false;
+    sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ball;
+    $("studio-download-panel").hidden=!boot.cad_meshes||!matching||!Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key]);
     updateMetrics(draft);
     if (mode === "2d") return;
     const cadMatches = matching && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key]);
@@ -217,10 +223,9 @@ function createStudioView(boot, edit) {
     }
     canvas.hidden = false;
     $("studio-guides").hidden = false;
-    if(mode==="3d"&&boxes){model.electronicsBoxes=boxes.filter(b=>visibleLayer(boxLayer(b.name)));
+    if(mode==="3d"&&showBoxes){model.electronicsBoxes=boxes.filter(b=>visibleLayer(boxLayer(b.name)));
       model.electronicsFloor=boot.electronics_floor;}
-    const section = mode === "3d" && !boxes && visibleLayer("ref-ball") && $("studio-section").checked && Boolean(model.ball);
-    $("studio-section").disabled=Boolean(boxes)||!visibleLayer("ref-ball")||!model.ball;
+    const section = mode === "3d" && !showBoxes && visibleLayer("ref-ball") && $("studio-section").checked && Boolean(model.ball);
     if(side!=="both"&&!model.halves.some(h=>h.side===side))side="both";
     const focus = section ? "right" : side;
     for(const b of stage.querySelectorAll("[data-studio-camera]"))b.disabled=section&&b.dataset.studioCamera!=="front";
@@ -235,7 +240,7 @@ function createStudioView(boot, edit) {
     updateMetrics(draft);
     status.textContent = mode === "cad"
       ? (viewer.bounds.isEmpty() ? "表示する部品を選択してください。" : "生成CAD · 寸法包絡（製造用ではありません）")
-      : viewer.bounds.isEmpty()?"表示する部品を選択してください。":boxes?"編集中 · 電子部品の寸法包絡":"編集中 · 外形プレビュー";
+      : viewer.bounds.isEmpty()?"表示する部品を選択してください。":showBoxes?"編集中 · 電子部品の寸法包絡":"編集中 · 外形プレビュー";
   }
 
   function select(next) {
@@ -244,6 +249,7 @@ function createStudioView(boot, edit) {
       button.setAttribute("aria-pressed", String(button.dataset.studioView === mode));
     $("stage").hidden = mode !== "2d";
     stage.hidden = mode === "2d";
+    edit.viewChanged(mode!=="2d");
     if (mode === "2d") {
       canvas.hidden = true;
       edit.resize2D();

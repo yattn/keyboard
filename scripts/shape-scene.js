@@ -100,26 +100,17 @@ const ShapeView = (() => {
       u + (x - u) * 2 * inset / half.width,
       v + (y - v) * 2 * inset / half.depth,
     ]);
-    const plateBase = d.height - 1.6;
-    if (electronics && show("bottom")) {
-      const floor=model.electronicsFloor;
+    const plateBase = d.height - model.plateThickness;
+    const floor=model.electronicsFloor;
+    if(show("bottom")){
       group.add(extrude(half.outline,floor,0,mat.floor));
       group.add(extrude(half.outline,plateBase-floor,floor,mat.case,border(2)));
-    } else if (!electronics && show("bottom")) {
-    const footRings = [
-      { points: border(.95), height: 0 },
-      { points: half.outline, height: 1 },
-      { points: half.outline, height: 2.05 },
-      { points: border(.35), height: 2.5 },
-    ];
-    group.add(makeMesh(profile(footRings), mat.floor));
-    group.add(extrude(border(.35), plateBase - 2.5, 2.5, mat.case, border(2.1)));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && S.ballOpening(model, plateBase, d.height);
     const hole = ball && S.circle(ball.x, ball.y, holeRadius);
-    if(show("plate"))group.add(extrude(half.outline, 1.6, plateBase, mat.deck, hole));
+    if(show("plate"))group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
 
     if (ball) {
       const bezelTop = d.height + 1.3;
@@ -135,13 +126,13 @@ const ShapeView = (() => {
           group.add(plane);
         };
         const span = points => sectionSpan(points, ball.y);
-        const [baseL, baseR] = span(border(.95));
-        if(show("bottom"))strip(baseL, baseR, 0, 2.5);
-        const [wallL, wallR] = span(border(.35));
-        const [innerL, innerR] = span(border(2.1));
+        const [baseL, baseR] = span(half.outline);
+        if(show("bottom"))strip(baseL, baseR, 0, floor);
+        const [wallL, wallR] = span(half.outline);
+        const [innerL, innerR] = span(border(2));
         if(show("bottom")){
-          strip(wallL, innerL, 2.5, plateBase);
-          strip(innerR, wallR, 2.5, plateBase);
+          strip(wallL, innerL, floor, plateBase);
+          strip(innerR, wallR, floor, plateBase);
         }
         const [deckL, deckR] = span(half.outline);
         if(show("plate")){

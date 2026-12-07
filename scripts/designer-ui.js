@@ -28,11 +28,11 @@ let offsets={left:0,right:0};
 function updateOffsets(){
  // Freeze the displayed coordinate frame during a drag.
  if(drag)return;
- const model=ShapeModel.layout(data.parts,dimensions,axis,
-   ShapeModel.previewOutlines(boot,data,dimensions));
+ const model=preview();
  const left=model.halves.find(h=>h.side==="left"),right=model.halves.find(h=>h.side==="right");
  offsets={left:0,right:left&&right?right.dx-left.dx:0};
 }
+function preview(){return ShapeModel.previewModel(boot,data,dimensions,electronics)}
 function dx(side){return offsets[side]}
 function worldPart(p){return {...p,x:p.x+dx(p.side)}}
 function element(tag,attrs,parent){
@@ -48,7 +48,8 @@ function persist(){
  try{project.save(snapshot(),variants);storageOK=true;return true}
  catch(e){storageOK=false;notice(e.message);return false}
 }
-function trimSelection(){selected=new Set([...selected].filter(id=>part(id)));if(!part(active))active=[...selected][0]||null;if(guideIndex!==null&&guideIndex>=data.guides.length)guideIndex=null}
+function visiblePart(p){return p&&(!studio||studio.visibleLayer(p.kind==="ball"?"ref-ball":"ref-caps"))}
+function trimSelection(){selected=new Set([...selected].filter(id=>visiblePart(part(id))));if(!selected.has(active))active=[...selected][0]||null;if(guideIndex!==null&&guideIndex>=data.guides.length)guideIndex=null}
 function remember(before){
  if(JSON.stringify(before)!==JSON.stringify(snapshot())){undo.push(before);if(undo.length>100)undo.shift();redo=[];persist()}
 }
@@ -62,9 +63,9 @@ function perSide(fn){
 }
 function sync(){if($("mirror").checked&&act())M.sync(data.parts,[...selected],axis,act().side)}
 function select(id,shift=false){
- const p=part(id);if(!p)return;
+ const p=part(id);if(!visiblePart(p))return;
  const mode=$("mode").value;
- const ids=data.parts.filter(q=>q.side===p.side&&(q.id===id||
+ const ids=data.parts.filter(q=>visiblePart(q)&&q.side===p.side&&(q.id===id||
    mode==="column"&&p.column!==null&&q.column===p.column||
    mode==="row"&&p.row!==null&&q.row===p.row||
    mode==="group"&&p.group&&q.group===p.group)).map(q=>q.id);
@@ -84,11 +85,11 @@ function refreshVariants(){
 function bounds(side=null){
  updateOffsets();
  const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
- if(outlines)for(const [half,points] of Object.entries(outlines)){
+ const outlines=Object.fromEntries(preview().halves.map(h=>[h.side,h.outline]));
+ for(const [half,points] of Object.entries(outlines)){
   if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
  }
- if(studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(studio.visibleLayer))for(const half of ["left","right"].filter(h=>!side||h===side))
+ if(studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(studio.visibleLayer))for(const half of ["left","right"].filter(h=>(!side||h===side)&&data.parts.some(p=>p.side===h)))
   pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half).map(worldPart));
  if($("showGuides").checked)for(const g of data.guides.filter(g=>!side||g.side===side)){const r=g.kind==="reach"?g.radius:2;pts.push({x:g.x+dx(g.side),y:g.y,width:2*r||1,height:2*r||1,angle:0})}
  const b=M.bounds(pts);return {x:b.x-15,y:b.y-20,w:b.w+30,h:b.h+35};
@@ -174,7 +175,7 @@ function draw(){
  const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  const show=name=>!studio||studio.visibleLayer(name);
  const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
- const visibleOutline=showElectronics?ShapeModel.previewOutlines(boot,data,dimensions):outlines;
+ const visibleOutline=Object.fromEntries(preview().halves.map(h=>[h.side,h.outline]));
  if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
  if(showElectronics&&!outlines&&visibleOutline&&(show("plate")||show("bottom"))){
   for(const side of ["left","right"])for(const guide of ShapeModel.expansionGuides(electronics,boot.electronics_spec,axis,side,2)){
@@ -194,7 +195,7 @@ function draw(){
  if($("showGuides").checked)for(const [i,g] of data.guides.entries())drawGuide(drawing,g,i);
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
  for(const p of data.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
- if(showElectronics)for(const side of ["left","right"]){
+ if(showElectronics)for(const side of ["left","right"].filter(h=>data.parts.some(p=>p.side===h))){
   const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side);
   for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name)&&show(studio.boxLayer(p.name)))){
    const active=studio.electronicKind()===b.kind,main=["battery","board"].includes(b.name),color=b.kind==="battery"?"#ffe500":"#009dff";
@@ -224,7 +225,7 @@ function render(){
   const button=document.createElement("button");
   button.textContent=p.id+" · "+(p.kind==="ball"?"Ø"+p.diameter:kindNames[p.kind])+(p.pair?" ↔":"");
   button.style.setProperty("--part-color",colors[p.kind]);
-  button.setAttribute("aria-pressed",String(selected.has(p.id)));
+  button.disabled=!visiblePart(p);button.setAttribute("aria-pressed",String(selected.has(p.id)));
   button.classList.toggle("bad",bad.has(p.id));
   button.onclick=e=>{select(p.id,e.shiftKey||touchMulti);render()};
   list.append(button);
@@ -294,7 +295,7 @@ function movePointer(e){
  if(drag.kind==="electronic"){
   electronics=ShapeModel.moveElectronics(drag.electronicBefore.electronics,drag.part,drag.side,
     snap(at.x-drag.start.x),snap(at.y-drag.start.y));
-  draw();return;
+  draw();studio?.refresh();return;
  }
  data=M.clone(drag.before);
  if(drag.kind==="guide"){const g=data.guides[drag.index];g.x=M.round(g.x+snap(at.x-drag.start.x));g.y=M.round(g.y+snap(at.y-drag.start.y))}
@@ -309,7 +310,7 @@ function finish(e,cancel=false){
  if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;
  if(d.kind==="box"&&!cancel){
   const x=Math.min(d.start.x,d.end.x),y=Math.min(d.start.y,d.end.y),w=Math.abs(d.start.x-d.end.x),h=Math.abs(d.start.y-d.end.y);
-  selected=d.prior;if(w>.3||h>.3)for(const p of data.parts){const q=worldPart(p);if(q.x>=x&&q.x<=x+w&&q.y>=y&&q.y<=y+h)selected.add(p.id)}
+  selected=d.prior;if(w>.3||h>.3)for(const p of data.parts.filter(visiblePart)){const q=worldPart(p);if(q.x>=x&&q.x<=x+w&&q.y>=y&&q.y<=y+h)selected.add(p.id)}
   active=[...selected][0]||null;
  }else if(d.electronicBefore){if(cancel)setShape(d.electronicBefore);else{remember(d.electronicBefore);expand()}}
  else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(snapshot(d.before));expand()}catch(err){data=d.before;notice(err.message)}}}
@@ -469,8 +470,8 @@ on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)cha
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
 on("print",()=>{
  const area=$("printArea");area.replaceChildren();
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
- for(const side of ["left","right"]){
+ const outlines=Object.fromEntries(preview().halves.map(h=>[h.side,h.outline]));
+  for(const side of ["left","right"]){
   const ps=data.parts.filter(p=>p.side===side);if(!ps.length)continue;
   const guideBounds=$("showGuides").checked?data.guides.filter(g=>g.side===side).map(g=>({x:g.x,y:g.y,width:Math.max(6,2*g.radius),height:Math.max(6,2*g.radius),angle:0})):[];
   const caseBounds=outlines?.[side].map(([x,y])=>({x,y,width:0,height:0,angle:0}))||[];
@@ -490,11 +491,12 @@ on("print",()=>{
 });
 document.addEventListener("keydown",e=>{
  if(e.key==="Escape"){setTool(null);$("menu").hidden=true;return}
- if(e.target.matches("input,textarea,select,[contenteditable]")||drag||studio?.in3D()&&e.target.closest("#studio-stage"))return;
+ if(e.target.matches("input,textarea,select,[contenteditable]")||drag)return;
  const key=e.key.toLowerCase();
  if((e.ctrlKey||e.metaKey)&&key==="z"){e.preventDefault();e.shiftKey?redoIt():undoIt();return}
  if((e.ctrlKey||e.metaKey)&&key==="y"){e.preventDefault();redoIt();return}
- if((e.ctrlKey||e.metaKey)&&key==="d"){e.preventDefault();$("duplicate").click();return}
+ if(studio?.in3D())return;
+  if((e.ctrlKey||e.metaKey)&&key==="d"){e.preventDefault();$("duplicate").click();return}
  if(e.key==="Delete"){e.preventDefault();if(guideIndex!==null)$("deleteGuide").click();else $("delete").click();return}
  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
  if(dirs[e.key]&&selected.size){e.preventDefault();const n=e.shiftKey?1:Number($("snap").value)||.1,[x,y]=dirs[e.key];change(()=>{M.move(data.parts,[...selected],x*n,y*n);sync()},true)}
@@ -516,10 +518,11 @@ studio=createStudioView(boot,{
    read:snapshot,
    dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)},true),
    electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)},true),
-   trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.defaults);data.view=view},true);
+   trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.read(boot.standard_shape??project.defaults));data.view=view},true);
      else if(boot.trials[id])importShape(boot.trials[id])},
    resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions}},true),
-   redraw2D:()=>draw(),
+   redraw2D:()=>{trimSelection();expand();render()},
+   viewChanged:in3D=>{setTool(null);selected.clear();active=null;guideIndex=null;for(const id of ["editPanel","partsPanel","editTools"])$(id).hidden=in3D;render()},
    resize2D:()=>{updateSize();render()},
  });
 const initialView=new URLSearchParams(location.search).get("view");
