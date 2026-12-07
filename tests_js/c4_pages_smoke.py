@@ -125,13 +125,27 @@ document.querySelector('[data-studio-view="3d"]').click();
 document.querySelector('[data-studio-camera="top"]').click();
 const view=studio.viewer,cvs=$("studio-canvas"),mesh=view.assembly.children.flatMap(g=>g.children).find(m=>m.userData.electronic==="battery"&&m.userData.side==="right");
 view.assembly.updateMatrixWorld(true);
+view.camera.updateMatrixWorld();
 const center=mesh.getWorldPosition(new Shape3D.Vector3());
-const screenPoint=p=>{const q=p.clone().project(view.camera),r=cvs.getBoundingClientRect();return {clientX:r.left+(q.x+1)*r.width/2,clientY:r.top+(1-q.y)*r.height/2}};
+const screenPoint=p=>{const q=p.clone().project(view.camera),r=cvs.getBoundingClientRect();return {clientX:Math.round(r.left+(q.x+1)*r.width/2),clientY:Math.round(r.top+(1-q.y)*r.height/2)}};
+// PointerEvent coordinates can be quantized to CSS pixels. In the orthographic
+// top view, independently unproject the actual event positions to get the
+// expected layout-space displacement instead of assuming exact millimetres.
+const pointer=(type,p)=>new PointerEvent(type,{...screenPoint(p),pointerId:456,pointerType:"mouse",button:0,buttons:type==="pointerup"?0:1,bubbles:true});
+const worldPoint=event=>{const r=cvs.getBoundingClientRect();return new Shape3D.Vector3((event.clientX-r.left)*2/r.width-1,1-(event.clientY-r.top)*2/r.height,0).unproject(view.camera)};
 const capture=cvs.setPointerCapture;cvs.setPointerCapture=()=>{};
-const send=(type,p,shift=false)=>cvs.dispatchEvent(new PointerEvent(type,{...screenPoint(p),pointerId:456,pointerType:"mouse",button:0,buttons:type==="pointerup"?0:1,bubbles:true,shiftKey:shift}));
-send("pointerdown",center);send("pointermove",center.clone().add(new Shape3D.Vector3(2,0,1)));send("pointerup",center.clone().add(new Shape3D.Vector3(2,0,1)));
+const startEvent=pointer("pointerdown",center),start=worldPoint(startEvent);
+cvs.dispatchEvent(startEvent);
+check(!view.controls.enabled && $("electronics-kind").value==="battery","3D battery picked");
+const end=center.clone().add(new Shape3D.Vector3(2,0,1)),moveEvent=pointer("pointermove",end);
+const delta=worldPoint(moveEvent).sub(start);
+check(delta.x>0 && delta.z>0,"3D drag has nonzero displacement on both axes");
+cvs.dispatchEvent(moveEvent);
+cvs.dispatchEvent(pointer("pointerup",end));
 cvs.setPointerCapture=capture;
-check(Math.abs(snapshot().electronics.battery.x-e.battery.x-2)<.02&&Math.abs(snapshot().electronics.battery.y-e.battery.y-1)<.02,"3D pointer drag");
+const dragged=snapshot().electronics.battery;
+check(Math.abs(dragged.x-e.battery.x-delta.x)<.002&&Math.abs(dragged.y-e.battery.y-delta.z)<.002,"3D pointer drag: actual "+JSON.stringify([dragged.x-e.battery.x,dragged.y-e.battery.y])+" expected "+JSON.stringify([delta.x,delta.z]));
+check(view.controls.enabled,"3D drag releases orbit controls");
 $("undo").click();check(JSON.stringify(snapshot())===before,"3D drag undo");
 const angle=document.querySelector('[data-electronics-field="angle"]');
 const movedAngle=e.battery.angle===360?359:e.battery.angle+1;
