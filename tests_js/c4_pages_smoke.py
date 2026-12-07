@@ -14,6 +14,12 @@ for source in integration.glob("*.stl"):
 for name in ("c4-clearance-assembly.step", "keyboard-shape.json", "integration-report.json"):
     assert (pages/"cad-models"/name).read_bytes() == (integration/name).read_bytes(), name
 
+for name, view in (("shape.html", "3d"), ("cad.html", "cad")):
+    redirect = (pages/name).read_text(encoding="utf-8")
+    assert "./?view="+view in redirect and "http-equiv=\"refresh\"" in redirect
+    assert len(redirect) < 1000
+assert not (pages/"cad-viewer.js").exists()
+
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
@@ -94,24 +100,13 @@ document.querySelector('[data-studio-view="cad"]').click();
 check($("studio-canvas").hidden,"changed electronics blocks stale CAD");
 $("electronics-reset").click();
 check(JSON.stringify(snapshot())===before,"reset electronics only");
-""",
-    "shape.html": """
-check(gpu && cadLoading, "CAD loader");
-await cadLoading;
-check(!cadFailed && viewer.cad, "CAD load");
-const parts = () => viewer.assembly.children.flatMap(group => group.children.map(mesh => mesh.userData.cad));
-check(parts().includes("plate") && parts().includes("bottom") && parts().includes("ref-ball"), "assembled CAD");
-check(model.halves.every(half => half.outline === boot.cad_outlines[half.side]), "CAD measurements");
-$("cad-internals").click();
-check(parts().includes("ref-bmp") && parts().includes("ref-battery") && parts().includes("ref-usb-access")
-  && !parts().includes("plate"), "internal parts");
-dims = {...dims, height: dims.height+1};
-applyModel();
-check(!parts().some(Boolean) && $("cad-internals").hidden, "stale CAD shown");
-$("reset").click();
-check(parts().includes("plate") && !$("cad-internals").hidden, "CAD restore");
-$("section").click();
-check(parts().includes("bottom") && viewer.renderer.clippingPlanes.length === 1, "CAD section");
+check(!studio.viewer.bounds.isEmpty(),"CAD returns after reset");
+check(studio.viewer.assembly.children.some(group=>group.children.some(mesh=>mesh.userData.cad==="ref-bmp")),"actual CAD mesh visible");
+check(studio.model.halves.every(half=>half.outline===boot.cad_outlines[half.side]),"exact CAD outlines");
+document.querySelector('[data-studio-camera="bottom"]').click();
+check(studio.viewer.cameraDirection().y<-.99,"bottom camera");
+document.querySelector('[data-studio-view="3d"]').click();
+check(!studio.viewer.assembly.children.some(group=>group.children.some(mesh=>mesh.userData.cad)),"preview never shows stale CAD");
 """,
 }
 

@@ -3,16 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>配列エディター · Keyboard</title>
+<title>キーボード設計 · Keyboard</title>
 <style>
 __EDITOR_CSS__
 
-#open3d {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0;
-  color: var(--muted); border: 0; background: transparent;
-}
-#open3d:hover { color: #fff; }
-#open3d span { font-size: 17px; }
 .editor-stage { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .editor-stage .stage-top, .editor-stage .stage-bottom {
   position: static; margin: 14px; pointer-events: auto;
@@ -150,19 +144,27 @@ label.check { display: flex; gap: 6px; align-items: center; }
 #scene [data-electronic] { cursor:grab; }
 #scene [data-electronic]:active { cursor:grabbing; }
 #electronics-warning { color:#ff807c; }
-#electronics-warning:empty { display:none; }
+#electronics-warning:empty, #studio-warning:empty { display:none; }
+#studio-warning { color:#ffca8c; }
+#studio-metrics { font-variant-numeric:tabular-nums; font-size:12px; }
+#studio-dimensions input[type="range"] { grid-column:1 / -1; }
+#studio-controls { margin-bottom:0; }
+#studio-controls .stack + .stack { margin-top:12px; }
 </style>
 </head>
 <body>
 <header class="header">
-  <button id="open3d" type="button">3D形状調整<span aria-hidden="true">›</span></button>
   <div id="studio-tabs" class="buttons" role="group" aria-label="表示方式" hidden>
     <button type="button" data-studio-view="2d" aria-pressed="true">2D</button>
     <button type="button" data-studio-view="3d" aria-pressed="false">3D</button>
     <button type="button" data-studio-view="cad" aria-pressed="false">生成CAD</button>
   </div>
-  <h1 class="title"><span class="title-mark" aria-hidden="true"></span>配列エディター</h1>
+  <h1 class="title"><span class="title-mark" aria-hidden="true"></span>キーボード設計</h1>
   <div class="header-tools">
+        <div class="buttons history" role="group" aria-label="編集履歴">
+          <button id="undo" aria-label="元に戻す" title="元に戻す">↶</button>
+          <button id="redo" aria-label="やり直す" title="やり直す">↷</button>
+        </div>
     <button id="load" type="button">JSON読込</button>
     <input id="file" type="file" accept=".json,application/json" hidden>
     <button id="save" class="primary" type="button">JSON保存</button>
@@ -177,10 +179,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
           <button id="fitLeft" aria-label="左側に合わせる">左</button>
           <button id="fitRight" aria-label="右側に合わせる">右</button>
           <button id="actual" title="校正した実寸で表示" aria-label="1:1実寸">1:1</button>
-        </div>
-        <div class="buttons history" role="group" aria-label="編集履歴">
-          <button id="undo" aria-label="元に戻す" title="元に戻す">↶</button>
-          <button id="redo" aria-label="やり直す" title="やり直す">↷</button>
         </div>
         <div class="touch-tools">
           <div class="buttons" role="group" aria-label="タッチ操作">
@@ -228,6 +226,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
           <button data-studio-camera="top" type="button">上面</button>
           <button data-studio-camera="front" type="button">正面</button>
           <button data-studio-camera="right" type="button">側面</button>
+          <button data-studio-camera="bottom" type="button">底面</button>
         </div>
         <div class="buttons" role="group" aria-label="表示範囲">
           <button data-studio-side="both" type="button" aria-pressed="true">左右</button>
@@ -266,10 +265,17 @@ label.check { display: flex; gap: 6px; align-items: center; }
           <p class="hint">寸法包絡による簡易表示。必要な筐体・PCBの追加領域はCAD生成時に計算します。手前輪郭・外接寸法を維持できない場合や精密干渉がある場合は生成を停止します。</p>
         </div>
       </div>
-      <div id="studio-dimensions" class="stack"></div>
+      <div class="stack">
+        <label class="field">試作配列 <select id="studio-trial"><option value="">現在の案</option><option value="C">標準C4</option><option value="A">試作A（34mm）</option><option value="B">試作B（40mm）</option></select></label>
+        <button id="studio-reset-dimensions" type="button">寸法・PALMを初期値に戻す</button>
+        <div id="studio-dimensions" class="stack"></div>
+        <div id="studio-metrics" class="stack"></div>
+        <p id="studio-warning" role="status"></p>
+      </div>
       <div class="stack" id="studio-preview-controls" hidden>
         <label class="check"><input id="studio-section" type="checkbox">球の断面</label>
         <label class="check"><input id="studio-measures" type="checkbox" checked>寸法線</label>
+        <label class="check"><input id="studio-palm-pressed" type="checkbox">PALM底打ち（参考）</label>
       </div>
       <div class="stack" id="studio-layers" hidden>
         <p class="hint">共通表示レイヤー</p>

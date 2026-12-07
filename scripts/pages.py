@@ -5,9 +5,8 @@ import json
 from pathlib import Path
 from shutil import copyfile
 
-from scripts.candidate import editor
+from scripts.candidate import editor, engine_bundle
 from scripts.layout import ROOT
-from scripts.shape_preview import engine_bundle, generate
 
 
 PARTS = {
@@ -31,14 +30,13 @@ def stage(integration, output):
     report = json.loads((integration/"integration-report.json").read_text(encoding="utf-8"))
     models = output/"cad-models"
     models.mkdir(parents=True, exist_ok=True)
-    outlines, meshes, rows = {}, {}, []
-    for index, (side, label) in enumerate((("left", "左"), ("right", "右"))):
+    outlines, meshes = {}, {}
+    for index, side in enumerate(("left", "right")):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
-        for key, (name, *colors) in PARTS.items():
+        for key, (_, *colors) in PARTS.items():
             if side == "left" and key == "ref-ball":
                 continue
-            reference = key.startswith("ref-")
             filename = f"c4-{side}-{key}.stl"
             data = (integration/filename).read_bytes()
             if not data:
@@ -47,24 +45,17 @@ def stage(integration, output):
             url = f"cad-models/{filename}?v={sha256(data).hexdigest()[:12]}"
             color = colors[index]
             meshes[side][key] = {"url": url, "color": color}
-            name = label+name+("（参考）" if reference else "")
-            extra = " data-reference" if reference else ""
-            checked = "" if reference else " checked"
-            link = "参考 ↓" if reference else "STL ↓"
-            rows.append(f'''        <li data-part="{side}"{extra} style="--part-color: {color}">
-          <label><input type="checkbox"{checked} disabled><span class="dot" aria-hidden="true"></span>{name}</label>
-          <a href="{url}" download aria-label="{name}のSTLを保存">{link}</a>
-        </li>''')
-
     editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle())
-    generate(output/"shape.html", shape, outlines, meshes)
-    template = (ROOT/"scripts/cad.html").read_text(encoding="utf-8")
-    (output/"cad.html").write_text(template.replace("__CAD_PARTS__", "\n".join(rows)), encoding="utf-8")
-    for name in ("cad-viewer.js", "editor.css"):
-        copyfile(ROOT/"scripts"/name, output/name)
+    # Old public bookmarks lead to the same application, not a second editor.
+    for filename, view in (("shape.html", "3d"), ("cad.html", "cad")):
+        target = "./?view="+view
+        (output/filename).write_text(
+            '<!doctype html><html lang="ja"><meta charset="utf-8">'
+            f'<meta http-equiv="refresh" content="0;url={target}">'
+            f'<title>統合エディター</title><a href="{target}">統合エディターを開く</a></html>\\n',
+            encoding="utf-8")
     for name in ("c4-clearance-assembly.step", "integration-report.json", "keyboard-shape.json"):
         copyfile(integration/name, models/name)
-    copyfile(engine_bundle(), output/"shape-engine.js")
     (output/".nojekyll").touch()
 
 

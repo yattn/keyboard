@@ -507,13 +507,16 @@ new ResizeObserver(sizeScene).observe(canvas);
 if(loaded.notice)notice(loaded.notice);
 window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice("別の画面で保存されました。再読み込みして最新の案を開いてください。")});
 
-if(typeof createStudioView==="function"){
- studio=createStudioView(boot,{
+studio=createStudioView(boot,{
    read:snapshot,
    dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)}),
    palm:next=>change(()=>{palmPreset=ShapeModel.readPalmPreset({left:next,right:next})}),
-   electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)}),
+   electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)},true),
+   trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.defaults);data.view=view},true);
+     else if(boot.trials[id])importShape(boot.trials[id])},
+   resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions};palmPreset=ShapeModel.readPalmPreset(project.defaults.palm_caps)}),
    redraw2D:()=>draw(),
    resize2D:()=>{updateSize();render()},
  });
-}else on("open3d",()=>{if(persist())location.href="shape.html"});
+const initialView=new URLSearchParams(location.search).get("view");
+if(initialView==="3d"||initialView==="cad"&&boot.cad_meshes)studio.select(initialView);

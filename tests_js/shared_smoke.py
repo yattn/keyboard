@@ -9,7 +9,7 @@ import threading
 
 chrome = shutil.which("google-chrome") or shutil.which("chromium")
 two = Path("generated/calibration.html").read_text()
-three = Path("generated/shape.html").read_text()
+three = two
 
 
 class TestPages(SimpleHTTPRequestHandler):
@@ -48,11 +48,11 @@ if(data.name!=="C3 round trip"||dimensions.height!==23||palmPreset!=="B")throw E
 $("saveVariant").click();
 """),
     ("3d", three, """
-if(candidate.name!=="C3 round trip"||dims.height!==23||palmPreset!=="B")throw Error("2D to 3D");
-if($("designer").href!==new URL("./",location.href).href||$("designer").getAttribute("href")!=="./")throw Error("canonical editor URL");
-$("value-height").value=24;
-$("value-height").dispatchEvent(new Event("input"));
-$("palm-cap").value="D";$("palm-cap").dispatchEvent(new Event("change"));
+if(data.name!=="C3 round trip"||dimensions.height!==23||palmPreset!=="B")throw Error("2D to 3D");
+document.querySelector('[data-studio-view="3d"]').click();
+const height=document.querySelector('[data-studio-dimension="height"]');
+height.value=24;height.dispatchEvent(new Event("change"));
+$("studio-palm").value="D";$("studio-palm").dispatchEvent(new Event("change"));
 if(!persist())throw Error("3D save");
 """),
     ("2d-return", two, """
@@ -79,11 +79,11 @@ with tempfile.TemporaryDirectory() as temp:
     try:
         for name, html, code in scripts:
             script = '<script>(async()=>{try {' + code + '\n document.body.dataset.smoke="PASS";}catch(e){document.body.dataset.smoke="FAIL "+e.message;}})();</script>'
-            page = site / ("shape.html" if name == "3d" else "index.html")
+            page = site / "index.html"
             page.write_text(html.replace("</body>", script + "</body>"))
             run = subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-webgl",
                 "--user-data-dir=" + str(root / "profile"), "--virtual-time-budget=3500", "--dump-dom",
-                f"http://127.0.0.1:{server.server_port}/keyboard/" + ("shape.html" if name == "3d" else "")],
+                f"http://127.0.0.1:{server.server_port}/keyboard/"],
                 capture_output=True, text=True, timeout=45)
             if run.returncode or 'data-smoke="PASS"' not in run.stdout:
                 print(next((line for line in run.stdout.splitlines() if "<body" in line), "no body"))

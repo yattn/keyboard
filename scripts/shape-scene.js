@@ -7,6 +7,7 @@ const ShapeView = (() => {
   const directions = {
     iso: [.43, .92, 1],
     top: [0, 1, .00001],
+    bottom: [0, -1, .00001],
     front: [0, 0, 1],
     right: [1, 0, 0],
   };
@@ -253,9 +254,6 @@ const ShapeView = (() => {
         this.materials[name]=new T.MeshStandardMaterial({color,roughness:.65,
           transparent:translucent,opacity:translucent?.28:1,depthWrite:!translucent});
       }
-      this.transparentBottom = new T.MeshStandardMaterial({
-        color: 0x878996, roughness: .6, transparent: true, opacity: .36, depthWrite: false,
-      });
       this.assembly = new T.Group();
       this.scene.add(this.assembly);
 
@@ -336,7 +334,7 @@ const ShapeView = (() => {
       group.add(mesh);
     }
 
-    setModel(model, focus, section, fit, exact, internals, layers = null) {
+    setModel(model, focus, section, fit, exact, layers) {
       this.model = model;
       this.section = section;
       this.halves = model.halves.filter(half => focus === "both" || half.side === focus);
@@ -348,23 +346,12 @@ const ShapeView = (() => {
       for (const half of this.halves) {
         const group = new T.Group();
         group.position.x = half.dx;
-        if (exact && layers) {
+        if (exact) {
           for (const name of layers) this.addCAD(group, half.side, name);
           this.assembly.add(group);
           continue;
         }
-        if (exact) {
-          const add = (name, material) => this.addCAD(group, half.side, name, material);
-          add("bottom", internals ? this.transparentBottom : this.materials.floor);
-          if (internals) {
-            for (const name of ["pcb", "battery", "bmp", "sockets", "usb-access", "top-pins"]) {
-              add("ref-" + name);
-            }
-          } else {
-            add("plate", this.materials.deck);
-            if (!section) add("ref-ball", this.materials.ball);
-          }
-        } else {
+        {
           body(group, half, model, this.materials, section, Boolean(model.electronicsBoxes), layers);
           if (model.electronicsBoxes) {
             for (const b of model.electronicsBoxes.filter(p=>p.side===half.side)) {
@@ -379,9 +366,9 @@ const ShapeView = (() => {
           }
         }
         for (const part of half.members) {
-          if (internals || (layers&&!layers.has(part.kind==="ball"?"ref-ball":"ref-caps"))) continue;
+          if (!layers.has(part.kind==="ball"?"ref-ball":"ref-caps")) continue;
           if (part.kind === "ball") {
-            if (!exact || section) addBall(group, part, model, this.materials, section);
+            addBall(group, part, model, this.materials, section);
           } else if (section) continue;
           else if (part.kind === "palm") {
             addPalmSwitch(group, part, model, this.materials);

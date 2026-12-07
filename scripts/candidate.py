@@ -4,6 +4,7 @@ from dataclasses import asdict
 from hashlib import sha256
 from itertools import combinations
 import json
+import os
 from pathlib import Path
 import re
 
@@ -213,10 +214,23 @@ def default_candidate(design):
     return default_shape(design)["candidate"]
 
 
+def engine_bundle():
+    path = Path(os.environ.get("KEYBOARD_3D_BUNDLE", ROOT / "generated/shape-engine.js"))
+    if not path.is_file():
+        raise SystemExit("3Dエンジンがありません。mise run env で開発コンテナを再構築してください。")
+    return path
+
+
 def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     default = default_shape(ROOT / "design") if shape is None else shape
     initial_layout = default_candidate(design) if shape is None else shape["candidate"]
-    data = json.dumps({"initial": initial_layout, "catalog": catalog(design),
+    trials = {}
+    for name, filename in (("A", "ergonomic-A.json"), ("B", "orbit40-B.json")):
+        trial = json.loads((ROOT / "trials" / filename).read_text(encoding="utf-8"))
+        validate_candidate(trial, ROOT / "design")
+        trials[name] = trial
+    data = json.dumps({"initial": initial_layout, "catalog": catalog(design), "trials": trials,
+                       "build_volume": read_yaml(design / "case.yaml")["printer_build_volume_mm"],
                        "default_dimensions": default["dimensions"], "default_palm_caps": default["palm_caps"],
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
@@ -233,11 +247,11 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                          ("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
                          ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):
         html = html.replace(marker, (scripts / name).read_text(encoding="utf-8"))
-    # The local 2D-only generator remains usable without the 3D bundle.
-    studio = ""
+    # Without an engine (e.g. Python unit tests) the same editor still supports 2D.
+    view_scripts = [scripts/"studio-view.js"]
     if engine is not None:
-        studio = "\n".join("<script>"+p.read_text(encoding="utf-8")+"</script>"
-                           for p in (engine, scripts/"shape-scene.js", scripts/"studio-view.js"))
+        view_scripts[:0] = [engine, scripts/"shape-scene.js"]
+    studio = "\n".join("<script>"+p.read_text(encoding="utf-8")+"</script>" for p in view_scripts)
     html = html.replace("__STUDIO_JS__", studio)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(html, encoding="utf-8")
@@ -252,7 +266,7 @@ def main():
     args = p.parse_args()
     if args.command == "editor":
         out = args.output or ROOT / "generated" / "calibration.html"
-        editor(args.design, out)
+        editor(args.design, out, engine=engine_bundle())
         print(out)
     elif args.command == "example":
         out = args.output or args.input or ROOT / "generated/keyboard-shape.json"

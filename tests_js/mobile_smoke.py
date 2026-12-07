@@ -20,7 +20,7 @@ try {
    check(!details.open,"details collapsed: "+id);
    toggle.click();check(details.open,"details reachable: "+id);toggle.click();
  }
- for(const id of ["open3d","load","save","fit","touchMulti","zoomIn"]){
+ for(const id of ["studio-tabs","load","save","fit","touchMulti","zoomIn"]){
    const button=$(id).getBoundingClientRect();
    check(button.left>=0&&button.right<=innerWidth&&button.width>0,"visible control: "+id);
  }
