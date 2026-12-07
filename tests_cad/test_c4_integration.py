@@ -52,7 +52,16 @@ class C4IntegrationTests(unittest.TestCase):
         data = default_shape(ROOT/"design")
         key = next(p for p in data["candidate"]["parts"] if p["id"] == "L_C2_R2")
         key["y"] += .2
+        data["electronics"]["battery"]["x"] += .2
+        data["electronics"]["controller"]["y"] += .2
+        data["electronics"]["controller"]["angle"] = .1
         shapes, _ = models(shape=data, include_references=True)
+        for side, x in (("right", 75.2), ("left", 95.25-75.2)):
+            self.assertAlmostEqual(shapes[f"c4-{side}-ref-battery"].center().X, x, places=5)
+            self.assertAlmostEqual(shapes[f"c4-{side}-ref-hatch"].center().X, x, places=5)
+            pins = shapes[f"c4-{side}-ref-top-pins"].solids()
+            self.assertAlmostEqual(sum(p.center().Y for p in pins)/26,
+                                   -(38.7+16.52), delta=.001)
         switches = shapes["c4-left-ref-switches"].solids()
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))

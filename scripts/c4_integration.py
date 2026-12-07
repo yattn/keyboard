@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build123d import Axis, Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, revision, validate_shape
+from scripts.candidate import default_shape, electronics_placement, revision, validate_shape
 from scripts.layout import ROOT, corners, overlaps, read_yaml
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
@@ -104,52 +104,58 @@ def socket_envelopes(p, pcb_bottom, e):
 
 
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-                bottom, deck, wall_shape, sphere=None, unit=None):
+                bottom, deck, wall_shape, cavity, sphere=None, unit=None):
     """Nominal envelope checks, not actual PCB or assembly release geometry."""
-    mirror = lambda x: x if side == "right" else axis-x
-    bx, by = e["battery_right_xy_mm"]
+    def placement(kind):
+        x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
+        if side == "left":
+            x, angle = axis-x, -angle
+        return Pos(x, -y, 0)*Rot(Z=-angle)
+
+    battery_pose = placement("battery")
+    bmp_pose = placement("controller")
     bw, bl, bh = e["battery_holder_mm"]
-    battery = box_at(mirror(bx), by, bw, bl, floor, floor+bh)
+    battery = battery_pose*box_at(0, 0, bw, bl, floor, floor+bh)
     hw, hl = e["battery_opening_mm"]
-    removal = box_at(mirror(bx), by, hw, hl, -20, floor+bh)
-    hatch = box_at(mirror(bx), by, hw, hl, -1, floor)
-    ux, uy = e["bmp_right_usb_xy_mm"]
-    ux = mirror(ux)
+    removal = battery_pose*box_at(0, 0, hw, hl, -20, floor+bh)
+    hatch = battery_pose*box_at(0, 0, hw, hl, -1, floor)
     w, length, thick = e["bmp_board_mm"]
-    top = pcb_bottom-e["header_gap_mm"]
+    top = pcb_bottom-e["controller"]["header_gap"]
     low = top-thick
-    board = box_at(ux, uy+length/2, w, length, low, top)
-    above = box_at(ux, uy+length/2, w, length, top,
+    board = bmp_pose*box_at(0, length/2, w, length, low, top)
+    above = bmp_pose*box_at(0, length/2, w, length, top,
                    top+e["bmp_top_protrusion_mm"])
-    components = box_at(ux, uy+(length+6.3)/2, w, length-6.3,
+    components = bmp_pose*box_at(0, (length+6.3)/2, w, length-6.3,
                         low-e["bmp_bottom_protrusion_mm"], low)
     uw, ul, uh = e["usb_receptacle_mm"]
-    receptacle = box_at(ux, uy+3.07, uw, ul, low-uh, low)
-    headers = [box_at(ux+x, uy+16.52, 2, 31.75, top, pcb_bottom)
+    receptacle = bmp_pose*box_at(0, 3.07, uw, ul, low-uh, low)
+    headers = [bmp_pose*box_at(x, 16.52, 2, 31.75, top, pcb_bottom)
                for x in (-7.62, 7.62)]
     aw, al, ah = e["usb_access_mm"]
     usb_center_z = low-uh/2
-    access = box_at(ux, uy-al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
+    access = bmp_pose*box_at(0, -al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
     sockets = [part for key in keys for part in socket_envelopes(key, pcb_bottom, e)]
     mx = [switch_box(key, 15.6, pcb_top, deck.bounding_box().min.Z) for key in keys]
     top_pins = []
     for x in (-7.62, 7.62):
         for i in range(-1, 12):
-            y = uy+3.82+i*2.54
-            pad = box_at(ux+x, y, 2.2, 2.2, pcb_bottom, pcb_top)
+            y = 3.82+i*2.54
+            pad = bmp_pose*box_at(x, y, 2.2, 2.2, pcb_bottom, pcb_top)
             if (pad-pcb).volume > 1e-6:
                 raise ValueError("header pad outside PCB envelope")
-            pin = box_at(ux+x, y, 2.2, 2.2, pcb_top,
+            pin = bmp_pose*box_at(x, y, 2.2, 2.2, pcb_top,
                          pcb_top+e["top_pin_projection_mm"])
             for body in mx:
                 empty(pin, body, "top header pin meets MX body")
             projection = e["top_pin_projection_mm"]
-            top_pins.append(Pos(ux+x, -y, pcb_top+projection/2)*Cylinder(.15, projection))
+            top_pins.append(bmp_pose*Pos(x, -y, pcb_top+projection/2)*Cylinder(.15, projection))
     controller = [board, above, components, receptacle, *headers]
     obstacles = [*sockets, deck, pcb]
     if unit is not None:
         obstacles.extend([unit, sphere])
     for item in [battery, *controller]:
+        if abs(volume_intersection(item, cavity)-item.volume) > max(1e-5, item.volume*1e-7):
+            raise ValueError("electronic component outside case cavity")
         for obstacle in [bottom, *obstacles]:
             empty(item, obstacle, "electronic component collision")
     for item in controller:
@@ -172,7 +178,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
                   "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
-                  "hatch": box_at(mirror(bx), by, hw-.5, hl-.5, 0, floor)}
+                  "hatch": battery_pose*box_at(0, 0, hw-.5, hl-.5, 0, floor)}
     return revised, references, {
         "header_count": 26, "top_pin_conflicts": 0,
         "battery_pcb_gap_mm": round(pcb_bottom-floor-bh, 6),
@@ -204,7 +210,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
     deck_z = h-s.thickness
     # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
-    e = read_yaml(design/"electronics.yaml")["c4_placement"]
+    e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
     bay = read_yaml(design/"case.yaml")["c4_bay"]
     pcb_top = h-e["pcb_top_below_plate_mm"]
     pcb_bottom = pcb_top-e["pcb_thickness_mm"]
@@ -291,7 +297,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         check_solid(bottom, expected, s)
         bottom, references, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-            bottom, deck, wall_shape, sphere if side == "right" else None,
+            bottom, deck, wall_shape, cavity, sphere if side == "right" else None,
             unit if side == "right" else None)
         expected -= placement["usb_opening_volume_mm3"]+placement["battery_opening_volume_mm3"]
         check_solid(bottom, expected, s)
@@ -328,7 +334,8 @@ def generate(data, output):
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")
     data = {**data, "candidate": {**data["candidate"], "revision": revision(ROOT/"design")},
-            "palm_caps": data.get("palm_caps", {"left": "A", "right": "A"})}
+            "palm_caps": data.get("palm_caps", {"left": "A", "right": "A"}),
+            "electronics": electronics_placement(data)}
     (output/"keyboard-shape.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     (output/"integration-report.json").write_text(

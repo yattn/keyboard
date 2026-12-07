@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from scripts.candidate import default_shape, catalog, compatible_revisions, validate_candidate
+from scripts.candidate import default_shape, catalog, compatible_revisions, electronics_placement, validate_candidate
 from scripts.layout import ROOT, read_yaml
 
 
@@ -30,6 +30,7 @@ def generate(output, shape=None, outlines=None, meshes=None):
                 mirror_axis=5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
                 build_volume=case["printer_build_volume_mm"],
                 switch_cutout=case["prototype_plate"]["switch_cutout_mm"],
+                default_electronics=electronics_placement(default),
                 cad_outlines=outlines, cad_meshes=meshes)
     scripts = ROOT / "scripts"
     html = (scripts/"shape.html").read_text(encoding="utf-8")

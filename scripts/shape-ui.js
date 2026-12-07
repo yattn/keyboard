@@ -16,7 +16,7 @@ const plan = $("plan");
 const fields = new Map();
 let source = "C", candidate = loaded.draft.candidate;
 let palmPreset = S.readPalmPreset(loaded.draft.palm_caps), palmPressed = false;
-let dims = loaded.draft.dimensions, focus = "both", section = false, previousAxis;
+let dims = loaded.draft.dimensions, electronics = loaded.draft.electronics, focus = "both", section = false, previousAxis;
 let viewer, gpu = false, model, conflicts, saveTimer, drawFrame = 0;
 let cadLoading, cadFailed = false, internals = false;
 
@@ -30,7 +30,7 @@ function validate(data) {
 
 function readShape(data) {
   const next=project.read(data,output());
-  return {candidate:next.candidate,dimensions:next.dimensions,palmPreset:S.readPalmPreset(next.palm_caps)};
+  return {candidate:next.candidate,dimensions:next.dimensions,electronics:next.electronics,palmPreset:S.readPalmPreset(next.palm_caps)};
 }
 function showImported(data) {
   const option=$("source").querySelector('[value="imported"]');
@@ -47,7 +47,7 @@ function restore() {
   if(loaded.notice)note(loaded.notice);
 }
 function output() {
-  return project.shape(candidate,dims,palmPreset);
+  return project.shape(candidate,dims,palmPreset,electronics);
 }
 function persist() {
   clearTimeout(saveTimer);
@@ -270,7 +270,7 @@ function updateControls() {
 function applyModel(fit = false) {
   cancelAnimationFrame(drawFrame);
   drawFrame = 0;
-  const outlines = S.cadOutlines(boot, candidate, dims);
+  const outlines = S.cadOutlines(boot, candidate, dims, electronics);
   if (gpu && outlines && !cadLoading && boot.cad_meshes) {
     cadLoading = viewer.loadCAD(boot.cad_meshes).catch(error => {
       cadFailed = true;
@@ -346,11 +346,11 @@ function bindControls() {
       if(value==="imported"){ $("source").value=source; return; }
       if(value.startsWith("v:")){
         const next=readShape(variants[value.slice(2)]);
-        dims=next.dimensions;palmPreset=next.palmPreset;syncFields();
+        dims=next.dimensions;electronics=next.electronics;palmPreset=next.palmPreset;syncFields();
         showImported(next.candidate);updateCandidate(next.candidate,"imported");return;
       }
       const next=validate(boot.trials[value]);
-      if(value==="C")resetDimensions();
+      if(value==="C"){resetDimensions();electronics=project.defaults.electronics;}
       updateCandidate(next,value);
     } catch (error) {
       $("source").value = source;
@@ -401,6 +401,7 @@ function bindControls() {
       const json = JSON.parse(await file.text());
       const state = readShape(json);
       dims = state.dimensions;
+      electronics = state.electronics;
       palmPreset = state.palmPreset;
       showImported(state.candidate);
       syncFields();

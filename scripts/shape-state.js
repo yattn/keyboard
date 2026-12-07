@@ -6,8 +6,10 @@ const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
 function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
   const base=boot.initial, cat=boot.catalog, compatible=boot.compatible_revisions||boot.compatible||[];
   const key="keyboard-project-v1:"+base.revision;
-  function shape(candidate, dimensions, palm) {
-    return {version:1,candidate,dimensions,palm_caps:{left:palm,right:palm}};
+  function shape(candidate, dimensions, palm, electronics=boot.default_electronics) {
+    const result={version:1,candidate,dimensions,palm_caps:{left:palm,right:palm}};
+    if(electronics!==undefined)result.electronics=S.electronicsPlacement(electronics);
+    return result;
   }
   const defaults=shape(M.clone(base),S.dimensions(boot.default_dimensions),S.readPalmPreset(boot.default_palm_caps));
   function read(raw, fallback=defaults) {
@@ -17,7 +19,8 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible);
     M.repairLegacyThumbPairs(candidate.parts);
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},
-      S.readPalmPreset(full?raw.palm_caps:fallback.palm_caps));
+      S.readPalmPreset(full?raw.palm_caps:fallback.palm_caps),
+      full?(Object.hasOwn(raw,"electronics")?raw.electronics:defaults.electronics):fallback.electronics);
   }
   function readVariants(raw, fallback, strict=false) {
     const result=Object.create(null);

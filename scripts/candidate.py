@@ -162,6 +162,27 @@ def load_candidate(path, design):
     return validate_candidate(extract_candidate(json.loads(path.read_text(encoding="utf-8"))), design)
 
 
+def electronics_placement(data):
+    """Validate editable C4 placement; legacy shape files use the standard C4."""
+    if "electronics" in data:
+        raw = data["electronics"]
+    else:
+        raw = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))["electronics"]
+    if not isinstance(raw, dict) or set(raw) != {"battery", "controller"}:
+        raise ValueError("invalid electronics placement")
+    result = {}
+    for kind in ("battery", "controller"):
+        fields = {"x": (-1000, 1000), "y": (-1000, 1000), "angle": (-360, 360)}
+        if kind == "controller":
+            fields["header_gap"] = (0.5, 8)
+        values = raw[kind]
+        if not isinstance(values, dict) or set(values) != set(fields):
+            raise ValueError(f"invalid electronics fields: {kind}")
+        result[kind] = {k: bounded(values[k], f"electronics.{kind}.{k}", *limits)
+                        for k, limits in fields.items()}
+    return result
+
+
 def validate_shape(data, design):
     if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
             or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
@@ -174,13 +195,14 @@ def validate_shape(data, design):
             or not isinstance(caps["left"], str) or caps["left"] not in PALM_TILT
             or caps["left"] != caps["right"]):
         raise ValueError("invalid PALM preset")
+    electronics_placement(data)
     return parts, diameter, PALM_TILT[caps["left"]]
 
 
 def default_shape(design):
     """The provisional trial is independent of the original YAML baseline."""
     data = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
-    validate_candidate(data["candidate"], design)
+    validate_shape(data, design)
     return data
 
 
@@ -198,6 +220,7 @@ def editor(design, output, shape=None, outlines=None):
                        "default_dimensions": default["dimensions"], "default_palm_caps": default["palm_caps"],
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
+                       "default_electronics": electronics_placement(default),
                        "cad_outlines": outlines},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"

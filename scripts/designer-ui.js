@@ -9,7 +9,7 @@ const kindNames={key:"メインキー",thumb:"親指キー",palm:"PALM"};
 const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人差し指":"#00f050","親指":"#b050ff","手のひら":"#009dff"};
 const project=ShapeState.create(boot),storageKey=project.key;
 const loaded=project.open();
-let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(loaded.draft.palm_caps);
+let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(loaded.draft.palm_caps),electronics=loaded.draft.electronics;
 const compatible=boot.compatible_revisions||[];
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
@@ -33,8 +33,8 @@ function element(tag,attrs,parent){
 }
 function option(select,value,label=value){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o)}
 function on(id,fn){$(id).addEventListener("click",fn)}
-function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,palmPreset))}
-function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;palmPreset=ShapeModel.readPalmPreset(next.palm_caps)}
+function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,palmPreset,electronics))}
+function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;electronics=next.electronics;palmPreset=ShapeModel.readPalmPreset(next.palm_caps)}
 function persist(){
  try{project.save(snapshot(),variants);storageOK=true;return true}
  catch(e){storageOK=false;notice(e.message);return false}
@@ -74,7 +74,7 @@ function refreshVariants(){
 }
 function bounds(side=null){
  const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  if(outlines)for(const [half,points] of Object.entries(outlines)){
   if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
  }
@@ -162,7 +162,7 @@ function drawCaseOutline(root,side,points,print=false){
 }
 function draw(){
  drawing.replaceChildren();
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  if(outlines)for(const [side,points] of Object.entries(outlines))drawCaseOutline(drawing,side,points);
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
@@ -423,7 +423,7 @@ on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)cha
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
 on("print",()=>{
  const area=$("printArea");area.replaceChildren();
- const outlines=ShapeModel.cadOutlines(boot,data,dimensions);
+ const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
  for(const side of ["left","right"]){
   const ps=data.parts.filter(p=>p.side===side);if(!ps.length)continue;
   const guideBounds=$("showGuides").checked?data.guides.filter(g=>g.side===side).map(g=>({x:g.x,y:g.y,width:Math.max(6,2*g.radius),height:Math.max(6,2*g.radius),angle:0})):[];

@@ -131,3 +131,5 @@ mise run cad:plate
 3. 実行結果の **c4-integration-cad** からSTL・STEP・組立STEP・設計JSON・検証結果をダウンロードする。**c4-editors** には同じ出力から組み立てたプレビュー一式が入る。ZIPを展開し、そのディレクトリで `python3 -m http.server 8000` を実行すると `http://localhost:8000/` を開ける。Pagesには `main` の標準C4を公開する。
 
 ローカルでは `mise run cad:c4-integration` で生成し、`mise run pages` でPagesと同じ構成にまとめる。暫定寸法は [統合設計と未確定事項](docs/c4-integration.md) を参照。
+
+共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。現在はJSON手編集のみで、筐体の自動拡張は行わない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。

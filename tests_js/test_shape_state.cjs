@@ -47,3 +47,24 @@ test("legacy flat shape, invalid draft and revision migration",()=>{
  assert.throws(()=>b.save(c,{}));
  assert.equal(mem.getItem(a.key),invalid);
 });
+
+test("electronics placement survives shared draft and rejects stale CAD",()=>{
+ const S=require("../scripts/shape-model.js");
+ const c4=require("../trials/fan-C4.json");
+ const b={...boot,initial:c4.candidate,default_dimensions:c4.dimensions,
+  default_palm_caps:c4.palm_caps,default_electronics:c4.electronics,
+  cad_outlines:{left:[[0,0]],right:[[1,0]]}};
+ // Use the actual catalog entries for this C4 candidate.
+ b.catalog={...boot.catalog,keycaps:Object.fromEntries(c4.candidate.parts.filter(p=>p.cap).map(p=>[p.cap,[p.width,p.height]]))};
+ const mem=storage(),a=P.create(b,mem);a.open();
+ const next=a.read(c4);next.electronics.controller.angle=15;
+ a.save(next,{edited:next});
+ const opened=P.create(b,mem).open();
+ assert.deepEqual(opened.draft.electronics,next.electronics);
+ assert.deepEqual(opened.variants.edited.electronics,next.electronics);
+ assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,next.electronics),null);
+ assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,c4.electronics),b.cad_outlines);
+ assert.deepEqual(a.read(c4.candidate,next).electronics,next.electronics);
+ assert.throws(()=>a.read({...c4,electronics:null}));
+ assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));
+});

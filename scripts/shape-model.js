@@ -136,7 +136,29 @@ function bounds(outline) {
   return { outline, x0, x1, y0, y1, width: x1 - x0, depth: y1 - y0 };
 }
 
-function cadOutlines(boot, candidate, dims) {
+function electronicsPlacement(raw) {
+  const exact = (value, keys) => value && typeof value === "object" &&
+    !Array.isArray(value) && Object.keys(value).length === keys.length &&
+    keys.every(key => Object.hasOwn(value, key));
+  if (!exact(raw, ["battery", "controller"])) throw Error("電子部品配置の形式が違います");
+  const result = {};
+  for (const kind of ["battery", "controller"]) {
+    const fields = {x: [-1000, 1000], y: [-1000, 1000], angle: [-360, 360]};
+    if (kind === "controller") fields.header_gap = [.5, 8];
+    if (!exact(raw[kind], Object.keys(fields))) throw Error("電子部品の項目が違います: " + kind);
+    result[kind] = {};
+    for (const [key, [lo, hi]] of Object.entries(fields)) {
+      const n = raw[kind][key];
+      if (!Number.isFinite(n) || n < lo || n > hi) throw Error("電子部品の数値範囲: " + kind + "." + key);
+      result[kind][key] = n;
+    }
+  }
+  return result;
+}
+
+function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics) {
+  if (boot.default_electronics && JSON.stringify(electronicsPlacement(electronics)) !==
+      JSON.stringify(electronicsPlacement(boot.default_electronics))) return null;
   if (!boot.cad_outlines || ["height", "side", "front", "back", "exposure"]
     .some(key => dims[key] !== boot.default_dimensions[key])) return null;
   if (candidate.parts.length !== boot.initial.parts.length) return null;
@@ -199,7 +221,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, cadOutlines, layout, ballOpening };
+  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, cadOutlines, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);
