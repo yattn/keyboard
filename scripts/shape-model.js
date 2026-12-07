@@ -203,7 +203,7 @@ function inside(point,poly) {
   let hit=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
     const a=poly[j],b=poly[i],v=sub(b,a),w=sub(point,a);
-    if(Math.abs(cross(v,w))<1e-7&&dot(w,sub(point,b))<=1e-7)return true;
+    if(dot(v,v)>1e-14&&Math.abs(cross(v,w))<1e-7&&dot(w,sub(point,b))<=1e-7)return true;
     if((a[1]>point[1])!==(b[1]>point[1])&&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
   }
   return hit;
@@ -271,13 +271,15 @@ function previewModel(boot,candidate,dims,electronics){
       const a=front(base),b=front(ref);
       if(!a.length||!b.length||a.some(p=>!inside(p,b))||b.some(p=>!inside(p,a)))warnings.push("C4の保護された手前輪郭が変更されています");
     }
-    let right=union(base,bay.outer_xy_mm)||base;
+    const outer=union(base,bay.outer_xy_mm);
+    if(!outer)warnings.push("標準収容領域の外周を合成できません");
+    let right=outer||base;
     const bounds0=bounds(base),limit=bay.protected_front_y_mm;
     // Use inner and PCB footprint containment to match the CAD growth trigger.
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
     let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?union(inset(2),bay.inner_xy_mm):null;
     let pcb=inner?union(inset(2.5),bay.pcb_xy_mm):null;
-    if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
+    if(outer&&dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
       const guides=expansionGuides(electronics,e,axis,"right",2);
       for(const g of guides){
         const required={...g,width:g.width-(g.kind==="battery"?4.5:5),height:g.height-(g.kind==="battery"?4.5:5)};
@@ -295,7 +297,8 @@ function previewModel(boot,candidate,dims,electronics){
         right=next;inner=nextInner;pcb=nextPCB;
       }
     }
-    if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
+    if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");
+    if(inner&&outer)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
     if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);

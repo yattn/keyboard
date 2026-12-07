@@ -314,6 +314,7 @@ const ShapeView = (() => {
               mesh.position.set(b.x,(b.z0+b.z1)/2,b.y);
               mesh.rotation.y=-S.radians(b.angle);
               mesh.userData.electronic=b.name;
+              mesh.userData.kind=b.kind;mesh.userData.side=b.side;
               group.add(mesh);
             }
           }
@@ -351,6 +352,21 @@ const ShapeView = (() => {
       this.renderer.shadowMap.needsUpdate = true;
       if (fit) this.fit();
       this.requestFrame();
+    }
+
+    ray(event) {
+      const rect=this.canvas.getBoundingClientRect();
+      const ray=new T.Raycaster();
+      ray.setFromCamera(new T.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2),this.camera);
+      return ray;
+    }
+    pickElectronics(event) {
+      this.assembly.updateMatrixWorld(true);
+      return this.ray(event).intersectObjects(this.assembly.children,true)
+        .find(hit=>["board","battery"].includes(hit.object.userData.electronic));
+    }
+    planePoint(event,height) {
+      return this.ray(event).ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-height),new T.Vector3());
     }
 
     cameraDirection() {

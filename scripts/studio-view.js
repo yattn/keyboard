@@ -9,7 +9,7 @@ function createStudioView(boot, edit) {
   const canvas = $("studio-canvas");
   const status = $("studio-status");
   const inputs = new Map();
-  let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis;
+  let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
     plate: "プレート", bottom: "底ケース", "ref-pcb": "PCB",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
@@ -91,6 +91,7 @@ function createStudioView(boot, edit) {
   }
   $("electronics-kind").addEventListener("change",()=>selectElectronic(electronicKind()));
   $("electronics-visible").addEventListener("change",()=>{
+    stopElectronicDrag(true);
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
@@ -189,7 +190,7 @@ function createStudioView(boot, edit) {
     $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。外周は近似プレビュー。橙の破線は必要収容領域、正確な形状はCAD再生成で確定。印刷は従来どおり全キーを出力します。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
-    model = S.previewModel(boot,draft.candidate,draft.dimensions,draft.electronics);
+    model = {...edit.preview()};
     const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));
     const sectionInput=$("studio-section");
     if(showBoxes||!visibleLayer("ref-ball")||!model.ball)sectionInput.checked=false;
@@ -229,8 +230,7 @@ function createStudioView(boot, edit) {
     }
     canvas.hidden = false;
     $("studio-guides").hidden = false;
-    if(mode==="3d"&&showBoxes){model.electronicsBoxes=boxes.filter(b=>visibleLayer(boxLayer(b.name)));
-      model.electronicsFloor=boot.electronics_floor;}
+    if(mode==="3d"&&showBoxes)model.electronicsBoxes=boxes.filter(b=>visibleLayer(boxLayer(b.name)));
     const section = mode === "3d" && !showBoxes && visibleLayer("ref-ball") && $("studio-section").checked && Boolean(model.ball);
     if(side!=="both"&&!model.halves.some(h=>h.side===side))side="both";
     const focus = section ? "right" : side;
@@ -249,7 +249,50 @@ function createStudioView(boot, edit) {
       : viewer.bounds.isEmpty()?"表示する部品を選択してください。":showBoxes?"編集中 · 電子部品の寸法包絡":"編集中 · 外形プレビュー";
   }
 
+  function stopElectronicDrag(cancel=false) {
+    if(!electronicDrag)return;
+    const drag=electronicDrag;electronicDrag=null;
+    viewer.controls.enabled=true;
+    if(canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id);
+    if(cancel)edit.cancelPreview(drag.before);else edit.commitPreview(drag.before);
+    refresh(true);
+  }
+  canvas.addEventListener("pointerdown",event=>{
+    if(mode!=="3d"||!electronicsVisible()||!viewer||event.button!==0)return;
+    if(electronicDrag){stopElectronicDrag(true);return}
+    const hit=viewer.pickElectronics(event);if(!hit)return;
+    const {kind,side}=hit.object.userData,before=edit.read(),height=hit.point.y;
+    const start=viewer.planePoint(event,height);if(!start)return;
+    const pose=before.electronics[kind],half=model.halves.find(h=>h.side===side);
+    electronicDrag={id:event.pointerId,before,kind,side,height,start,rotate:event.shiftKey,
+      originX:(side==="left"?boot.mirror_axis-pose.x:pose.x)+half.dx,originY:pose.y};
+    $("electronics-kind").value=kind;
+    viewer.controls.enabled=false;
+    event.preventDefault();event.stopImmediatePropagation();
+    canvas.setPointerCapture(event.pointerId);
+    refresh();
+  },true);
+  canvas.addEventListener("pointermove",event=>{
+    const d=electronicDrag;if(!d||event.pointerId!==d.id)return;
+    const p=viewer.planePoint(event,d.height);if(!p)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    let next;
+    if(d.rotate){
+      next=S.electronicsPlacement(d.before.electronics);
+      const angle=(Math.atan2(p.z-d.originY,p.x-d.originX)-Math.atan2(d.start.z-d.originY,d.start.x-d.originX))*180/Math.PI;
+      next[d.kind].angle=DesignerModel.angle(next[d.kind].angle+(d.side==="left"?-angle:angle));
+    }else next=S.moveElectronics(d.before.electronics,d.kind,d.side,DesignerModel.round(p.x-d.start.x),DesignerModel.round(p.z-d.start.z));
+    edit.previewElectronics(next);refresh();
+  },true);
+  for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,event=>{
+    if(electronicDrag?.id!==event.pointerId)return;
+    event.stopImmediatePropagation();stopElectronicDrag(type!=="pointerup");
+  },true);
+  document.addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&electronicDrag){event.preventDefault();stopElectronicDrag(true)}
+  });
   function select(next) {
+    stopElectronicDrag(true);
     mode = next;
     for (const button of tabs.querySelectorAll("[data-studio-view]"))
       button.setAttribute("aria-pressed", String(button.dataset.studioView === mode));

@@ -259,15 +259,15 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <div id="electronics-fields" class="stack" hidden>
           <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単四電池</option></select></label>
           <div id="electronics-numbers" class="stack"></div>
-          <button id="electronics-reset" type="button">電子部品を初期配置に戻す</button>
-          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dは数値編集。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
+          <button id="electronics-reset" type="button">電子部品を登録時の配置に戻す</button>
+          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dもドラッグ移動・Shift＋ドラッグ回転・数値編集に対応。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p id="electronics-warning" role="status"></p>
           <p class="hint">寸法包絡による簡易表示。必要な筐体・PCBの追加領域はCAD生成時に計算します。手前輪郭・外接寸法を維持できない場合や精密干渉がある場合は生成を停止します。</p>
         </div>
       </div>
       <div class="stack">
         <label class="field">試作配列 <select id="studio-trial"><option value="">現在の案</option><option value="C">標準C4</option><option value="A">試作A（34mm）</option><option value="B">試作B（40mm）</option></select></label>
-        <button id="studio-reset-dimensions" type="button">寸法を初期値に戻す</button>
+        <button id="studio-reset-dimensions" type="button">寸法を登録時の値に戻す</button>
         <div id="studio-dimensions" class="stack"></div>
         <div id="studio-metrics" class="stack"></div>
         <p id="studio-warning" role="status"></p>
@@ -351,7 +351,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <div class="inline"><button id="link">ペア設定</button><button id="unlink">連動除外</button></div>
         <label class="field">スナップ <select id="snap"><option value=".5">0.5 mm</option><option value=".1">0.1 mm</option><option value="1">1 mm</option><option value="0">なし</option></select></label>
         <label class="field">ゴースト <select id="ghost"><option value="">なし</option><option value="initial">初期配置</option></select></label>
-        <button id="reset">初期配置に戻す</button>
+        <button id="reset">登録案に戻す</button>
       </div>
     </details>
     <details class="panel" id="fileTools">

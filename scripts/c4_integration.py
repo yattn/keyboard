@@ -167,6 +167,15 @@ def case_extensions(outer, inner, pcb_outline, bay, axis, side, e, wall):
 
     if not contains(regions["outer"], regions["inner"]) or not contains(regions["inner"], regions["pcb"]):
         raise ValueError("electronic extension has incompatible wall or PCB outline")
+    for name in names:
+        if len(regions[name].solids()) != 1:
+            raise ValueError("disconnected "+name+" outline")
+    # The 20-segment circular margin has an apothem of wall*cos(pi/20).
+    outer_wire = regions["outer"].faces().sort_by(Axis.Z)[-1].outer_wire()
+    inner_wire = regions["inner"].faces().sort_by(Axis.Z)[-1].outer_wire()
+    min_wall = outer_wire.distance_to(inner_wire)
+    if min_wall < wall*cos(pi/20)-1e-4:
+        raise ValueError(f"case wall too thin: {min_wall:.6f} mm")
     return additions
 
 

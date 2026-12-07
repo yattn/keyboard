@@ -96,6 +96,7 @@ check($("studio-warning").textContent.includes("許容外"),"out-of-case warning
 $("undo").click();
 $("undo").click();
 check(snapshot().electronics.controller.x===e.controller.x,"electronics undo");
+check(document.querySelector('[data-case-side="right"]').getAttribute("points")===oldContour,"contour restored");
 const target=document.querySelector('[data-electronic="battery"][data-side="left"]');
 check(getComputedStyle(target.querySelector("rect")).pointerEvents!=="none","editable electronic receives pointer events");
 const point=svg.createSVGPoint();point.x=axis-e.battery.x;point.y=e.battery.y;

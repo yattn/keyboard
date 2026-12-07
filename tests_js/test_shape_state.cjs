@@ -45,8 +45,10 @@ test("legacy flat shape, invalid draft and revision migration",()=>{
  mem.setItem(a.key,invalid);
  const b=P.create(boot,mem);
  const recovered=b.open();assert.ok(recovered.notice);assert.deepEqual(recovered.draft,JSON.parse(raw).draft);
- assert.throws(()=>b.save(c,{}));
- assert.equal(mem.getItem(a.key),invalid);
+ const edited=b.read(c);edited.candidate.name="recovered";b.save(edited,{});
+ assert.deepEqual(JSON.parse(mem.getItem(a.key)).variants.bad,{});
+ assert.equal(P.create(boot,mem).open().draft.candidate.name,"recovered");
+ assert.throws(()=>b.save(edited,{bad:edited}),/同名/);
 });
 
 test("electronics placement survives shared draft and rejects stale CAD",()=>{

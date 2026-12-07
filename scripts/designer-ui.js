@@ -31,7 +31,12 @@ function updateOffsets(model=preview()){
  const left=model.halves.find(h=>h.side==="left"),right=model.halves.find(h=>h.side==="right");
  offsets={left:0,right:left&&right?right.dx-left.dx:0};
 }
-function preview(){return ShapeModel.previewModel(boot,data,dimensions,electronics)}
+let previewKey,previewValue;
+function preview(){
+ const key=JSON.stringify([data.parts,dimensions,electronics]);
+ if(key!==previewKey){previewValue=ShapeModel.previewModel(boot,data,dimensions,electronics);previewKey=key}
+ return previewValue;
+}
 function dx(side){return offsets[side]}
 function worldPart(p){return {...p,x:p.x+dx(p.side)}}
 function element(tag,attrs,parent){
@@ -391,7 +396,7 @@ function finite(id,min,max){const raw=$(id).value,v=Number(raw);if(!raw.trim()||
 function undoIt(){if(!undo.length)return;redo.push(snapshot());setShape(undo.pop());trimSelection();expand();persist();render()}
 function redoIt(){if(!redo.length)return;undo.push(snapshot());setShape(redo.pop());trimSelection();expand();persist();render()}
 on("undo",undoIt);on("redo",redoIt);
-on("reset",()=>{if(confirm("標準の配列・寸法に戻しますか？"))change(()=>{const view=data.view;setShape(project.defaults);data.view=view;selected.clear();active=null;guideIndex=null},true)});
+on("reset",()=>{if(confirm("登録時の配列・寸法・電子部品配置に戻しますか？"))change(()=>{const view=data.view;setShape(project.defaults);data.view=view;selected.clear();active=null;guideIndex=null},true)});
 on("delete",()=>change(()=>{data.parts=M.remove(data.parts,[...selected],$("mirror").checked);selected.clear();active=null}));
 on("duplicate",()=>change(()=>{
  const originals=data.parts.filter(p=>selected.has(p.id)),created=[];
@@ -515,6 +520,7 @@ window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice
 
 studio=createStudioView(boot,{
    read:snapshot,
+   preview,
    dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)},true),
    previewDimensions:next=>{dimensions=ShapeModel.dimensions(next);draw()},
    commitPreview:before=>{remember(before);expand();render()},

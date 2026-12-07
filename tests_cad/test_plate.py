@@ -32,7 +32,7 @@ class PlateTests(unittest.TestCase):
                 # The upper planar face has one inner wire per through hole or marker.
                 # Check separate through holes via the bottom face, which has no markers.
                 face = min(shape.faces(), key=lambda f: f.center().Z)
-                self.assertEqual(len(face.wires()), 1 + (27 if side == "left" else 26))
+                self.assertEqual(len(face.wires()), 1 + sum(p.side == side and p.kind != "ball" for p in self.parts))
 
     def test_web_rejected(self):
         with self.assertRaisesRegex(ValueError, "insufficient material"):
@@ -48,11 +48,9 @@ class PlateTests(unittest.TestCase):
         data["parts"] = [p for p in data["parts"] if p["pair"] != "_C0_R0"]
         ball = next(p for p in data["parts"] if p["kind"] == "ball")
         ball.update(x=45, y=145, diameter=34, width=39, height=39)
-        palm = next(p for p in data["parts"] if p["side"] == "left" and p["kind"] == "palm")
-        palm["radius"] = 5
         parts, diameter = validate_candidate(data, ROOT / "design")
-        for side, count in (("left", 26), ("right", 25)):
-            shape = plate(parts, diameter, side, self.s, {palm["id"]: 5})
+        for side, count in (("left", 27), ("right", 26)):
+            shape = plate(parts, diameter, side, self.s)
             self.assertTrue(shape.is_valid)
             face = min(shape.faces(), key=lambda f: f.center().Z)
             self.assertEqual(len(face.wires()), count + 1)

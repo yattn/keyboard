@@ -29,19 +29,20 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     }
     return result;
   }
-  let seen=null, blocked=false;
+  let seen=null, blocked=false, unreadable=Object.create(null);
   function parse(raw) {
     const saved=JSON.parse(raw);
     const draft=read(saved.draft);
     const variants=readVariants(saved.variants,draft);
-    const skipped=Object.keys(saved.variants||{}).length-Object.keys(variants).length;
-    if(skipped){blocked=true;return {draft,variants,notice:"不正な保存案を"+skipped+"件除外しました。元データ保護のため自動保存を停止しました。JSON保存を使用してください。"}}
-    return {draft,variants,notice:""};
+    unreadable=Object.fromEntries(Object.entries(saved.variants||{}).filter(([name])=>!Object.hasOwn(variants,name)));
+    const skipped=Object.keys(unreadable).length;
+    return {draft,variants,notice:skipped?"読めない保存案を"+skipped+"件そのまま保護しています。正常な案は編集・保存できます。":""};
   }
   function save(draft,variants) {
     if(blocked||storage.getItem(key)!==seen)
       throw Error("別の画面で保存状態が変わりました。JSONを保存するか、再読み込みしてください。");
-    const raw=JSON.stringify({draft:read(draft),variants});
+    if(Object.keys(unreadable).some(name=>Object.hasOwn(variants,name)))throw Error("読めない保存案と同名です。別の名前を使用してください。");
+    const raw=JSON.stringify({draft:read(draft),variants:{...unreadable,...variants}});
     storage.setItem(key,raw);
     seen=raw;
   }
