@@ -163,7 +163,8 @@ function drawCaseOutline(root,side,points,print=false){
 function draw(){
  drawing.replaceChildren();
  const outlines=ShapeModel.cadOutlines(boot,data,dimensions,electronics);
- if(outlines)for(const [side,points] of Object.entries(outlines))drawCaseOutline(drawing,side,points);
+ const visibleOutline=studio?.electronicsVisible()?ShapeModel.cadOutlines(boot,data,dimensions,boot.default_electronics):outlines;
+ if(visibleOutline)for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
   if(!parts.length)continue;
@@ -175,6 +176,18 @@ function draw(){
  if($("showGuides").checked)for(const [i,g] of data.guides.entries())drawGuide(drawing,g,i);
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
  for(const p of data.parts)drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
+ if(studio?.electronicsVisible())for(const side of ["left","right"]){
+  const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side);
+  for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name))){
+   const active=studio.electronicKind()===b.kind,main=["battery","board"].includes(b.name),color=b.kind==="battery"?"#ffe500":"#009dff";
+   const g=element("g",{transform:"translate("+(b.x+dx(side))+" "+b.y+") rotate("+b.angle+")"},drawing);
+   const attrs={x:-b.width/2,y:-b.height/2,width:b.width,height:b.height,rx:.6,stroke:color,"stroke-width":active?.8:.45,fill:color,"fill-opacity":main?.45:.06};
+   if(main){g.dataset.electronic=b.kind;g.dataset.side=side}
+   else {attrs["stroke-dasharray"]="2 1";attrs["pointer-events"]="none"}
+   element("rect",attrs,g);
+   if(main)element("text",{fill:"#fff","font-size":3,"text-anchor":"middle",y:1},g).textContent=b.kind==="battery"?"AAA":"BMP";
+  }
+ }
  if(drag?.kind==="box"){
   const a=drag.start,b=drag.end;
   element("rect",{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y),stroke:"var(--accent)",fill:"var(--accent)","fill-opacity":.12,"stroke-dasharray":"1 1","stroke-width":.5,"pointer-events":"none"},drawing);
@@ -236,6 +249,14 @@ function beginPointer(e,additive=e.shiftKey){
   change(()=>{if(t.kind==="add"){const p=M.add(data.parts,t.side,t.part,snap(at.x-dx(t.side)),snap(at.y),cat,$("mirror").checked,axis);selected=new Set([p.id]);active=p.id}
    else{data.guides.push({side:t.side,kind:t.kind,name:$("guideName").value,x:snap(at.x-dx(t.side)),y:snap(at.y),radius:t.kind==="home"?0:Number($("guideRadius").value)});guideIndex=data.guides.length-1;selected.clear();active=null}},true);return;
  }
+ const electronic=e.target.closest("[data-electronic]");
+ if(electronic&&studio?.electronicsVisible()){
+  studio.selectElectronic(electronic.dataset.electronic);
+  selected.clear();active=null;guideIndex=null;
+  drag={kind:"electronic",id:e.pointerId,start:at,electronicBefore:snapshot(),part:electronic.dataset.electronic,side:electronic.dataset.side};
+  if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);
+  render();return;
+ }
  if(guide&&!node){guideIndex=Number(guide.dataset.guide);selected.clear();active=null;const g=data.guides[guideIndex];$("guideSide").value=g.side;$("guideName").value=g.name;$("guideRadius").value=g.radius;drag={kind:"guide",id:e.pointerId,start:at,before:M.clone(data),index:guideIndex};if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);render();return}
  if(node){
   const id=node.dataset.id;if(!selected.has(id)||additive)select(id,additive);else active=id;
@@ -251,6 +272,11 @@ function movePointer(e){
  if(!drag||e.pointerId!==drag.id)return;
  if(drag.kind==="pan"){canvas.scrollLeft=drag.left-(e.clientX-drag.x);canvas.scrollTop=drag.top-(e.clientY-drag.y);return}
  const at=coordinate(e);if(drag.kind==="box"){drag.end=at;draw();return}
+ if(drag.kind==="electronic"){
+  electronics=ShapeModel.moveElectronics(drag.electronicBefore.electronics,drag.part,drag.side,
+    snap(at.x-drag.start.x),snap(at.y-drag.start.y));
+  draw();return;
+ }
  data=M.clone(drag.before);
  if(drag.kind==="guide"){const g=data.guides[drag.index];g.x=M.round(g.x+snap(at.x-drag.start.x));g.y=M.round(g.y+snap(at.y-drag.start.y))}
  if(drag.kind==="move"){M.move(data.parts,[...selected],snap(at.x-drag.start.x),snap(at.y-drag.start.y));sync()}
@@ -266,7 +292,8 @@ function finish(e,cancel=false){
   const x=Math.min(d.start.x,d.end.x),y=Math.min(d.start.y,d.end.y),w=Math.abs(d.start.x-d.end.x),h=Math.abs(d.start.y-d.end.y);
   selected=d.prior;if(w>.3||h>.3)for(const p of data.parts){const q=worldPart(p);if(q.x>=x&&q.x<=x+w&&q.y>=y&&q.y<=y+h)selected.add(p.id)}
   active=[...selected][0]||null;
- }else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(snapshot(d.before));expand()}catch(err){data=d.before;notice(err.message)}}}
+ }else if(d.electronicBefore){if(cancel)setShape(d.electronicBefore);else{remember(d.electronicBefore);expand()}}
+ else if(d.before){if(cancel)data=d.before;else{try{M.shapeCheck(data,base,cat);remember(snapshot(d.before));expand()}catch(err){data=d.before;notice(err.message)}}}
  if(svg.hasPointerCapture(e.pointerId))svg.releasePointerCapture(e.pointerId);render();
 }
 // Defer edits until a tap or drag is distinguished from a two-finger gesture.
@@ -281,7 +308,8 @@ function touchDown(e){
   touchStart={event:e,left:canvas.scrollLeft,top:canvas.scrollTop,selected:new Set(selected),active,guideIndex,moved:false};
   return;
  }
- if(drag?.before)data=drag.before;
+ if(drag?.electronicBefore)setShape(drag.electronicBefore);
+ else if(drag?.before)data=drag.before;
  drag=null;
  if(touchStart){selected=touchStart.selected;active=touchStart.active;guideIndex=touchStart.guideIndex;render()}
  touchStart=null;touchBlocked=true;pinch=pinchPoints();
@@ -303,7 +331,7 @@ function touchMove(e){
    const at=coordinate(s.event);if(!touchMulti)selected.clear();
    active=[...selected][0]||null;guideIndex=null;
    drag={kind:"box",id:e.pointerId,start:at,end:at,prior:new Set(selected)};
-  }else if(!tool&&touchMode==="edit"&&s.event.target.closest("[data-id],[data-guide]")){
+  }else if(!tool&&touchMode==="edit"&&s.event.target.closest("[data-id],[data-guide],[data-electronic]")){
    const node=s.event.target.closest("[data-id]");
    beginPointer(s.event,touchMulti&&(!node||!selected.has(node.dataset.id)));
   }else s.pan=true;
@@ -472,6 +500,8 @@ if(typeof createStudioView==="function"){
    read:snapshot,
    dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)}),
    palm:next=>change(()=>{palmPreset=ShapeModel.readPalmPreset({left:next,right:next})}),
+   electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)}),
+   redraw2D:()=>draw(),
    resize2D:()=>{updateSize();render()},
  });
 }else on("open3d",()=>{if(persist())location.href="shape.html"});

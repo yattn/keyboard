@@ -68,3 +68,26 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  assert.throws(()=>a.read({...c4,electronics:null}));
  assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));
 });
+
+test("electronics movement mirrors both sides and box geometry follows rotation",()=>{
+ const S=require("../scripts/shape-model.js"), c4=require("../trials/fan-C4.json");
+ // Small synthetic envelope dimensions: test transforms, not part datasheet.
+ const spec={battery_holder_mm:[50,13,11],battery_opening_mm:[52,15],bmp_board_mm:[18,34,1.6],
+  pcb_top_below_plate_mm:5,pcb_thickness_mm:1.6,bmp_top_protrusion_mm:.5,bmp_bottom_protrusion_mm:3,
+  usb_receptacle_mm:[9,6,3.2],usb_access_mm:[13,30,8]};
+ const placement=S.moveElectronics(c4.electronics,"battery","left",2,3);
+ assert.equal(placement.battery.x,c4.electronics.battery.x-2);
+ assert.equal(placement.battery.y,c4.electronics.battery.y+3);
+ placement.controller.angle=90;
+ const right=S.electronicsBoxes(placement,spec,1.2,20,95.25,"right");
+ const left=S.electronicsBoxes(placement,spec,1.2,20,95.25,"left");
+ for(let i=0;i<right.length;i++){
+  assert.ok(Math.abs(left[i].x+right[i].x-95.25)<1e-8);
+  assert.ok(Math.abs(left[i].y-right[i].y)<1e-8);
+  assert.equal(left[i].angle,-right[i].angle);
+ }
+ assert.ok(Math.abs(right.find(p=>p.name==="board").x-(placement.controller.x-17))<1e-8);
+ assert.ok(Math.abs(right.find(p=>p.name==="usb").x-(placement.controller.x+15))<1e-8);
+ placement.controller.header_gap=8;
+ assert.ok(S.electronicsWarnings(S.electronicsBoxes(placement,spec,1.2,20,95.25,"right"),spec,1.2,20).length);
+});

@@ -156,6 +156,61 @@ function electronicsPlacement(raw) {
   return result;
 }
 
+// Layout-space rectangles with vertical bounds from the same nominal dimensions
+// as CAD. USB-side endpoint and battery center are the editable origins.
+function electronicsBoxes(placement, spec, floor, height, axis, side) {
+  const e = electronicsPlacement(placement);
+  const out = [];
+  const pose = kind => {
+    const p = e[kind];
+    return side === "right" ? p : {...p, x: axis-p.x, angle: -p.angle};
+  };
+  const add = (kind, name, x, y, width, depth, z0, z1) => {
+    const p = pose(kind), t = radians(p.angle);
+    out.push({kind, name, side, angle: p.angle,
+      x: p.x+x*Math.cos(t)-y*Math.sin(t), y:p.y+x*Math.sin(t)+y*Math.cos(t),
+      width, height:depth, z0, z1});
+  };
+  const [bw, bl, bh] = spec.battery_holder_mm;
+  add("battery","battery",0,0,bw,bl,floor,floor+bh);
+  const [hw, hl] = spec.battery_opening_mm;
+  add("battery","hatch",0,0,hw,hl,0,floor);
+  const [w, l, thick] = spec.bmp_board_mm;
+  const pcbBottom = height-spec.pcb_top_below_plate_mm-spec.pcb_thickness_mm;
+  const top = pcbBottom-e.controller.header_gap, low = top-thick;
+  add("controller","board",0,l/2,w,l,low,top);
+  add("controller","above",0,l/2,w,l,top,top+spec.bmp_top_protrusion_mm);
+  add("controller","components",0,(l+6.3)/2,w,l-6.3,low-spec.bmp_bottom_protrusion_mm,low);
+  const [uw, ul, uh] = spec.usb_receptacle_mm;
+  add("controller","receptacle",0,3.07,uw,ul,low-uh,low);
+  for (const x of [-7.62,7.62]) add("controller","header",x,16.52,2,31.75,top,pcbBottom);
+  const [aw, al, ah] = spec.usb_access_mm;
+  const z = low-uh/2;
+  add("controller","usb",0,-al/2,aw,al,z-ah/2,z+ah/2);
+  return out;
+}
+
+function moveElectronics(placement, kind, side, dx, dy) {
+  const result=electronicsPlacement(placement), p=result[kind];
+  p.x=designer.round(clamp(p.x+(side==="left"?-dx:dx),-1000,1000));
+  p.y=designer.round(clamp(p.y+dy,-1000,1000));
+  return result;
+}
+
+function electronicsWarnings(boxes, spec, floor, height) {
+  const solid=boxes.filter(p=>p.name!=="hatch"&&p.name!=="usb");
+  const pcb=height-spec.pcb_top_below_plate_mm-spec.pcb_thickness_mm;
+  const warnings=[];
+  if (solid.some(p=>p.z0<floor-1e-7||p.z1>pcb+1e-7))
+    warnings.push("底面またはPCBの高さ範囲を超えています");
+  if (boxes.some(p=>p.name==="usb"&&p.z0<=floor))
+    warnings.push("USB挿入範囲が床面に達しています");
+  const battery=solid.find(p=>p.name==="battery");
+  if (solid.some(p=>p.kind==="controller"&&Math.min(p.z1,battery.z1)-Math.max(p.z0,battery.z0)>1e-7&&designer.overlap(p,battery)))
+    warnings.push("電池とマイコンの寸法包絡が干渉しています");
+  return warnings;
+}
+
 function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics) {
   if (boot.default_electronics && JSON.stringify(electronicsPlacement(electronics)) !==
       JSON.stringify(electronicsPlacement(boot.default_electronics))) return null;
@@ -221,7 +276,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, cadOutlines, layout, ballOpening };
+  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

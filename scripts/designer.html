@@ -147,6 +147,10 @@ label.check { display: flex; gap: 6px; align-items: center; }
 #studio-downloads { max-height:230px; overflow:auto; }
 #studio-downloads a { display:block; padding:5px 0; }
 #studio-controls [data-layer] { accent-color:var(--accent); }
+#scene [data-electronic] { cursor:grab; }
+#scene [data-electronic]:active { cursor:grabbing; }
+#electronics-warning { color:#ff807c; }
+#electronics-warning:empty { display:none; }
 </style>
 </head>
 <body>
@@ -251,6 +255,17 @@ label.check { display: flex; gap: 6px; align-items: center; }
   <aside class="aside" aria-label="設計編集">
     <section class="panel" id="studio-controls" hidden>
       <div class="panel-head"><h2>形状・表示</h2></div>
+      <div class="stack" id="electronics-controls" hidden>
+        <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集・表示</label>
+        <div id="electronics-fields" class="stack" hidden>
+          <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単四電池</option></select></label>
+          <div id="electronics-numbers" class="stack"></div>
+          <button id="electronics-reset" type="button">電子部品を初期配置に戻す</button>
+          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dは数値編集。</p>
+          <p id="electronics-warning" role="status"></p>
+          <p class="hint">寸法包絡による簡易表示。壁・端子・ソケット・球との精密干渉はCAD生成時に検査します。</p>
+        </div>
+      </div>
       <div id="studio-dimensions" class="stack"></div>
       <div class="stack" id="studio-preview-controls" hidden>
         <label class="check"><input id="studio-section" type="checkbox">球の断面</label>

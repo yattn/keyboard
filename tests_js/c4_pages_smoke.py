@@ -51,6 +51,35 @@ check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").
 document.querySelector('[data-layer="ref-bmp"]').click();
 check(document.querySelector('[data-layer="ref-bmp"]').checked, "CAD layer toggle");
 check(JSON.stringify(snapshot()) === before, "view layers are not design edits");
+document.querySelector('[data-studio-view="2d"]').click();
+$("electronics-visible").click();
+check(document.querySelectorAll("[data-electronic]").length===4,"both halves electronic overlay");
+const number=document.querySelector('[data-electronics-field="x"]');
+number.value=-27;number.dispatchEvent(new Event("change"));
+check(snapshot().electronics.controller.x===-27,"electronics number edit");
+$("undo").click();
+check(snapshot().electronics.controller.x===-28,"electronics undo");
+const target=document.querySelector('[data-electronic="battery"][data-side="left"]');
+const point=svg.createSVGPoint();point.x=axis-75;point.y=68;
+const screen=point.matrixTransform(svg.getScreenCTM());
+const event={target,button:0,pointerType:"touch",pointerId:123,clientX:screen.x,clientY:screen.y,preventDefault(){}};
+beginPointer(event);
+point.x+=2;point.y+=1;
+const next=point.matrixTransform(svg.getScreenCTM());
+movePointer({...event,clientX:next.x,clientY:next.y});
+finish(event);
+check(snapshot().electronics.battery.x<75&&snapshot().electronics.battery.y>68,"left drag mirrors right");
+$("undo").click();
+check(JSON.stringify(snapshot())===before,"electronics drag undo");
+document.querySelector('[data-studio-view="3d"]').click();
+check($("studio-status").textContent.includes("電子部品"),"3D electronics preview");
+const angle=document.querySelector('[data-electronics-field="angle"]');
+angle.value=12;angle.dispatchEvent(new Event("change"));
+check(snapshot().electronics.battery.angle===12,"3D angle edit");
+document.querySelector('[data-studio-view="cad"]').click();
+check($("studio-canvas").hidden,"changed electronics blocks stale CAD");
+$("electronics-reset").click();
+check(JSON.stringify(snapshot())===before,"reset electronics only");
 """,
     "shape.html": """
 check(gpu && cadLoading, "CAD loader");

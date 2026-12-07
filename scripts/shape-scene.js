@@ -94,7 +94,7 @@ const ShapeView = (() => {
     return [Math.min(...xs), Math.max(...xs)];
   }
 
-  function body(group, half, model, mat, section) {
+  function body(group, half, model, mat, section, electronics = false) {
     const { d } = model;
     const x = (half.x0 + half.x1) / 2;
     const y = (half.y0 + half.y1) / 2;
@@ -111,6 +111,7 @@ const ShapeView = (() => {
     group.add(makeMesh(profile(footRings), mat.floor));
     const plateBase = d.height - 1.6;
     group.add(extrude(border(.35), plateBase - 2.5, 2.5, mat.case, border(2.1)));
+    if (electronics) return;
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && S.ballOpening(model, plateBase, d.height);
@@ -236,6 +237,12 @@ const ShapeView = (() => {
       this.scene = new T.Scene();
       this.addLighting();
       this.materials = materials();
+      for (const [name,color] of Object.entries({battery:0xffe500,controller:0x009dff,receptacle:0xbcbfca,
+        usb:0x40dcff,hatch:0xff9a00})) {
+        const translucent = name==="usb" || name==="hatch";
+        this.materials[name]=new T.MeshStandardMaterial({color,roughness:.65,
+          transparent:translucent,opacity:translucent?.28:1,depthWrite:!translucent});
+      }
       this.transparentBottom = new T.MeshStandardMaterial({
         color: 0x878996, roughness: .6, transparent: true, opacity: .36, depthWrite: false,
       });
@@ -348,10 +355,21 @@ const ShapeView = (() => {
             if (!section) add("ref-ball", this.materials.ball);
           }
         } else {
-          body(group, half, model, this.materials, section);
+          body(group, half, model, this.materials, section, Boolean(model.electronicsBoxes));
+          if (model.electronicsBoxes) {
+            for (const b of model.electronicsBoxes.filter(p=>p.side===half.side)) {
+              if (b.z1<=b.z0) continue;
+              const material=this.materials[["usb","hatch","receptacle"].includes(b.name)?b.name:b.kind];
+              const mesh=makeMesh(new T.BoxGeometry(b.width,b.z1-b.z0,b.height),material);
+              mesh.position.set(b.x,(b.z0+b.z1)/2,b.y);
+              mesh.rotation.y=-S.radians(b.angle);
+              mesh.userData.electronic=b.name;
+              group.add(mesh);
+            }
+          }
         }
         for (const part of half.members) {
-          if (internals) continue;
+          if (internals || model.electronicsBoxes) continue;
           if (part.kind === "ball") {
             if (!exact || section) addBall(group, part, model, this.materials, section);
           } else if (section) continue;

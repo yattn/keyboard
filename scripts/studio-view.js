@@ -19,6 +19,9 @@ function createStudioView(boot, edit) {
   };
   const layers = new Set(["plate", "bottom", "ref-caps", "ref-ball"]);
   const layerInputs = new Map();
+  const electronicsInputs = new Map();
+  const electronicsVisible = () => $("electronics-visible").checked;
+  const electronicKind = () => $("electronics-kind").value;
 
   function labelInput(parent, label, input, className = "field") {
     const row = document.createElement("label");
@@ -45,6 +48,35 @@ function createStudioView(boot, edit) {
     palm.add(new Option(key + " " + value.angle + "°", key));
   palm.addEventListener("change", () => edit.palm(palm.value));
   labelInput($("studio-dimensions"), "PALM", palm);
+
+  const electronicsFields = $("electronics-fields");
+  for (const [key,lo,hi,label] of [
+    ["x",-1000,1000,"右 X mm"],["y",-1000,1000,"右 Y mm"],
+    ["angle",-360,360,"角度 °"],["header_gap",.5,8,"コンスルー mm"]
+  ]) {
+    const input=document.createElement("input");
+    input.type="number";input.min=lo;input.max=hi;input.step=".1";
+    input.dataset.electronicsField=key;
+    input.addEventListener("change",()=>{
+      const value=input.valueAsNumber, draft=edit.read(), kind=electronicKind();
+      if(Number.isFinite(value)&&value>=lo&&value<=hi&&Object.hasOwn(draft.electronics[kind],key)){
+        draft.electronics[kind][key]=value;
+        edit.electronics(draft.electronics);
+      }
+      refresh();
+    });
+    labelInput($("electronics-numbers"),label,input);
+    electronicsInputs.set(key,input);
+  }
+  $("electronics-controls").hidden=!boot.electronics_spec;
+  function selectElectronic(kind){
+    $("electronics-kind").value=kind;
+    refresh();
+    edit.redraw2D();
+  }
+  $("electronics-kind").addEventListener("change",()=>selectElectronic(electronicKind()));
+  $("electronics-visible").addEventListener("change",()=>{edit.redraw2D();refresh(true)});
+  $("electronics-reset").addEventListener("click",()=>edit.electronics(boot.default_electronics));
 
   function download(label, url) {
     const link = document.createElement("a");
@@ -85,6 +117,19 @@ function createStudioView(boot, edit) {
     const draft = edit.read();
     for (const [key, input] of inputs) input.value = draft.dimensions[key];
     palm.value = S.readPalmPreset(draft.palm_caps);
+    electronicsFields.hidden=!electronicsVisible();
+    if(draft.electronics){
+      for(const [key,input] of electronicsInputs){
+        const value=draft.electronics[electronicKind()][key];
+        input.closest("label").hidden=value===undefined;
+        if(value!==undefined)input.value=value;
+      }
+    }
+    const boxes=electronicsVisible()&&boot.electronics_spec
+      ? ["left","right"].flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
+          boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side)) : null;
+    $("electronics-warning").textContent=boxes?S.electronicsWarnings(boxes.filter(p=>p.side==="right"),
+      boot.electronics_spec,boot.electronics_floor,draft.dimensions.height).join(" / "):"";
     if (mode === "2d") return;
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
@@ -118,8 +163,11 @@ function createStudioView(boot, edit) {
     canvas.hidden = false;
     $("studio-guides").hidden = false;
     const model = S.layout(draft.candidate.parts, draft.dimensions, boot.mirror_axis,
-      palm.value, false, matching ? outlines : null);
-    const section = mode === "3d" && $("studio-section").checked && Boolean(model.ball);
+      palm.value, false, matching ? outlines : (boxes && mode==="3d"?
+        S.cadOutlines(boot,draft.candidate,draft.dimensions,boot.default_electronics):null));
+    if(mode==="3d"&&boxes)model.electronicsBoxes=boxes;
+    const section = mode === "3d" && !boxes && $("studio-section").checked && Boolean(model.ball);
+    $("studio-section").disabled=Boolean(boxes);
     const focus = section ? "right" : side;
     viewer.measures = mode === "3d" && $("studio-measures").checked;
     viewer.controls.enableRotate = !section;
@@ -128,7 +176,7 @@ function createStudioView(boot, edit) {
     viewer.resize();
     status.textContent = mode === "cad"
       ? (viewer.bounds.isEmpty() ? "表示する部品を選択してください。" : "生成CAD · 寸法包絡（製造用ではありません）")
-      : "編集中 · 外形プレビュー";
+      : boxes?"編集中 · 電子部品の寸法包絡":"編集中 · 外形プレビュー";
   }
 
   function select(next) {
@@ -168,5 +216,5 @@ function createStudioView(boot, edit) {
   $("studio-controls").hidden = false;
   tabs.querySelector('[data-studio-view="cad"]').disabled = !boot.cad_meshes;
   refresh();
-  return { refresh, in3D: () => mode !== "2d" };
+  return { refresh, in3D: () => mode !== "2d", electronicsVisible, electronicKind, selectElectronic };
 }

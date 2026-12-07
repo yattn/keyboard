@@ -221,6 +221,8 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
                        "default_electronics": electronics_placement(default),
+                       "electronics_spec": read_yaml(ROOT / "design/electronics.yaml")["c4_placement"],
+                       "electronics_floor": read_yaml(ROOT / "design/orbit40-test.yaml")["sensor_case_floor_mm"],
                        "cad_outlines": outlines, "cad_meshes": meshes,
                        "switch_cutout": read_yaml(design / "case.yaml")["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
