@@ -13,7 +13,8 @@ from shapely.geometry import box, MultiPoint, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from scripts.candidate import default_shape, normalize_shape
+from scripts.candidate import default_shape, normalize_shape, validate_shape, electronics_placement
+from scripts.case_outline import case_plan, mirror
 from scripts.layout import ROOT, read_yaml
 
 WALL = 1.2
@@ -123,6 +124,17 @@ class Mock:
         # bounds all radii above the lip; the cone must be outside that tangent.
         require(slope >= (self.ball_z-self.seat_z)/self.seat and slope <= 1,
                 "ball cone would intersect sphere or exceed 45 degree print slope")
+        # For CAD-compatible C4 margins use exactly the production clearance footprint.
+        # Other exploratory mock dimensions retain the original generic envelope.
+        if d["side"] == d["front"] == d["back"] and d["side"] > 2.5 and self.h == 20 and d["exposure"] == 25:
+            parts, _ = validate_shape(data, design)
+            standard = default_shape(design)
+            ref, _ = validate_shape(standard, design)
+            e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
+            plan = case_plan(parts, self.axis, d, e, case, ref, standard["dimensions"])
+            outer = plan["outer"]
+            self.outlines = {"right": outer, "left": mirror(outer, self.axis)}
+            return
         rad = min(4, d["side"], (d["front"]+d["back"])/2)
         centers = [(d["side"]-rad, d["back"]-rad), (-d["side"]+rad, d["back"]-rad),
                    (-d["side"]+rad, -d["front"]+rad), (d["side"]-rad, -d["front"]+rad)]
@@ -198,7 +210,8 @@ def generate(data, out, profile="standard"):
                        "estimated_g_at_1_30": round(float(mesh.volume)*.0013, 2)}
     (out/"keyboard-shape.json").write_text(json.dumps(data, indent=2)+"\n", encoding="utf-8")
     (out/"report.json").write_text(json.dumps({
-        "parts": stats, "ball_mouth_mm": 2*model.open, "ball_lip_mm": 2*model.seat,
+        "parts": stats, "outer_xy_mm": {side: [[x,-y] for x,y in poly.exterior.coords[:-1]] for side,poly in model.outlines.items()},
+        "ball_mouth_mm": 2*model.open, "ball_lip_mm": 2*model.seat,
         "ball_bottom_mm": model.ball_z-20, "ball_top_mm": model.ball_z+20,
         "ball_seat_depth_mm": model.seat_depth,
         "mx_cutout_mm": model.cut, "deck_mm": model.t, "wall_mm": model.wall,

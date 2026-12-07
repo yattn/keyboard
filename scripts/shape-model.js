@@ -271,15 +271,13 @@ function previewModel(boot,candidate,dims,electronics){
       const a=front(base),b=front(ref);
       if(!a.length||!b.length||a.some(p=>!inside(p,b))||b.some(p=>!inside(p,a)))warnings.push("C4の保護された手前輪郭が変更されています");
     }
-    const outer=union(base,bay.outer_xy_mm);
-    if(!outer)warnings.push("標準収容領域の外周を合成できません");
-    let right=outer||base;
+    let right=base;
     const bounds0=bounds(base),limit=bay.protected_front_y_mm;
     // Use inner and PCB footprint containment to match the CAD growth trigger.
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
-    let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?union(inset(2),bay.inner_xy_mm):null;
-    let pcb=inner?union(inset(2.5),bay.pcb_xy_mm):null;
-    if(outer&&dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
+    let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
+    let pcb=inner?inset(2.5):null;
+    if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
       const guides=expansionGuides(electronics,e,axis,"right",2);
       for(const g of guides){
         const required={...g,width:g.width-(g.kind==="battery"?4.5:5),height:g.height-(g.kind==="battery"?4.5:5)};
@@ -298,7 +296,7 @@ function previewModel(boot,candidate,dims,electronics){
       }
     }
     if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");
-    if(inner&&outer)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
+    if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
     if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);

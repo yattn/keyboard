@@ -2,7 +2,9 @@ import unittest
 
 from build123d import Box, Pos, Rot
 
-from scripts.c4_integration import models, volume_intersection, extend_region, planar_rectangle, contains, check_usb_exit
+from scripts.c4_integration import models, volume_intersection, check_usb_exit
+from scripts.case_outline import extend_region
+from shapely.geometry import box
 from scripts.candidate import default_shape
 from scripts.layout import ROOT
 
@@ -40,8 +42,9 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_pcb_gap_mm"], 1.2)
-            self.assertAlmostEqual(report[side]["added_area_mm2"], 280.124, delta=.1)
-            self.assertEqual(report[side]["automatic_extensions"], {"outer": 0, "inner": 0, "pcb": 0})
+            self.assertAlmostEqual(report[side]["added_area_mm2"], 205.752, delta=.1)
+            self.assertEqual(report[side]["automatic_extensions"], {"outer": 1, "inner": 1, "pcb": 1})
+            self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
@@ -71,20 +74,18 @@ class C4IntegrationTests(unittest.TestCase):
                            Pos(0, 0, 0), 10, 12, -4, 4)
 
     def test_additive_region(self):
-        base = planar_rectangle([(0, 0), (10, 0), (10, 100), (0, 100)], 95.25, "right")
-        inside = [(2, 10), (5, 10), (5, 20), (2, 20)]
-        same, changed = extend_region(base, inside, 95.25, "right", 80)
+        base = box(0, -100, 10, 0)
+        same, changed = extend_region(base, box(2, -20, 5, -10), 80)
         self.assertFalse(changed)
-        self.assertAlmostEqual(same.volume, base.volume)
-        extra = [(8, 10), (12, 10), (12, 20), (8, 20)]
-        grown, changed = extend_region(base, extra, 95.25, "right", 80)
+        self.assertAlmostEqual(same.area, base.area)
+        grown, changed = extend_region(base, box(8, -20, 12, -10), 80)
         self.assertTrue(changed)
-        self.assertAlmostEqual(grown.volume-base.volume, 20)
-        self.assertTrue(contains(grown, base))
+        self.assertAlmostEqual(grown.area-base.area, 20)
+        self.assertTrue(grown.covers(base))
         with self.assertRaisesRegex(ValueError, "protected front"):
-            extend_region(base, [(8, 79), (12, 79), (12, 90), (8, 90)], 95.25, "right", 80)
+            extend_region(base, box(8, -90, 12, -79), 80)
         with self.assertRaisesRegex(ValueError, "disconnected"):
-            extend_region(base, [(20, 10), (22, 10), (22, 20), (20, 20)], 95.25, "right", 80)
+            extend_region(base, box(20, -20, 22, -10), 80)
 
     def test_controller_expands_case(self):
         data = default_shape(ROOT/"design")
@@ -92,7 +93,7 @@ class C4IntegrationTests(unittest.TestCase):
         _, report = models(shape=data, include_references=True)
         for side in ("left", "right"):
             self.assertGreater(report[side]["automatic_extensions"]["outer"], 0)
-            self.assertGreater(report[side]["added_area_mm2"], 280.124)
+            self.assertGreater(report[side]["added_area_mm2"], 205.752)
             self.assertAlmostEqual(report[side]["size_mm"][0], 150.574, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])

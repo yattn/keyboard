@@ -34,6 +34,19 @@ class PrintMockTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "empty"):
                 generate(self.data, out)
 
+    def test_shared_outline_changes_with_controller(self):
+        baseline = Mock(self.data)
+        self.assertAlmostEqual(baseline.outlines["right"].area, 14983.510509, places=3)
+        data = copy.deepcopy(self.data)
+        data["electronics"]["controller"]["x"] -= 2
+        moved = Mock(data)
+        self.assertGreater(moved.outlines["right"].area, baseline.outlines["right"].area)
+        data["electronics"]["controller"]["x"] += 4
+        self.assertLess(Mock(data).outlines["right"].area, baseline.outlines["right"].area)
+        data["electronics"]["controller"]["x"] = -1000
+        with self.assertRaises(ValueError):
+            Mock(data)
+
     def test_fast_keeps_reference_geometry(self):
         standard = Mock(self.data)
         fast = Mock(self.data, profile="fast")
