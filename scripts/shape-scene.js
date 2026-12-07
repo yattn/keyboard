@@ -102,6 +102,12 @@ const ShapeView = (() => {
       u + (x - u) * 2 * inset / half.width,
       v + (y - v) * 2 * inset / half.depth,
     ]);
+    if (electronics) {
+      const floor=model.electronicsFloor;
+      group.add(extrude(half.outline,floor,0,mat.floor));
+      group.add(extrude(half.outline,d.height-1.6-floor,floor,mat.case,border(2)));
+      return;
+    }
     const footRings = [
       { points: border(.95), height: 0 },
       { points: half.outline, height: 1 },
@@ -111,7 +117,6 @@ const ShapeView = (() => {
     group.add(makeMesh(profile(footRings), mat.floor));
     const plateBase = d.height - 1.6;
     group.add(extrude(border(.35), plateBase - 2.5, 2.5, mat.case, border(2.1)));
-    if (electronics) return;
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && S.ballOpening(model, plateBase, d.height);

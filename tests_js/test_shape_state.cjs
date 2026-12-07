@@ -81,10 +81,10 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  placement.controller.angle=90;
  const right=S.electronicsBoxes(placement,spec,1.2,20,95.25,"right");
  const left=S.electronicsBoxes(placement,spec,1.2,20,95.25,"left");
- for(let i=0;i<right.length;i++){
-  assert.ok(Math.abs(left[i].x+right[i].x-95.25)<1e-8);
-  assert.ok(Math.abs(left[i].y-right[i].y)<1e-8);
-  assert.equal(left[i].angle,-right[i].angle);
+ for(const p of right){
+  // Mirroring exchanges the two identical header rows.
+  assert.ok(left.some(q=>q.name===p.name&&Math.abs(q.x+p.x-95.25)<1e-8&&
+    Math.abs(q.y-p.y)<1e-8&&q.angle===-p.angle));
  }
  assert.ok(Math.abs(right.find(p=>p.name==="board").x-(placement.controller.x-17))<1e-8);
  assert.ok(Math.abs(right.find(p=>p.name==="usb").x-(placement.controller.x+15))<1e-8);

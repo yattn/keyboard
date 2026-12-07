@@ -133,6 +133,8 @@ function createStudioView(boot, edit) {
     if (mode === "2d") return;
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
+    const cadMatches = matching && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key])
+      && palm.value===S.readPalmPreset(boot.default_palm_caps);
     $("studio-layers").hidden = mode !== "cad";
     $("studio-preview-controls").hidden = mode !== "3d";
     $("studio-info").textContent = mode === "cad"
@@ -144,7 +146,7 @@ function createStudioView(boot, edit) {
       status.textContent = "WebGL 2が利用できません。2Dに戻って編集できます。";
       return;
     }
-    if (mode === "cad" && !matching) {
+    if (mode === "cad" && !cadMatches) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
       status.textContent = "現在の案に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
@@ -165,7 +167,7 @@ function createStudioView(boot, edit) {
     const model = S.layout(draft.candidate.parts, draft.dimensions, boot.mirror_axis,
       palm.value, false, matching ? outlines : (boxes && mode==="3d"?
         S.cadOutlines(boot,draft.candidate,draft.dimensions,boot.default_electronics):null));
-    if(mode==="3d"&&boxes)model.electronicsBoxes=boxes;
+    if(mode==="3d"&&boxes){model.electronicsBoxes=boxes;model.electronicsFloor=boot.electronics_floor;}
     const section = mode === "3d" && !boxes && $("studio-section").checked && Boolean(model.ball);
     $("studio-section").disabled=Boolean(boxes);
     const focus = section ? "right" : side;
