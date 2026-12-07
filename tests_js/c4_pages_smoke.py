@@ -67,6 +67,7 @@ check(snapshot().electronics.controller.x===-27,"electronics number edit");
 $("undo").click();
 check(snapshot().electronics.controller.x===-28,"electronics undo");
 const target=document.querySelector('[data-electronic="battery"][data-side="left"]');
+check(getComputedStyle(target.querySelector("rect")).pointerEvents!=="none","editable electronic receives pointer events");
 const point=svg.createSVGPoint();point.x=axis-75;point.y=68;
 const screen=point.matrixTransform(svg.getScreenCTM());
 const event={target,button:0,pointerType:"touch",pointerId:123,clientX:screen.x,clientY:screen.y,preventDefault(){}};

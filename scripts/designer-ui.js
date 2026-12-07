@@ -187,7 +187,7 @@ function draw(){
    const g=element("g",{transform:"translate("+(b.x+dx(side))+" "+b.y+") rotate("+b.angle+")"},drawing);
    const attrs={x:-b.width/2,y:-b.height/2,width:b.width,height:b.height,rx:.6,stroke:color,"stroke-width":active?.8:.45,fill:color,"fill-opacity":main?.45:.06};
    if(main&&studio.electronicsVisible()){g.dataset.electronic=b.kind;g.dataset.side=side}
-   if(main&&!studio.electronicsVisible()){g.setAttribute("pointer-events","none");g.dataset.electronicsView=b.kind}
+   else if(main){g.setAttribute("pointer-events","none");g.dataset.electronicsView=b.kind}
    else {attrs["stroke-dasharray"]="2 1";attrs["pointer-events"]="none"}
    element("rect",attrs,g);
    if(main)element("text",{fill:"#fff","font-size":3,"text-anchor":"middle",y:1},g).textContent=b.kind==="battery"?"AAA":"BMP";
