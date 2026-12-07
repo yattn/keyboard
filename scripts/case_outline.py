@@ -17,7 +17,7 @@ def envelope(parts, axis, margin, clearance):
     points.extend((x, -y) for x, y in clearance)
     hull = MultiPoint(points).convex_hull
     return orient(MultiPoint([(x+margin*cos(i*pi/10), y+margin*sin(i*pi/10))
-                             for x, y in hull.exterior.coords[:-1] for i in range(20)]).convex_hull, 1)
+                             for x, y in hull.exterior.coords[:-1] for i in range(20)]).convex_hull.simplify(1e-8), 1)
 
 def rectangle(pose, width, y0, y1, margin=0):
     a = radians(pose["angle"])
@@ -39,7 +39,7 @@ def extend_region(base, required, protected_y):
         front = box(x0-1, y0-1, x1+1, -protected_y)
         if combined.difference(base).intersection(front).area > 1e-6:
             raise ValueError("electronic extension changes protected front")
-    return orient(combined, 1), True
+    return orient(combined.simplify(1e-8), 1), True
 
 def case_plan(parts, axis, d, e, case, reference_parts, reference_dims, wall=2):
     """Recalculate only required footprints, including when a component moves inward."""

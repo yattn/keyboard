@@ -6,7 +6,7 @@ from itertools import combinations
 from math import hypot
 from pathlib import Path
 
-from build123d import Axis, Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
+from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
 from scripts.candidate import default_shape, electronics_placement, normalize_shape, revision, validate_shape
 from scripts.layout import ROOT, overlaps, read_yaml

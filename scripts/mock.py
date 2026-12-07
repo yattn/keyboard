@@ -128,10 +128,9 @@ class Mock:
         # Other exploratory mock dimensions retain the original generic envelope.
         if d["side"] == d["front"] == d["back"] and d["side"] > 2.5 and self.h == 20 and d["exposure"] == 25:
             parts, _ = validate_shape(data, design)
-            standard = default_shape(design)
-            ref, _ = validate_shape(standard, design)
             e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
-            plan = case_plan(parts, self.axis, d, e, case, ref, standard["dimensions"])
+            # A tactile mock may deliberately explore a different front key layout.
+            plan = case_plan(parts, self.axis, d, e, case, parts, d)
             outer = plan["outer"]
             self.outlines = {"right": outer, "left": mirror(outer, self.axis)}
             return
