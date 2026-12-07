@@ -131,7 +131,7 @@ const screenPoint=p=>{const q=p.clone().project(view.camera),r=cvs.getBoundingCl
 // PointerEvent coordinates can be quantized to CSS pixels. In the orthographic
 // top view, independently unproject the actual event positions to get the
 // expected layout-space displacement instead of assuming exact millimetres.
-const pointer=(type,p)=>new PointerEvent(type,{...screenPoint(p),pointerId:456,pointerType:"mouse",button:0,buttons:type==="pointerup"?0:1,bubbles:true});
+const pointer=(type,p,shiftKey=false)=>new PointerEvent(type,{...screenPoint(p),pointerId:456,pointerType:"mouse",button:0,buttons:type==="pointerup"?0:1,bubbles:true,shiftKey});
 const worldPoint=event=>{const r=cvs.getBoundingClientRect();return new Shape3D.Vector3((event.clientX-r.left)*2/r.width-1,1-(event.clientY-r.top)*2/r.height,0).unproject(view.camera)};
 const capture=cvs.setPointerCapture;cvs.setPointerCapture=()=>{};
 const startEvent=pointer("pointerdown",center),start=worldPoint(startEvent);
@@ -142,11 +142,33 @@ const delta=worldPoint(moveEvent).sub(start);
 check(delta.x>0 && delta.z>0,"3D drag has nonzero displacement on both axes");
 cvs.dispatchEvent(moveEvent);
 cvs.dispatchEvent(pointer("pointerup",end));
-cvs.setPointerCapture=capture;
 const dragged=snapshot().electronics.battery;
 check(Math.abs(dragged.x-e.battery.x-delta.x)<.002&&Math.abs(dragged.y-e.battery.y-delta.z)<.002,"3D pointer drag: actual "+JSON.stringify([dragged.x-e.battery.x,dragged.y-e.battery.y])+" expected "+JSON.stringify([delta.x,delta.z]));
 check(view.controls.enabled,"3D drag releases orbit controls");
 $("undo").click();check(JSON.stringify(snapshot())===before,"3D drag undo");
+// Shift+drag rotates the selected part around its editable origin. Check
+// both halves: left rotation must update the mirrored right pose.
+for(const side of ["right","left"]){
+  view.camera.updateMatrixWorld();
+  const battery=view.assembly.children.flatMap(g=>g.children).find(m=>m.userData.electronic==="battery"&&m.userData.side===side);
+  const pivot=battery.getWorldPosition(new Shape3D.Vector3());
+  const first=pointer("pointerdown",pivot.clone().add(new Shape3D.Vector3(14,0,0)),true);
+  const last=pointer("pointermove",pivot.clone().add(new Shape3D.Vector3(12,0,7)),true);
+  const a=worldPoint(first).sub(pivot),b=worldPoint(last).sub(pivot);
+  const turn=(Math.atan2(b.z,b.x)-Math.atan2(a.z,a.x))*180/Math.PI;
+  check(turn>10&&turn<50,"3D rotation has nonzero angle");
+  cvs.dispatchEvent(first);
+  check(!view.controls.enabled,"3D rotation picked "+side);
+  cvs.dispatchEvent(last);
+  cvs.dispatchEvent(pointer("pointerup",pivot.clone().add(new Shape3D.Vector3(12,0,7)),true));
+  const pose=snapshot().electronics.battery;
+  const expected=DesignerModel.angle(e.battery.angle+(side==="left"?-turn:turn));
+  check(Math.abs(DesignerModel.angle(pose.angle-expected))<.002,"3D pointer rotation "+side);
+  check(pose.x===e.battery.x&&pose.y===e.battery.y&&view.controls.enabled,"rotation preserves origin and releases controls");
+  $("undo").click();
+  check(JSON.stringify(snapshot())===before,"3D rotation undo "+side);
+}
+cvs.setPointerCapture=capture;
 const angle=document.querySelector('[data-electronics-field="angle"]');
 const movedAngle=e.battery.angle===360?359:e.battery.angle+1;
 angle.value=movedAngle;angle.dispatchEvent(new Event("change"));
