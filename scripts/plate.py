@@ -60,25 +60,9 @@ def coupon(size, s):
     return check_solid(shape, (width**2 - size**2) * s.thickness, s)
 
 
-def rounded_box(w, d, h, r):
-    if r == 0:
-        return Box(w, d, h)
-    pieces = []
-    if w > 2*r:
-        pieces.append(Box(w-2*r, d, h))
-    if d > 2*r:
-        pieces.append(Box(w, d-2*r, h))
-    for x, y in sorted({(i*(w/2-r), j*(d/2-r)) for i in (-1, 1) for j in (-1, 1)}):
-        pieces.append(Pos(x, y) * Cylinder(r, h))
-    result = pieces[0]
-    for piece in pieces[1:]:
-        result += piece
-    return result
-
-
-def plate(parts, diameter, side, s, palm_radii=None):
+def plate(parts, diameter, side, s):
     members = [p for p in parts if p.side == side]
-    keys = [p for p in members if p.kind in ("key", "thumb")]
+    keys = [p for p in members if p.kind in ("key", "thumb", "palm")]
     if not keys:
         raise ValueError("no keys")
     # Check a conservative minimum ligament between rotated switch holes.
@@ -107,20 +91,11 @@ def plate(parts, diameter, side, s, palm_radii=None):
         shape -= location(p) * Box(s.cutout, s.cutout, s.thickness + 2)
         expected -= s.cutout**2 * s.thickness
 
-    # Shallow outlines only: the ball and palm mechanisms are separate future prototypes.
+    # The ball uses a shallow location marker. Every MX key, including PALM, has a cutout.
     z = s.thickness/2 - s.marker_depth/2 + 0.5
     h = s.marker_depth + 1
     for p in members:
-        if p.kind == "palm":
-            w, d = p.width, p.height
-            iw, ih = w-2*s.marker_width, d-2*s.marker_width
-            if min(iw, ih) <= 0:
-                raise ValueError("palm marker too small")
-            radius = (palm_radii or {}).get(p.id, 0)
-            inner_radius = max(0, radius-s.marker_width)
-            ring = rounded_box(w, d, h, radius) - rounded_box(iw, ih, h+2, inner_radius)
-            area = w*d-iw*ih-(4-pi)*(radius**2-inner_radius**2)
-        elif p.kind == "ball":
+        if p.kind == "ball":
             r, ir = diameter/2, diameter/2-s.marker_width
             if ir <= 0:
                 raise ValueError("ball marker too small")
@@ -163,15 +138,13 @@ def main():
             label = f"{size:.2f}".replace(".", "p")
             save(coupon(size, s), args.output / f"mx-{label}mm")
     else:
-        radii = {}
         if args.candidate:
             from scripts.candidate import extract_candidate, validate_candidate
             data = extract_candidate(json.loads(args.candidate.read_text(encoding="utf-8")))
             parts, diameter = validate_candidate(data, args.design)
-            radii = {p["id"]: p["radius"] for p in data["parts"] if p["kind"] == "palm"}
         else:
             parts, diameter = load_parts(args.design)
-        models = [(side, plate(parts, diameter, side, s, radii)) for side in ("left", "right")]
+        models = [(side, plate(parts, diameter, side, s)) for side in ("left", "right")]
         for side, shape in models:
             save(shape, args.output / f"prototype-{side}")
 

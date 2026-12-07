@@ -5,7 +5,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const rad = a => a * Math.PI / 180;
 const round = x => Math.round(x * 10000) / 10000;
 const angle = a => ((a + 180) % 360 + 360) % 360 - 180;
-const keys = p => p.kind === "key" || p.kind === "thumb";
+const keys = p => p.kind === "key" || p.kind === "thumb" || p.kind === "palm";
 const corners = p => {
   const c=Math.cos(rad(p.angle)),s=Math.sin(rad(p.angle));
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{
@@ -98,7 +98,7 @@ function add(parts,side,kind,x,y,catalog,mirror,axis,source=null) {
   if(parts.length+(mirror&&kind!=="ball"?2:1)>200)throw Error("最大200部品");
   const p={id:newId(parts,side==="left"?"L_NEW":"R_NEW"),side,kind,x:round(x),y:round(y),width:18,height:18,angle:0,
     pair:null,row:null,column:null,group:kind==="thumb"?"thumb":"",cap:keys({kind})?"1U":null,diameter:null,radius:0,direction:0};
-  if(kind==="palm")Object.assign(p,{width:34,height:22});
+  if(kind==="palm")Object.assign(p,{width:catalog.keycaps["1.5U"][0],height:catalog.keycaps["1.5U"][1],cap:"1.5U"});
   if(kind==="ball"){const d=catalog.ball_diameters_mm[0];Object.assign(p,{diameter:d,width:d+5,height:d+5})}
   if(source){for(const k of ["width","height","angle","row","column","group","cap","diameter","radius","direction"])p[k]=source[k]}
   parts.push(p);
@@ -128,6 +128,7 @@ function shapeCheck(data,base,cat){
       ![p.row,p.column].every(v=>v===null||Number.isInteger(v)&&num(v,0,99))||typeof p.group!=="string"||p.group.length>64)throw Error("不正な部品");
     ids.add(p.id);
     if(p.pair!==null){if(!validId(p.pair)||p.kind==="ball")throw Error("不正なペア");if(!pairs.has(p.pair))pairs.set(p.pair,[]);pairs.get(p.pair).push(p)}
+    if(p.kind==="palm"&&p.cap!=="1.5U")throw Error("PALMは既製1.5Uキーキャップを使用");
     if(keys(p)){const dims=cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
     else if(p.cap!==null)throw Error("不正なキーサイズ");
     if(p.kind==="ball"){
@@ -160,6 +161,9 @@ function upgradeRevision(data,base,cat,compatible) {
   if(data?.revision!==base.revision && !compatible.includes(data?.revision))throw Error("試作案の元設計が一致しません");
   // Validate using the current catalog before accepting the migration.
   const next={...data,revision:base.revision};
+  if(data.revision!==base.revision&&Array.isArray(next.parts))for(const p of next.parts){
+    if(p?.kind==="palm"&&p.cap===null){const [width,height]=cat.keycaps["1.5U"];Object.assign(p,{width,height,cap:"1.5U",radius:0,direction:0})}
+  }
   return shapeCheck(next,base,cat);
 }
 const api={upgradeRevision,ballDimensions,repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};

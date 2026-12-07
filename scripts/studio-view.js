@@ -54,14 +54,8 @@ function createStudioView(boot, edit) {
     input.parentElement.append(slider);
     inputs.set(key, {input,slider});
   }
-  const palm = document.createElement("select");
-  for (const [key, value] of Object.entries(S.palmPresets))
-    palm.add(new Option(key + " " + value.angle + "°", key));
-  palm.id="studio-palm";
-  palm.addEventListener("change", () => edit.palm(palm.value));
-  labelInput($("studio-dimensions"), "PALM", palm);
   $("studio-trial").addEventListener("change",e=>{if(e.target.value)edit.trial(e.target.value);e.target.value=""});
-  $("studio-reset-dimensions").addEventListener("click",()=>{edit.resetDimensions();$("studio-palm-pressed").checked=false;refresh(true)});
+  $("studio-reset-dimensions").addEventListener("click",()=>{edit.resetDimensions();refresh(true)});
 
   const electronicsFields = $("electronics-fields");
   for (const [key,lo,hi,label] of [
@@ -150,21 +144,6 @@ function createStudioView(boot, edit) {
       if(model.ballBottom<0)warnings.push("球がケース底面より下に出ます");
       else if(model.ballBottom<5)warnings.push("球底の余裕が5mm未満");
     }
-    const fits=[...model.palms.values()].map(p=>p.fit);
-    if(fits.length){
-      const min=k=>Math.min(...fits.map(f=>f[k]));
-      rows.push("PALMストローク: "+model.palmTravel.toFixed(1)+" / "+S.mx.travel.toFixed(1)+" mm",
-        "静止時のステムと上面肉厚: "+mm(min("stemClearance")),
-        "底打ち時のハウジング: "+mm(min("housingClearance")),
-        "底打ち時のプレート: "+mm(min("plateClearance")),
-        "PCB・端子と内底の余裕: "+mm(Math.min(min("pcbClearance"),min("pinClearance"))),
-        "参考上面中央高さの下限: "+mm(Math.max(...fits.map(f=>f.minimumHeight))));
-      if([...model.palms.values()].some(p=>p.frontHeight<0))warnings.push("PALMの接触面がプレートより下に入ります");
-      for(const [key,label] of [["stemClearance","静止時のステム"],["housingClearance","底打ち時のハウジング"],
-        ["plateClearance","底打ち時のプレート"],["pcbClearance","PCB"],["pinClearance","端子"]])
-        if(min(key)<0)warnings.push(label+"の参考寸法不足");
-      if(fits.some(f=>!f.stemCovered))warnings.push("ステムの幅不足");
-    }
     const [w,d,h]=boot.build_volume;
     if(model.halves.some(p=>p.width>w||p.depth>d||draft.dimensions.height>h))warnings.push("プリンターの造形範囲を超過");
     if(DesignerModel.conflicts(draft.candidate.parts).length)warnings.push("配列に部品の重なりがあります");
@@ -179,7 +158,6 @@ function createStudioView(boot, edit) {
   function refresh(fit = false) {
     const draft = edit.read();
     for (const [key, {input,slider}] of inputs) input.value=slider.value=draft.dimensions[key];
-    palm.value = S.readPalmPreset(draft.palm_caps);
     electronicsFields.hidden=!electronicsVisible();
     for(const [name,input] of layerInputs){
       input.checked=visibleLayer(name);
@@ -203,12 +181,11 @@ function createStudioView(boot, edit) {
     $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。橙の破線は必要収容領域の候補（実際の追加形状はCAD生成時に確定）。印刷は従来どおり全キーを出力します。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
-    model = S.layout(draft.candidate.parts,draft.dimensions,boot.mirror_axis,palm.value,
-      mode!=="cad"&&$("studio-palm-pressed").checked,S.previewOutlines(boot,draft.candidate,draft.dimensions));
+    model = S.layout(draft.candidate.parts,draft.dimensions,boot.mirror_axis,
+      S.previewOutlines(boot,draft.candidate,draft.dimensions));
     updateMetrics(draft);
     if (mode === "2d") return;
-    const cadMatches = matching && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key])
-      && palm.value===S.readPalmPreset(boot.default_palm_caps);
+    const cadMatches = matching && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key]);
 
     $("studio-info").textContent = mode === "cad"
       ? "登録CADは読取専用。設計変更後は再生成が必要です。"
@@ -290,7 +267,6 @@ function createStudioView(boot, edit) {
     if ($("studio-section").checked) viewer?.preset("front");
     else if(previousAxis)viewer?.fit(previousAxis);
   });
-  $("studio-palm-pressed").addEventListener("change",()=>refresh());
   $("studio-measures").addEventListener("change", () => refresh());
   $("studio-fit").addEventListener("click", () => viewer?.fit());
   $("studio-zoom-in").addEventListener("click", () => viewer?.zoom(1.2));

@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const M=require("../scripts/designer-model.js");
-const cat={keycaps:{"1U":[18,18],"2U":[37.05,18]},ball_diameters_mm:[19,34]};
+const cat={keycaps:{"1U":[18,18],"1.5U":[27.525,18],"2U":[37.05,18]},ball_diameters_mm:[19,34]};
 test("paired addition, mirror, rotation and removal",()=>{
  const ps=[],p=M.add(ps,"left","key",10,20,cat,true,95.25);
  const q=M.counterpart(ps,p);assert.equal(q.x,85.25);
@@ -73,4 +73,14 @@ test("additive catalog revision migration preserves geometry",()=>{
  assert.equal(out.revision,"new");assert.equal(old.revision,"old");
  assert.deepEqual(out.parts,old.parts);
  assert.throws(()=>M.upgradeRevision(old,base,cat,[]));
+});
+
+test("PALM addition is a standard fixed 1.5U MX key",()=>{
+ const parts=[],p=M.add(parts,"left","palm",8,83.5,cat,true,95.25);
+ for(const q of parts)assert.deepEqual([q.cap,q.width,q.height],["1.5U",27.525,18]);
+ assert.ok(M.keys(p));
+ const d={version:2,revision:"r",name:"test",parts,guides:[],view:{gap:65,px_per_mm:3.78,zoom:1}};
+ M.shapeCheck(d,d,cat);
+ p.cap="1U";p.width=18;
+ assert.throws(()=>M.shapeCheck(d,d,cat),/1.5U/);
 });

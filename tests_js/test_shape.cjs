@@ -114,87 +114,15 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
   assert.equal(JSON.stringify(asymmetric), before);
 });
 
-test("PALM presets change the contact plane around its center in local coordinates", () => {
-  const c = require("../trials/balanced-C.json");
-  const flat = S.layout(c.candidate.parts, c.dimensions, axis, "A");
-  const defaultModel = layout(c.candidate.parts, c.dimensions);
-  for (const [preset, angle] of [["A", 0], ["B", 5], ["C", 10], ["D", 15]]) {
-    const model = S.layout(c.candidate.parts, c.dimensions, axis, preset);
-    assert.deepEqual(model.halves, flat.halves);
-    assert.equal(model.ball, flat.ball);
-    const [left, right] = model.halves;
-    const l = left.members.find(part => part.kind === "palm");
-    const r = right.members.find(part => part.kind === "palm");
-    const center = (left.x1 + left.dx + right.x0 + right.dx) / 2;
-    const [ll, rr] = [l, r].map(p => model.palms.get(p.id));
-    const depth = l.height * ll.scale;
-    close(ll.heightAt(0), c.dimensions.palm);
-    close(Math.atan2(ll.heightAt(-depth / 2) - ll.frontHeight, depth), S.radians(angle));
-    if (preset === "D") close(defaultModel.palms.get(l.id).frontHeight, ll.frontHeight);
-    const toScene = (part, half, x, y) => {
-      const a = S.radians(part.angle);
-      return [half.dx + part.x + x * Math.cos(a) - y * Math.sin(a),
-        part.y + x * Math.sin(a) + y * Math.cos(a)];
-    };
-    const [lx, ly] = toScene(l, left, 6, -depth / 2);
-    const [rx, ry] = toScene(r, right, -6, -depth / 2);
-    close(lx + rx, 2 * center);
-    close(ly, ry);
-    close(ll.heightAt(-depth / 2), rr.heightAt(-depth / 2));
-  }
-});
-
-test("a low PALM surface crosses the plate on a one-sided layout", () => {
-  const left = parts.filter(part => part.side === "left");
-  const flat = S.layout(left, { palm: 0 }, axis, "A");
-  const steep = S.layout(left, { palm: 0 }, axis, "D");
-  assert.equal(flat.palms.size, 1);
-  assert.equal(flat.palms.get("L_PALM").frontHeight, 0);
-  assert.ok(steep.palms.get("L_PALM").frontHeight < 0);
-  assert.deepEqual(flat.halves, steep.halves);
-});
-
-test("PALM preset storage accepts the legacy default and rejects ambiguous values", () => {
-  assert.equal(S.readPalmPreset(), "A");
-  for (const id of ["A", "B", "C", "D"]) assert.equal(S.readPalmPreset({ left: id, right: id }), id);
-  for (const bad of [null, [], "D", { left: "C" }, { left: "B", right: "D" },
-    { left: "E", right: "E" }, { left: "toString", right: "toString" }]) {
-    assert.throws(() => S.readPalmPreset(bad), /PALM/);
-  }
-});
-
-test("D36 screens the reference MX envelope through the full stroke", () => {
-  const c = require("../trials/balanced-C.json");
-  const rest = S.layout(c.candidate.parts, c.dimensions, axis, "D");
-  const pressed = S.layout(c.candidate.parts, c.dimensions, axis, "D", true);
-  const s = rest.palms.get("L_PALM");
-  assert.equal(rest.palmTravel, 0);
-  assert.equal(pressed.palmTravel, 4);
-  assert.deepEqual(rest.halves, pressed.halves);
-  assert.deepEqual(s.fit, pressed.palms.get("L_PALM").fit);
-  assert.deepEqual(s.fit, rest.palms.get("R_PALM").fit);
-  assert.ok(s.fit.stemClearance < 0 && s.fit.housingClearance < 0 && s.fit.plateClearance < 0);
-  close(s.fit.plateClearance, 7 - 18.5 * .955 / 2 * Math.tan(S.radians(15)) - 1.5 - 4);
-  assert.ok(s.fit.minimumHeight > 14 && s.fit.minimumHeight < 15);
-  const raised = S.layout(c.candidate.parts, { ...c.dimensions, palm: 15 }, axis, "D");
-  assert.ok(raised.palms.get("L_PALM").fit.housingClearance > 0);
-  close(raised.palms.get("L_PALM").fit.minimumHeight, s.fit.minimumHeight);
-  const flush = S.layout(c.candidate.parts, { ...c.dimensions, palm: 0 }, axis, "D");
-  close(flush.palms.get("L_PALM").fit.minimumHeight, s.fit.minimumHeight);
-  const shallow = S.layout(c.candidate.parts, { ...c.dimensions, height: 12 }, axis, "D");
-  close(shallow.palms.get("L_PALM").fit.pinClearance, 1.2);
-});
-
- test("C4 PALM clears the reference roof through the full stroke", () => {
+test("C4 PALM uses the common keytop and catalog 1.5U footprint", () => {
   const c = require("../trials/fan-C4.json");
-  const rest = S.layout(c.candidate.parts, c.dimensions, axis, c.palm_caps.left);
-  const pressed = S.layout(c.candidate.parts, c.dimensions, axis, c.palm_caps.left, true);
+  const m = layout(c.candidate.parts, c.dimensions);
+  assert.equal(m.d.key, 12);
+  assert.equal(m.ballBottom, 5);
   assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
-  assert.equal(rest.ballBottom, 5);
-  for (const id of ["L_PALM", "R_PALM"]) {
-    const fit = rest.palms.get(id).fit;
-    assert.deepEqual(fit, pressed.palms.get(id).fit);
-    close(fit.housingClearance, 14.5 - 1.5 - 4 - 6.6 - 7.8 * Math.tan(S.radians(10)));
-    assert.ok(fit.stemClearance > 2 && fit.housingClearance > 1 && fit.plateClearance > 0);
+  for (const p of c.candidate.parts.filter(p=>p.kind==="palm")) {
+    assert.deepEqual([p.cap,p.width,p.height],["1.5U",27.525,18]);
+    assert.ok(Designer.keys(p));
   }
- });
+  assert.ok(!Object.hasOwn(m.d,"palm")&&!Object.hasOwn(c,"palm_caps"));
+});

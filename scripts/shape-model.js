@@ -9,65 +9,12 @@ const spec = {
   front: [1, 25, 4, "手前の余白"],
   back: [1, 25, 4, "奥の余白"],
   key: [6, 20, 12, "キートップ高さ"],
-  palm: [0, 15, 4, "PALM高さ"],
   exposure: [4, 55, 16, "ボール露出"],
   gap: [5, 200, 35, "左右ケースの間隔"],
 };
 const defaults = Object.fromEntries(Object.entries(spec).map(([key, [, , value]]) => [key, value]));
-const palmPresets = {
-  A: { label: "Flat", angle: 0 },
-  B: { label: "Low Tilt", angle: 5 },
-  C: { label: "Mid Tilt", angle: 10 },
-  D: { label: "High Tilt", angle: 15 },
-};
-const defaultPalmPreset = "D";
-// Reference envelopes, not measured parts. All heights are relative to the plate top.
-// Cherry MX Series drawing (15.6, 11.6, 5.0, 3.6, 3.3 mm); MX2A Black travel 4 mm.
-// Stem width, roof thickness, PCB thickness and floor are provisional screening values.
-const mx = Object.freeze({ housing: 15.6, housingTop: 6.6, stem: 4.1, stemTop: 10.2,
-  travel: 4, pcbDepth: 5, pcbThickness: 1.6, pinDepth: 8.3, floor: 2.5, roof: 1.5 });
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
-
-function readPalmPreset(saved) {
-  if (saved === undefined) return "A";
-  if (!saved || typeof saved !== "object" || Array.isArray(saved) || Object.keys(saved).length !== 2 ||
-      !Object.hasOwn(saved, "left") || !Object.hasOwn(saved, "right") ||
-      typeof saved.left !== "string" || !Object.hasOwn(palmPresets, saved.left) || saved.right !== saved.left) {
-    throw Error("PALMキャップは左右同じ A〜D を指定してください");
-  }
-  return saved.left;
-}
-
-function palmSurface(part, height, slope) {
-  const scale = 1 - Math.min(.045, height * .025);
-  // Local depth increases toward the user. Rotation around the vertical axis
-  // mirrors the surface on paired PALMs without tilting the mount.
-  const heightAt = depth => height - slope * depth;
-  return { scale, heightAt, frontHeight: heightAt(part.height * scale / 2) };
-}
-
-// A conservative rectangular housing envelope; the real housing tapers.
-// Screen the reference roof, not an invented cross socket or finished cap.
-function palmFit(part, surface, caseHeight) {
-  const depth = part.height * surface.scale, width = part.width * surface.scale;
-  const stemClearance = surface.heightAt(Math.min(depth, mx.stem) / 2) - mx.roof - mx.stemTop;
-  const housingClearance = surface.heightAt(Math.min(depth, mx.housing) / 2) - mx.roof - mx.travel - mx.housingTop;
-  const plateClearance = surface.frontHeight - mx.roof - mx.travel;
-  // Any feasible height exceeds the point at which the cap scale saturates.
-  // Calculate the lower bound independently of the currently displayed height.
-  const slope = surface.heightAt(0) - surface.heightAt(1);
-  const fitDepth = part.height * .955;
-  const minimumHeight = Math.max(
-    mx.stemTop + mx.roof + slope * Math.min(fitDepth, mx.stem) / 2,
-    mx.housingTop + mx.travel + mx.roof + slope * Math.min(fitDepth, mx.housing) / 2,
-    mx.travel + mx.roof + slope * fitDepth / 2);
-  const pcbClearance = caseHeight - mx.pcbDepth - mx.pcbThickness - mx.floor;
-  const pinClearance = caseHeight - mx.pinDepth - mx.floor;
-  return { stemClearance, housingClearance, plateClearance, pcbClearance, pinClearance,
-    stemCovered: Math.min(depth, width) >= mx.stem,
-    minimumHeight };
-}
 
 function dimensions(input) {
   const out = {};
@@ -250,7 +197,7 @@ function previewOutlines(boot, candidate, dims) {
   return cadOutlines(boot, candidate, dims, boot.default_electronics);
 }
 
-function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed = false, outlines = null) {
+function layout(parts, raw, mirrorAxis, outlines = null) {
   const d = dimensions(raw);
   const halves = [];
   const left = parts.filter(part => part.side === "left");
@@ -278,13 +225,8 @@ function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed 
   }
   const ball = parts.find(part => part.kind === "ball");
   const exposure = ball ? Math.min(d.exposure, ball.diameter) : 0;
-  const slope = Math.tan(radians(palmPresets[palmPreset].angle));
-  const palms = new Map(parts.filter(part => part.kind === "palm").map(part => {
-    const surface = palmSurface(part, d.palm, slope);
-    return [part.id, { ...surface, fit: palmFit(part, surface, d.height) }];
-  }));
   return {
-    d, halves, ball, exposure, palms, palmTravel: pressed ? mx.travel : 0,
+    d, halves, ball, exposure,
     ballBottom: ball ? d.height + exposure - ball.diameter : null,
     ballAboveKeys: ball ? exposure - d.key : null,
   };
@@ -299,7 +241,7 @@ function ballOpening(model, lower, upper) {
   return Math.min(ball.width / 2, opening);
 }
 
-const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
+const api = { spec, defaults,
   clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, previewOutlines, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;

@@ -3,12 +3,12 @@ import argparse
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import cos, hypot, pi, radians, sin, tan
+from math import cos, hypot, pi, radians, sin
 from pathlib import Path
 
 from build123d import Axis, Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, electronics_placement, revision, validate_shape
+from scripts.candidate import default_shape, electronics_placement, normalize_shape, revision, validate_shape
 from scripts.layout import ROOT, corners, overlaps, read_yaml
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
@@ -183,24 +183,6 @@ def check_usb_exit(outside, pose, width, length, z0, z1):
     empty(continuation, outside, "USB insertion does not reach unobstructed exterior")
 
 
-def cap_envelope(key, dims, palm_tilt):
-    h = dims["height"]
-    if key.kind != "palm":
-        return Pos(key.x, -key.y, h+dims["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
-    # Same reference roof height, slope and scale as shape-model.js.
-    # Rectangular plan is conservative; rounded edges and socket are not modeled.
-    scale = 1-min(.045, dims["palm"]*.025)
-    w, depth = key.width*scale, key.height*scale
-    slope = tan(radians(palm_tilt))
-    top = lambda y: h+dims["palm"]+slope*y  # CAD Y is opposite layout Y
-    y0, y1 = -depth/2, depth/2
-    face = Face(Wire.make_polygon([(-w/2, y0, top(y0)-1.5),
-                                   (-w/2, y1, top(y1)-1.5),
-                                   (-w/2, y1, top(y1)),
-                                   (-w/2, y0, top(y0))], close=True))
-    return Pos(key.x, -key.y, 0)*Rot(Z=-key.angle)*extrude(face, amount=w, dir=(1, 0, 0))
-
-
 def socket_envelopes(p, pcb_bottom, e):
     """Top-view approximation of Kailh MX socket, terminals and switch pegs."""
     items = [(-.6, -3.8, 11.8, 7, e["socket_height_mm"]),
@@ -302,7 +284,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
 
 def models(design=ROOT/"design", include_references=False, shape=None):
     data = default_shape(design) if shape is None else shape
-    parts, diameter, palm_tilt = validate_shape(data, design)
+    parts, diameter = validate_shape(data, design)
     d = data["dimensions"]
     s = settings(design)
     orbit = read_yaml(design/"orbit40-test.yaml")
@@ -417,7 +399,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         check_solid(bottom, expected, s)
         empty(deck, bottom, "top and bottom overlap")
         if include_references:
-            references["caps"] = Compound(children=[cap_envelope(key, d, palm_tilt) for key in keys])
+            references["caps"] = Compound(children=[
+                Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
+                for key in keys
+            ])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":
@@ -433,6 +418,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
 
 
 def generate(data, output):
+    data = normalize_shape(data, ROOT/"design")
     shapes, report = models(include_references=True, shape=data)
     left = shapes["c4-left-plate"].bounding_box()
     right = shapes["c4-right-plate"].bounding_box()
@@ -447,7 +433,6 @@ def generate(data, output):
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")
     data = {**data, "candidate": {**data["candidate"], "revision": revision(ROOT/"design")},
-            "palm_caps": data.get("palm_caps", {"left": "A", "right": "A"}),
             "electronics": electronics_placement(data)}
     (output/"keyboard-shape.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")

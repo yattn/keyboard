@@ -2,21 +2,21 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
 const c=require("../trials/balanced-C.json");
-const boot={initial:c.candidate,default_dimensions:c.dimensions,default_palm_caps:c.palm_caps,
-  catalog:{keycaps:{"1U":[18,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible:[]};
+const boot={initial:c.candidate,default_dimensions:c.dimensions,
+  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible:[]};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("common shape preserves settings, old layout and stale writes",()=>{
  const mem=storage(),a=P.create(boot,mem);
  const initial=a.open(),draft=a.read({...c,dimensions:{...c.dimensions,height:22}});
  const layout=structuredClone(c.candidate);layout.name="C3";
  const next=a.read(layout,draft);
- assert.equal(next.dimensions.height,22);assert.equal(next.palm_caps.left,"D");
+ assert.equal(next.dimensions.height,22);assert.ok(!Object.hasOwn(next,"palm_caps"));
  a.save(next,{C3:next});const b=P.create(boot,mem);
  assert.deepEqual(b.open().draft,next);
  b.save({...next,dimensions:{...next.dimensions,height:23}},{C3:next});
  assert.throws(()=>a.save(next,{}),/別の画面/);
  assert.equal(P.create(boot,mem).open().draft.dimensions.height,23);
- assert.throws(()=>a.read({...next,palm_caps:{left:"B",right:"D"}}));
+ assert.throws(()=>a.read({...next,dimensions:{...next.dimensions,height:99}}));
 });
 test("divergent old states are preserved as named backups",()=>{
  const mem=storage(),old=structuredClone(c.candidate);old.name="old 2D";
@@ -26,16 +26,16 @@ test("divergent old states are preserved as named backups",()=>{
  assert.equal(a.draft.candidate.name,c.candidate.name);
  assert.equal(a.variants["移行前の2D案"].candidate.name,"old 2D");
  assert.equal(a.variants["移行前の3D案"].candidate.name,c.candidate.name);
- assert.equal(a.variants.previous.palm_caps.left,"D");
+ assert.equal(a.variants.previous.dimensions.height,c.dimensions.height);
  assert.ok(mem.getItem("keyboard-designer-v2:"+old.revision));
 });
 
 test("legacy flat shape, invalid draft and revision migration",()=>{
- const legacy=structuredClone(c);delete legacy.palm_caps;
+ const legacy=structuredClone(c);legacy.palm_caps={left:"D",right:"D"};legacy.dimensions.palm=7;
  const old=structuredClone(c.candidate);old.revision="old";
  const mem=storage(),a=P.create({...boot,compatible:["old"]},mem);
  a.open();
- assert.equal(a.read(legacy).palm_caps.left,"A");
+ assert.ok(!Object.hasOwn(a.read(legacy),"palm_caps")&&!Object.hasOwn(a.read(legacy).dimensions,"palm"));
  assert.equal(a.read(old).candidate.revision,c.candidate.revision);
  assert.throws(()=>a.read({...c,dimensions:{...c.dimensions,height:99}}));
  a.save(a.read(c),{});
@@ -52,7 +52,7 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  const S=require("../scripts/shape-model.js");
  const c4=require("../trials/fan-C4.json");
  const b={...boot,initial:c4.candidate,default_dimensions:c4.dimensions,
-  default_palm_caps:c4.palm_caps,default_electronics:c4.electronics,
+  default_electronics:c4.electronics,
   cad_outlines:{left:[[0,0]],right:[[1,0]]}};
  // Use the actual catalog entries for this C4 candidate.
  b.catalog={...boot.catalog,keycaps:Object.fromEntries(c4.candidate.parts.filter(p=>p.cap).map(p=>[p.cap,[p.width,p.height]]))};
@@ -105,4 +105,17 @@ test("expansion guides mirror the editable footprint, not USB insertion",()=>{
  }
  assert.equal(r[0].width,57);
  assert.ok(Math.abs(r[1].height-38.08)<1e-8);
+});
+
+test("legacy PALM migration preserves coordinates and drops obsolete cap settings",()=>{
+ const old=structuredClone(c), b={...boot,compatible:["old"]};
+ old.candidate.revision="old";old.palm_caps={left:"D",right:"D"};old.dimensions.palm=7;
+ for(const p of old.candidate.parts.filter(p=>p.kind==="palm"))Object.assign(p,{cap:null,width:36,height:18.5});
+ const mem=storage(),p=P.create(b,mem);const restored=p.read(old);
+ for(const q of restored.candidate.parts.filter(p=>p.kind==="palm")){
+  const prev=old.candidate.parts.find(p=>p.id===q.id);
+  assert.deepEqual([q.x,q.y,q.angle],[prev.x,prev.y,prev.angle]);
+  assert.deepEqual([q.cap,q.width,q.height],["1.5U",27.525,18]);
+ }
+ assert.ok(!Object.hasOwn(restored,"palm_caps")&&!Object.hasOwn(restored.dimensions,"palm"));
 });

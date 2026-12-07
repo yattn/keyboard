@@ -2,7 +2,7 @@
   "version": 1,
   "candidate": {
     "version": 2,
-    "revision": "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f",
+    "revision": "96a95ffa29155d07b362a18918474be40f4ce51ee8cf02b644145e8231047237",
     "name": "Prototype C - Orbit 40 balanced",
     "parts": [
       {
@@ -389,14 +389,14 @@
         "kind": "palm",
         "x": 11.5,
         "y": 87.5,
-        "width": 36,
-        "height": 18.5,
+        "width": 27.525,
+        "height": 18,
         "angle": -3,
         "pair": "_PALM",
         "row": null,
         "column": null,
         "group": "",
-        "cap": null,
+        "cap": "1.5U",
         "diameter": null,
         "radius": 0,
         "direction": 0
@@ -767,14 +767,14 @@
         "kind": "palm",
         "x": 83.75,
         "y": 87.5,
-        "width": 36,
-        "height": 18.5,
+        "width": 27.525,
+        "height": 18,
         "angle": 3,
         "pair": "_PALM",
         "row": null,
         "column": null,
         "group": "",
-        "cap": null,
+        "cap": "1.5U",
         "diameter": null,
         "radius": 0,
         "direction": 0
@@ -811,9 +811,7 @@
     "front": 4,
     "back": 4,
     "key": 12,
-    "palm": 7,
     "exposure": 25,
     "gap": 35
-  },
-  "palm_caps": {"left": "D", "right": "D"}
+  }
 }

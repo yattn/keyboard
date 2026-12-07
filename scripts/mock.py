@@ -13,7 +13,7 @@ from shapely.geometry import box, MultiPoint, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from scripts.candidate import default_shape, validate_shape
+from scripts.candidate import default_shape, normalize_shape
 from scripts.layout import ROOT, read_yaml
 
 WALL = 1.2
@@ -98,7 +98,7 @@ class Mock:
         require(profile in SHELL_WALL, "unknown print profile")
         self.profile = profile
         self.wall = SHELL_WALL[profile]
-        _, _, self.tilt = validate_shape(data, design)
+        self.data = data = normalize_shape(data, design)
         self.parts = data["candidate"]["parts"]
         self.d = d = data["dimensions"]
         case = read_yaml(design / "case.yaml")
@@ -177,39 +177,10 @@ class Mock:
         mesh.apply_transform(np.diag([1, -1, 1, 1]))
         return origin(mesh)
 
-    def palm(self, part):
-        w, h = part["width"], part["height"]
-        height = self.d["palm"]
-        slope = math.tan(math.radians(self.tilt))
-        roof = 1.2
-        require(min(w, h)-2*WALL >= self.cut and height-slope*h/2 > roof,
-                f"PALM fixed cap cannot span its hole: {part['id']}")
-
-        def ring(w, h, fn):
-            return [[x, y, fn(y)] for x, y in [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]]
-
-        vertices = ring(w, h, lambda y: 0) + ring(w, h, lambda y: height+slope*y)
-        vertices += ring(w-2*WALL, h-2*WALL, lambda y: 0)
-        vertices += ring(w-2*WALL, h-2*WALL, lambda y: height+slope*y-roof)
-        faces = []
-        for a, b in [(0, 4), (12, 8), (8, 0)]:
-            for i in range(4):
-                j = (i+1) % 4
-                faces.extend([[a+i, a+j, b+j], [a+i, b+j, b+i]])
-        faces.extend([[4, 5, 6], [4, 6, 7], [12, 14, 13], [12, 15, 14]])
-        mesh = trimesh.Trimesh(vertices, faces, process=True)
-        # Face winding is explicit; no optional scipy-based repair is needed.
-        mesh.apply_transform(trimesh.transformations.rotation_matrix(
-            math.pi-math.radians(self.tilt), [1, 0, 0]))
-        return origin(mesh)
-
-
 def generate(data, out, profile="standard"):
     model = Mock(data, profile=profile)
+    data = model.data
     meshes = {f"shell-{side}": model.shell(side) for side in ("left", "right")}
-    for part in model.parts:
-        if part["kind"] == "palm":
-            meshes[f"palm-{part['id']}"] = model.palm(part)
     for mesh in meshes.values():
         check(mesh, model.limits)
     # Validate everything before writing. Refuse a nonempty directory to avoid stale STLs.
@@ -229,9 +200,9 @@ def generate(data, out, profile="standard"):
     (out/"report.json").write_text(json.dumps({
         "parts": stats, "ball_mouth_mm": 2*model.open, "ball_lip_mm": 2*model.seat,
         "ball_bottom_mm": model.ball_z-20, "ball_top_mm": model.ball_z+20,
-        "ball_seat_depth_mm": model.seat_depth, "palm_tilt_deg": model.tilt,
+        "ball_seat_depth_mm": model.seat_depth,
         "mx_cutout_mm": model.cut, "deck_mm": model.t, "wall_mm": model.wall,
-        "profile": model.profile, "palm_wall_mm": WALL,
+        "profile": model.profile,
         "total_volume_mm3": round(sum(mesh.volume for mesh in meshes.values()), 3),
         "total_estimated_g_at_1_30": round(sum(mesh.volume for mesh in meshes.values())*.0013, 2),
     }, indent=2)+"\n", encoding="utf-8")

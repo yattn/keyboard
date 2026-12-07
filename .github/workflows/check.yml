@@ -154,7 +154,7 @@ jobs:
           data = json.loads(Path("trials/fan-C4.json").read_text())
           data["electronics"]["controller"]["x"] -= 2
           data["dimensions"]["gap"] += 5
-          data["palm_caps"] = {"left": "D", "right": "D"}
+          data["dimensions"]["key"] += 1
           Path("generated/edited-c4.json").write_text(json.dumps(data))
           PY
           KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration --input generated/edited-c4.json --output generated/edited-c4

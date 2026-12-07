@@ -2,9 +2,7 @@ import unittest
 
 from build123d import Box, Pos, Rot
 
-from scripts.c4_integration import models, volume_intersection, extend_region, planar_rectangle, contains, check_usb_exit, cap_envelope
-from scripts.layout import Part
-from math import radians, tan
+from scripts.c4_integration import models, volume_intersection, extend_region, planar_rectangle, contains, check_usb_exit
 from scripts.candidate import default_shape
 from scripts.layout import ROOT
 
@@ -48,6 +46,14 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
+        # Both PALM references use the normal keycap envelope at common key height.
+        for side in ("left", "right"):
+            p = next(p for p in default_shape(ROOT/"design")["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")
+            caps = shapes[f"c4-{side}-ref-caps"].solids()
+            cap = next(c for c in caps if abs(c.center().X-p["x"]) < 1e-6 and abs(c.center().Y+p["y"]) < 1e-6)
+            self.assertAlmostEqual(cap.bounding_box().size.X, 27.525)
+            self.assertAlmostEqual(cap.bounding_box().size.Y, 18)
+            self.assertAlmostEqual(cap.bounding_box().max.Z, 32)
         self.assertAlmostEqual(shapes["c4-right-bottom"].bounding_box().max.Z,
                                19.3300567, places=5)
 
@@ -63,17 +69,6 @@ class C4IntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unobstructed exterior"):
             check_usb_exit(outside+Pos(8, 20, 0)*Box(10, 25, 20),
                            Pos(0, 0, 0), 10, 12, -4, 4)
-
-    def test_palm_reference_roof(self):
-        p = Part("L_PALM", "left", "palm", 0, 0, 28, 20)
-        dims = default_shape(ROOT/"design")["dimensions"]
-        for tilt in (0, 5, 10, 15):
-            roof = cap_envelope(p, dims, tilt)
-            bb = roof.bounding_box()
-            delta = tan(radians(tilt))*20*.955/2
-            self.assertAlmostEqual(bb.max.Z, dims["height"]+dims["palm"]+delta)
-            self.assertAlmostEqual(bb.min.Z, dims["height"]+dims["palm"]-delta-1.5)
-            self.assertAlmostEqual(roof.volume, 28*20*.955**2*1.5)
 
     def test_additive_region(self):
         base = planar_rectangle([(0, 0), (10, 0), (10, 100), (0, 100)], 95.25, "right")

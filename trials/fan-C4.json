@@ -2,8 +2,8 @@
   "version": 1,
   "candidate": {
     "version": 2,
-    "revision": "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f",
-    "name": "Prototype C4 - PALM mechanical fit",
+    "revision": "96a95ffa29155d07b362a18918474be40f4ce51ee8cf02b644145e8231047237",
+    "name": "Prototype C4 - standard 1.5U PALM",
     "parts": [
       {
         "id": "L_C0_R1",
@@ -389,14 +389,14 @@
         "kind": "palm",
         "x": 8,
         "y": 83.5,
-        "width": 28,
-        "height": 20,
+        "width": 27.525,
+        "height": 18,
         "angle": 0,
         "pair": "_PALM",
         "row": null,
         "column": null,
         "group": "",
-        "cap": null,
+        "cap": "1.5U",
         "diameter": null,
         "radius": 0,
         "direction": 0
@@ -767,14 +767,14 @@
         "kind": "palm",
         "x": 87.25,
         "y": 83.5,
-        "width": 28,
-        "height": 20,
+        "width": 27.525,
+        "height": 18,
         "angle": 0,
         "pair": "_PALM",
         "row": null,
         "column": null,
         "group": "",
-        "cap": null,
+        "cap": "1.5U",
         "diameter": null,
         "radius": 0,
         "direction": 0
@@ -811,17 +811,20 @@
     "front": 4,
     "back": 4,
     "key": 12,
-    "palm": 14.5,
     "exposure": 25,
     "gap": 35
   },
-  "palm_caps": {
-    "left": "C",
-    "right": "C"
-  }
-,
   "electronics": {
-    "battery": {"x": 75, "y": 68, "angle": 0},
-    "controller": {"x": -28, "y": 38.5, "angle": 0, "header_gap": 2.5}
+    "battery": {
+      "x": 75,
+      "y": 68,
+      "angle": 0
+    },
+    "controller": {
+      "x": -28,
+      "y": 38.5,
+      "angle": 0,
+      "header_gap": 2.5
+    }
   }
 }

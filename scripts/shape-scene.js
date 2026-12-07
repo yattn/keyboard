@@ -15,7 +15,7 @@ const ShapeView = (() => {
   const color = {
     floor: 0x24252a, case: 0x35383e, deck: 0x454950, mount: 0x202024,
     light: 0xd4d6dc, dark: 0xb0b4bd, thumb: 0xaf59f0, palm: 0x00d76d,
-    bezel: 0x343940, ball: 0x009dff, mxStem: 0xff9a00, mxHousing: 0x555861, mxPcb: 0x28654a,
+    bezel: 0x343940, ball: 0x009dff,
   };
 
   function materials() {
@@ -27,10 +27,6 @@ const ShapeView = (() => {
     result.ball = new T.MeshPhysicalMaterial({
       color: color.ball, roughness: .25, metalness: .08, clearcoat: .75, clearcoatRoughness: .18,
     });
-    // A flat cap at 0 mm sits on the plate. Bias its depth to keep it visible.
-    result.palm.polygonOffset = true;
-    result.palm.polygonOffsetFactor = -1;
-    result.palm.polygonOffsetUnits = -1;
     result.section = new T.MeshBasicMaterial({ color: 0x126191, toneMapped: false });
     result.sectionEdge = new T.MeshBasicMaterial({ color: 0x53c8ff, toneMapped: false });
     result.cut = new T.MeshBasicMaterial({ color: 0x70777e, toneMapped: false });
@@ -179,42 +175,8 @@ const ShapeView = (() => {
       { points: outline(w * .79, h * .77, 1.60), height: d.key },
       { points: outline(w * .68, h * .66, 1.45), height: d.key - .28 },
     ]);
-    group.add(makeMesh(cap, part.kind === "thumb" ? mat.thumb : part.row % 2 ? mat.light : mat.dark));
+    group.add(makeMesh(cap, part.kind === "palm" ? mat.palm : part.kind === "thumb" ? mat.thumb : part.row % 2 ? mat.light : mat.dark));
     return group;
-  }
-
-  function palmPad(part, model, mat) {
-    const { scale, heightAt } = model.palms.get(part.id);
-    const radius = Math.max(.06, part.radius);
-    const points = S.roundedRect(-part.width / 2, -part.height / 2, part.width / 2, part.height / 2, radius)
-      .map(([x, y]) => [x * scale, y * scale]);
-    const top = y => heightAt(y) - model.palmTravel;
-    // Only the reference roof is modeled; no measured stem socket or skirt yet.
-    const cap = profile([
-      { points, height: y => top(y) - S.mx.roof },
-      { points, height: y => top(y) - S.mx.roof / 2 },
-      { points, height: top },
-    ]);
-    const pad = makeMesh(cap, mat.palm);
-    pad.position.set(part.x, model.d.height, part.y);
-    pad.rotation.y = -S.radians(part.angle);
-    return pad;
-  }
-
-  function addPalmSwitch(group, part, model, mat) {
-    const m = S.mx;
-    const mount = new T.Group();
-    mount.position.set(part.x, model.d.height, part.y);
-    mount.rotation.y = -S.radians(part.angle);
-    const box = (width, bottom, top, depth, material) => {
-      const mesh = makeMesh(new T.BoxGeometry(width, top - bottom, depth), material);
-      mesh.position.y = (top + bottom) / 2;
-      mount.add(mesh);
-    };
-    box(m.housing, -m.pcbDepth, m.housingTop, m.housing, mat.mxHousing);
-    box(m.stem, 0, m.stemTop - model.palmTravel, m.stem, mat.mxStem);
-    box(m.housing, -m.pcbDepth - m.pcbThickness, -m.pcbDepth, m.housing, mat.mxPcb);
-    group.add(mount);
   }
 
   function addBall(group, part, model, mat, section) {
@@ -370,10 +332,6 @@ const ShapeView = (() => {
           if (part.kind === "ball") {
             addBall(group, part, model, this.materials, section);
           } else if (section) continue;
-          else if (part.kind === "palm") {
-            addPalmSwitch(group, part, model, this.materials);
-            group.add(palmPad(part, model, this.materials));
-          }
           else group.add(keycap(part, model, this.materials, this.cutout));
         }
         this.assembly.add(group);

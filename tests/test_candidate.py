@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import extract_candidate, load_candidate, initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate, electronics_placement, validate_shape
+from scripts.candidate import extract_candidate, load_candidate, initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate, electronics_placement, validate_shape, normalize_shape
 from scripts.layout import ROOT
 
 
@@ -29,7 +29,8 @@ class CandidateTests(unittest.TestCase):
     def test_orbit_trials_and_compatibility(self):
         a = json.loads((ROOT / "trials/ergonomic-A.json").read_text(encoding="utf-8"))
         b = json.loads((ROOT / "trials/orbit40-B.json").read_text(encoding="utf-8"))
-        self.assertIn(a["revision"], compatible_revisions(self.design))
+        self.assertEqual(a["revision"], revision(self.design))
+        self.assertIn("a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f", compatible_revisions(self.design))
         self.assertIn("30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", compatible_revisions(self.design))
         legacy = dict(b, revision="30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215")
         self.assertEqual(validate_candidate(legacy, self.design), validate_candidate(b, self.design))
@@ -47,8 +48,9 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual((len(parts), diameter), (44, 40))
         self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
         d = raw["dimensions"]
-        self.assertEqual((d["height"], d["exposure"], d["key"], d["palm"]), (20, 25, 12, 14.5))
-        self.assertEqual(raw["palm_caps"], {"left": "C", "right": "C"})
+        self.assertEqual((d["height"], d["exposure"], d["key"]), (20, 25, 12))
+        self.assertNotIn("palm", d)
+        self.assertNotIn("palm_caps", raw)
         self.assertEqual(d["height"] + d["exposure"] - diameter, 5)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
         c3 = json.loads((ROOT / "trials/fan-C3.json").read_text(encoding="utf-8"))
@@ -57,7 +59,32 @@ class CandidateTests(unittest.TestCase):
                          [p for p in c3["candidate"]["parts"] if p["kind"] != "palm"])
         palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
         self.assertEqual([(p["x"], p["y"], p["width"], p["height"], p["angle"]) for p in palms],
-                         [(8, 83.5, 28, 20, 0), (87.25, 83.5, 28, 20, 0)])
+                         [(8, 83.5, 27.525, 18, 0), (87.25, 83.5, 27.525, 18, 0)])
+        self.assertTrue(all(p["cap"] == "1.5U" for p in palms))
+
+    def test_legacy_palm_migrates_without_moving_keys(self):
+        data = default_shape(self.design)
+        data["candidate"]["revision"] = "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f"
+        data["dimensions"]["palm"] = 14.5
+        data["palm_caps"] = {"left": "C", "right": "C"}
+        for p in data["candidate"]["parts"]:
+            if p["kind"] == "palm":
+                p.update(cap=None, width=28, height=20)
+        new = normalize_shape(data, self.design)
+        self.assertNotIn("palm_caps", new)
+        self.assertNotIn("palm", new["dimensions"])
+        for old, part in zip(data["candidate"]["parts"], new["candidate"]["parts"]):
+            self.assertEqual((old["id"], old["x"], old["y"], old["angle"]),
+                             (part["id"], part["x"], part["y"], part["angle"]))
+            if part["kind"] == "palm":
+                self.assertEqual((part["cap"], part["width"], part["height"]), ("1.5U", 27.525, 18))
+            else:
+                self.assertEqual(old, part)
+        current = default_shape(self.design)
+        palm = next(p for p in current["candidate"]["parts"] if p["kind"] == "palm")
+        palm.update(cap="1U", width=18, height=18)
+        with self.assertRaisesRegex(ValueError, "1.5U"):
+            validate_shape(current, self.design)
 
     def test_electronics_placement(self):
         data = default_shape(self.design)
@@ -115,4 +142,4 @@ class CandidateTests(unittest.TestCase):
             self.assertNotIn("__MODEL_JS__", s)
             self.assertNotIn("__UI_JS__", s)
             self.assertIn("application/json", s)
-            self.assertIn("Prototype C4 - PALM mechanical fit", s)
+            self.assertIn("Prototype C4 - standard 1.5U PALM", s)

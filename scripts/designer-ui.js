@@ -9,7 +9,7 @@ const kindNames={key:"メインキー",thumb:"親指キー",palm:"PALM"};
 const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人差し指":"#00f050","親指":"#b050ff","手のひら":"#009dff"};
 const project=ShapeState.create(boot),storageKey=project.key;
 const loaded=project.open();
-let dimensions=loaded.draft.dimensions,palmPreset=ShapeModel.readPalmPreset(loaded.draft.palm_caps),electronics=loaded.draft.electronics;
+let dimensions=loaded.draft.dimensions,electronics=loaded.draft.electronics;
 const compatible=boot.compatible_revisions||[];
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
@@ -28,7 +28,7 @@ let offsets={left:0,right:0};
 function updateOffsets(){
  // Freeze the displayed coordinate frame during a drag.
  if(drag)return;
- const model=ShapeModel.layout(data.parts,dimensions,axis,palmPreset,false,
+ const model=ShapeModel.layout(data.parts,dimensions,axis,
    ShapeModel.previewOutlines(boot,data,dimensions));
  const left=model.halves.find(h=>h.side==="left"),right=model.halves.find(h=>h.side==="right");
  offsets={left:0,right:left&&right?right.dx-left.dx:0};
@@ -42,8 +42,8 @@ function element(tag,attrs,parent){
 }
 function option(select,value,label=value){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o)}
 function on(id,fn){$(id).addEventListener("click",fn)}
-function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,palmPreset,electronics))}
-function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;electronics=next.electronics;palmPreset=ShapeModel.readPalmPreset(next.palm_caps)}
+function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,electronics))}
+function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;electronics=next.electronics}
 function persist(){
  try{project.save(snapshot(),variants);storageOK=true;return true}
  catch(e){storageOK=false;notice(e.message);return false}
@@ -144,12 +144,8 @@ function drawPart(root,p,{ghost=false,print=false,bad=false,chosen=false,global=
   element("circle",{...common,r:p.width/2,"stroke-dasharray":"1 1",fill:"none"},g);
   element("circle",{r:p.diameter/2,stroke:color,fill,"stroke-width":print?.25:.5},g);
  }else{
-  element("rect",{...common,x:-p.width/2,y:-p.height/2,width:p.width,height:p.height,rx:p.kind==="palm"?p.radius:1.1},g);
+  element("rect",{...common,x:-p.width/2,y:-p.height/2,width:p.width,height:p.height,rx:1.1},g);
   if(M.keys(p))element("rect",{x:-7,y:-7,width:14,height:14,fill:"none",stroke:print?"#888":"#626771","stroke-width":.2,"pointer-events":"none"},g);
-  if(p.kind==="palm"&&!ghost){
-   const r=Math.min(p.width,p.height)/3;
-   element("g",{transform:"rotate("+p.direction+")"},g).append(element("path",{d:"M0 "+(-r)+" V"+r+" m-2 -2 l2 2 l2 -2",stroke:color,fill:"none","stroke-width":.5},null));
-  }
  }
  if(!ghost)element("text",{class:"part-label",y:1,fill:print?"#111":"#eee","font-size":p.kind==="ball"?3.6:2.7,"text-anchor":"middle"},g).textContent=p.kind==="ball"?"Ø"+p.diameter:p.id;
  if(chosen&&!print&&p.kind!=="ball"&&p.id===active){
@@ -243,7 +239,7 @@ function render(){
  $("selectionHint").hidden=!!p;
  for(const input of document.querySelectorAll("[data-prop]")){
   const k=input.dataset.prop,all=(fn)=>ps.length>0&&ps.every(fn);
-  const enabled=!!p&&(k==="cap"?all(M.keys):k==="diameter"?all(q=>q.kind==="ball"):k==="width"?all(q=>q.kind==="palm"||q.kind==="ball"):["height","radius","direction"].includes(k)?all(q=>q.kind==="palm"):k==="angle"?all(q=>q.kind!=="ball"):true);
+  const enabled=!!p&&(k==="cap"?all(q=>M.keys(q)&&q.kind!=="palm"):k==="diameter"?all(q=>q.kind==="ball"):k==="width"?all(q=>q.kind==="ball"):k==="angle"?all(q=>q.kind!=="ball"):true);
   input.disabled=input.closest(".field").hidden=!enabled;
   input.value=p&&enabled&&ps.every(q=>q[k]===p[k])?(p[k]??""):"";
  }
@@ -395,7 +391,7 @@ function finite(id,min,max){const raw=$(id).value,v=Number(raw);if(!raw.trim()||
 function undoIt(){if(!undo.length)return;redo.push(snapshot());setShape(undo.pop());trimSelection();expand();persist();render()}
 function redoIt(){if(!redo.length)return;undo.push(snapshot());setShape(redo.pop());trimSelection();expand();persist();render()}
 on("undo",undoIt);on("redo",redoIt);
-on("reset",()=>{if(confirm("標準の配列・寸法・PALMに戻しますか？"))change(()=>{const view=data.view;setShape(project.defaults);data.view=view;selected.clear();active=null;guideIndex=null},true)});
+on("reset",()=>{if(confirm("標準の配列・寸法に戻しますか？"))change(()=>{const view=data.view;setShape(project.defaults);data.view=view;selected.clear();active=null;guideIndex=null},true)});
 on("delete",()=>change(()=>{data.parts=M.remove(data.parts,[...selected],$("mirror").checked);selected.clear();active=null}));
 on("duplicate",()=>change(()=>{
  const originals=data.parts.filter(p=>selected.has(p.id)),created=[];
@@ -430,7 +426,6 @@ on("applyProps",()=>{
    Object.assign(p,values,dimensions);
    if("angle" in values)p.angle=M.angle(p.angle);if("direction" in values)p.direction=M.angle(p.direction);
    if("cap" in values)[p.width,p.height]=cat.keycaps[p.cap];
-   if(p.kind==="palm")p.radius=Math.min(p.radius,p.width/2,p.height/2);
   }
   sync();
  },true);
@@ -520,11 +515,10 @@ window.addEventListener("storage",e=>{if(e.key===storageKey||e.key===null)notice
 studio=createStudioView(boot,{
    read:snapshot,
    dimensions:next=>change(()=>{dimensions=ShapeModel.dimensions(next)},true),
-   palm:next=>change(()=>{palmPreset=ShapeModel.readPalmPreset({left:next,right:next})}),
    electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)},true),
    trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.defaults);data.view=view},true);
      else if(boot.trials[id])importShape(boot.trials[id])},
-   resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions};palmPreset=ShapeModel.readPalmPreset(project.defaults.palm_caps)},true),
+   resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions}},true),
    redraw2D:()=>draw(),
    resize2D:()=>{updateSize();render()},
  });
