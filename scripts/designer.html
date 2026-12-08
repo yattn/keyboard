@@ -98,7 +98,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
 @media (max-width: 800px) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 11px; padding-top: 10px; }
   .viewport { z-index: 1; top: 0; background: #080808; padding-bottom: 5px; }
-  .stage { height: clamp(336px, 49svh, 460px); }
+  .stage { height: clamp(390px, 55svh, 480px); }
   .editor-stage button { padding-inline: 8px; min-height: 39px; }
   .editor-stage .history button, .editor-stage .zoom button { min-width: 38px; }
   .editor-stage .history button { font-size: 18px; }
@@ -114,7 +114,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
   .viewport { position: static; }
 }
 @media (min-width: 600px) and (max-width: 800px) and (max-height: 649px) {
-  .stage { height: clamp(265px, 76svh, 350px); }
+  .stage { height: clamp(330px, 84svh, 400px); }
   .touch-tools { flex: 0 1 auto; }
 }
 @media (max-width: 360px) {
@@ -207,7 +207,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <div class="stage-bottom">
         <ul class="legend" aria-label="部品の色">
           <li><span class="dot thumb"></span>親指キー</li>
-          <li><span class="dot palm"></span>PALM</li>
+          <li><span class="dot palm"></span>PALM（1.5U）</li>
           <li><span class="dot ball"></span>ボール</li>
         </ul>
         <div class="buttons zoom" role="group" aria-label="拡大縮小">
@@ -259,15 +259,15 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <div id="electronics-fields" class="stack" hidden>
           <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単四電池</option></select></label>
           <div id="electronics-numbers" class="stack"></div>
-          <button id="electronics-reset" type="button">電子部品を初期配置に戻す</button>
-          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dは数値編集。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
+          <button id="electronics-reset" type="button">電子部品を登録時の配置に戻す</button>
+          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dもドラッグ移動・Shift＋ドラッグ回転・数値編集に対応。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p id="electronics-warning" role="status"></p>
           <p class="hint">寸法包絡による簡易表示。必要な筐体・PCBの追加領域はCAD生成時に計算します。手前輪郭・外接寸法を維持できない場合や精密干渉がある場合は生成を停止します。</p>
         </div>
       </div>
       <div class="stack">
         <label class="field">試作配列 <select id="studio-trial"><option value="">現在の案</option><option value="C">標準C4</option><option value="A">試作A（34mm）</option><option value="B">試作B（40mm）</option></select></label>
-        <button id="studio-reset-dimensions" type="button">寸法・PALMを初期値に戻す</button>
+        <button id="studio-reset-dimensions" type="button">寸法を登録時の値に戻す</button>
         <div id="studio-dimensions" class="stack"></div>
         <div id="studio-metrics" class="stack"></div>
         <p id="studio-warning" role="status"></p>
@@ -275,7 +275,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <div class="stack" id="studio-preview-controls" hidden>
         <label class="check"><input id="studio-section" type="checkbox">球の断面</label>
         <label class="check"><input id="studio-measures" type="checkbox" checked>寸法線</label>
-        <label class="check"><input id="studio-palm-pressed" type="checkbox">PALM底打ち（参考）</label>
       </div>
       <div class="stack" id="studio-layers" hidden>
         <p class="hint">共通表示レイヤー</p>
@@ -302,9 +301,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <label class="field">角度 <span class="measure"><input data-prop="angle" type="number" step="1"><span class="units">°</span></span></label>
         <label class="field">キーサイズ <select data-prop="cap" id="cap"></select></label>
         <label class="field"><span id="widthLabel">幅</span><span class="measure"><input data-prop="width" type="number" min="1" max="200" step=".5"><span class="units">mm</span></span></label>
-        <label class="field">奥行き <span class="measure"><input data-prop="height" type="number" min="1" max="200" step=".5"><span class="units">mm</span></span></label>
-        <label class="field">角丸 <span class="measure"><input data-prop="radius" type="number" min="0" step=".5"><span class="units">mm</span></span></label>
-        <label class="field">押下方向 <span class="measure"><input data-prop="direction" type="number" step="1"><span class="units">°</span></span></label>
         <label class="field">ボール径 <select data-prop="diameter" id="diameter"></select></label>
         <p class="hint" id="ballHelp" hidden>球径を変更すると、球径とホルダー外径の差を維持します。外径を入力した場合はその値を使います。</p>
         <button id="applyProps" class="primary">変更を反映</button>
@@ -344,7 +340,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <summary>部品を追加</summary>
       <div class="stack">
         <label class="field">側 <select id="addSide"><option value="left">左</option><option value="right">右</option></select></label>
-        <label class="field">種類 <select id="addKind"><option value="key">メインキー</option><option value="thumb">親指キー</option><option value="palm">PALM</option><option value="ball">ボール</option></select></label>
+        <label class="field">種類 <select id="addKind"><option value="key">メインキー</option><option value="thumb">親指キー</option><option value="palm">PALM（1.5U）</option><option value="ball">ボール</option></select></label>
         <button id="add">追加位置を指定</button>
       </div>
     </details>
@@ -355,7 +351,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <div class="inline"><button id="link">ペア設定</button><button id="unlink">連動除外</button></div>
         <label class="field">スナップ <select id="snap"><option value=".5">0.5 mm</option><option value=".1">0.1 mm</option><option value="1">1 mm</option><option value="0">なし</option></select></label>
         <label class="field">ゴースト <select id="ghost"><option value="">なし</option><option value="initial">初期配置</option></select></label>
-        <button id="reset">初期配置に戻す</button>
+        <button id="reset">登録案に戻す</button>
       </div>
     </details>
     <details class="panel" id="fileTools">

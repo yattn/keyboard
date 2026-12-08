@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "revision": "72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976",
+  "revision": "96a95ffa29155d07b362a18918474be40f4ce51ee8cf02b644145e8231047237",
   "name": "Prototype - ergonomic review A",
   "parts": [
     {
@@ -17,9 +17,7 @@
       "column": 0,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C0_R2",
@@ -35,9 +33,7 @@
       "column": 0,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C0_R3",
@@ -53,9 +49,7 @@
       "column": 0,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C1_R1",
@@ -71,9 +65,7 @@
       "column": 1,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C1_R2",
@@ -89,9 +81,7 @@
       "column": 1,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C1_R3",
@@ -107,9 +97,7 @@
       "column": 1,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C2_R1",
@@ -125,9 +113,7 @@
       "column": 2,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C2_R2",
@@ -143,9 +129,7 @@
       "column": 2,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C2_R3",
@@ -161,9 +145,7 @@
       "column": 2,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C3_R1",
@@ -179,9 +161,7 @@
       "column": 3,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C3_R2",
@@ -197,9 +177,7 @@
       "column": 3,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C3_R3",
@@ -215,9 +193,7 @@
       "column": 3,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C4_R1",
@@ -233,9 +209,7 @@
       "column": 4,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C4_R2",
@@ -251,9 +225,7 @@
       "column": 4,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C4_R3",
@@ -269,9 +241,7 @@
       "column": 4,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C5_R1",
@@ -287,9 +257,7 @@
       "column": 5,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C5_R2",
@@ -305,9 +273,7 @@
       "column": 5,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_C5_R3",
@@ -323,9 +289,7 @@
       "column": 5,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_T0",
@@ -341,9 +305,7 @@
       "column": null,
       "group": "thumb",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_T1",
@@ -359,9 +321,7 @@
       "column": null,
       "group": "thumb",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_T2",
@@ -377,9 +337,7 @@
       "column": null,
       "group": "thumb",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "L_PALM",
@@ -387,17 +345,15 @@
       "kind": "palm",
       "x": 11.5,
       "y": 87.5,
-      "width": 36,
-      "height": 18.5,
+      "width": 27.525,
+      "height": 18,
       "angle": -3,
       "pair": "_PALM",
       "row": null,
       "column": null,
       "group": "",
-      "cap": null,
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "cap": "1.5U",
+      "diameter": null
     },
     {
       "id": "R_C0_R1",
@@ -413,9 +369,7 @@
       "column": 0,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C0_R2",
@@ -431,9 +385,7 @@
       "column": 0,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C0_R3",
@@ -449,9 +401,7 @@
       "column": 0,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C1_R1",
@@ -467,9 +417,7 @@
       "column": 1,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C1_R2",
@@ -485,9 +433,7 @@
       "column": 1,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C1_R3",
@@ -503,9 +449,7 @@
       "column": 1,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C2_R1",
@@ -521,9 +465,7 @@
       "column": 2,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C2_R2",
@@ -539,9 +481,7 @@
       "column": 2,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C2_R3",
@@ -557,9 +497,7 @@
       "column": 2,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C3_R1",
@@ -575,9 +513,7 @@
       "column": 3,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C3_R2",
@@ -593,9 +529,7 @@
       "column": 3,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C3_R3",
@@ -611,9 +545,7 @@
       "column": 3,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C4_R1",
@@ -629,9 +561,7 @@
       "column": 4,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C4_R2",
@@ -647,9 +577,7 @@
       "column": 4,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C4_R3",
@@ -665,9 +593,7 @@
       "column": 4,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C5_R1",
@@ -683,9 +609,7 @@
       "column": 5,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C5_R2",
@@ -701,9 +625,7 @@
       "column": 5,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_C5_R3",
@@ -719,9 +641,7 @@
       "column": 5,
       "group": "",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_T0",
@@ -737,9 +657,7 @@
       "column": null,
       "group": "thumb",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_T1",
@@ -755,9 +673,7 @@
       "column": null,
       "group": "thumb",
       "cap": "1U",
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "diameter": null
     },
     {
       "id": "R_PALM",
@@ -765,17 +681,15 @@
       "kind": "palm",
       "x": 83.75,
       "y": 87.5,
-      "width": 36,
-      "height": 18.5,
+      "width": 27.525,
+      "height": 18,
       "angle": 3,
       "pair": "_PALM",
       "row": null,
       "column": null,
       "group": "",
-      "cap": null,
-      "diameter": null,
-      "radius": 0,
-      "direction": 0
+      "cap": "1.5U",
+      "diameter": null
     },
     {
       "id": "R_BALL",
@@ -791,14 +705,11 @@
       "column": null,
       "group": "",
       "cap": null,
-      "diameter": 34,
-      "radius": 0,
-      "direction": 0
+      "diameter": 34
     }
   ],
   "guides": [],
   "view": {
-    "gap": 94,
     "px_per_mm": 3.78,
     "zoom": 0.65
   }

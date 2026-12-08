@@ -9,65 +9,12 @@ const spec = {
   front: [1, 25, 4, "手前の余白"],
   back: [1, 25, 4, "奥の余白"],
   key: [6, 20, 12, "キートップ高さ"],
-  palm: [0, 15, 4, "PALM高さ"],
   exposure: [4, 55, 16, "ボール露出"],
   gap: [5, 200, 35, "左右ケースの間隔"],
 };
 const defaults = Object.fromEntries(Object.entries(spec).map(([key, [, , value]]) => [key, value]));
-const palmPresets = {
-  A: { label: "Flat", angle: 0 },
-  B: { label: "Low Tilt", angle: 5 },
-  C: { label: "Mid Tilt", angle: 10 },
-  D: { label: "High Tilt", angle: 15 },
-};
-const defaultPalmPreset = "D";
-// Reference envelopes, not measured parts. All heights are relative to the plate top.
-// Cherry MX Series drawing (15.6, 11.6, 5.0, 3.6, 3.3 mm); MX2A Black travel 4 mm.
-// Stem width, roof thickness, PCB thickness and floor are provisional screening values.
-const mx = Object.freeze({ housing: 15.6, housingTop: 6.6, stem: 4.1, stemTop: 10.2,
-  travel: 4, pcbDepth: 5, pcbThickness: 1.6, pinDepth: 8.3, floor: 2.5, roof: 1.5 });
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
-
-function readPalmPreset(saved) {
-  if (saved === undefined) return "A";
-  if (!saved || typeof saved !== "object" || Array.isArray(saved) || Object.keys(saved).length !== 2 ||
-      !Object.hasOwn(saved, "left") || !Object.hasOwn(saved, "right") ||
-      typeof saved.left !== "string" || !Object.hasOwn(palmPresets, saved.left) || saved.right !== saved.left) {
-    throw Error("PALMキャップは左右同じ A〜D を指定してください");
-  }
-  return saved.left;
-}
-
-function palmSurface(part, height, slope) {
-  const scale = 1 - Math.min(.045, height * .025);
-  // Local depth increases toward the user. Rotation around the vertical axis
-  // mirrors the surface on paired PALMs without tilting the mount.
-  const heightAt = depth => height - slope * depth;
-  return { scale, heightAt, frontHeight: heightAt(part.height * scale / 2) };
-}
-
-// A conservative rectangular housing envelope; the real housing tapers.
-// Screen the reference roof, not an invented cross socket or finished cap.
-function palmFit(part, surface, caseHeight) {
-  const depth = part.height * surface.scale, width = part.width * surface.scale;
-  const stemClearance = surface.heightAt(Math.min(depth, mx.stem) / 2) - mx.roof - mx.stemTop;
-  const housingClearance = surface.heightAt(Math.min(depth, mx.housing) / 2) - mx.roof - mx.travel - mx.housingTop;
-  const plateClearance = surface.frontHeight - mx.roof - mx.travel;
-  // Any feasible height exceeds the point at which the cap scale saturates.
-  // Calculate the lower bound independently of the currently displayed height.
-  const slope = surface.heightAt(0) - surface.heightAt(1);
-  const fitDepth = part.height * .955;
-  const minimumHeight = Math.max(
-    mx.stemTop + mx.roof + slope * Math.min(fitDepth, mx.stem) / 2,
-    mx.housingTop + mx.travel + mx.roof + slope * Math.min(fitDepth, mx.housing) / 2,
-    mx.travel + mx.roof + slope * fitDepth / 2);
-  const pcbClearance = caseHeight - mx.pcbDepth - mx.pcbThickness - mx.floor;
-  const pinClearance = caseHeight - mx.pinDepth - mx.floor;
-  return { stemClearance, housingClearance, plateClearance, pcbClearance, pinClearance,
-    stemCovered: Math.min(depth, width) >= mx.stem,
-    minimumHeight };
-}
 
 function dimensions(input) {
   const out = {};
@@ -125,7 +72,7 @@ function footprints(parts) {
 function envelope(points, d) {
   const base = hull(points);
   // Minkowski sum with a rounded margin keeps the specified X/Y extents.
-  const margin = roundedRect(-d.side, -d.back, d.side, d.front, 4);
+  const margin = d.side===d.front&&d.side===d.back?circle(0,0,d.side,20):roundedRect(-d.side, -d.back, d.side, d.front, 4);
   return hull(base.flatMap(([x, y]) => margin.map(([u, v]) => [x + u, y + v])));
 }
 
@@ -246,11 +193,120 @@ function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics
 
 // A registered outline may also serve as a reference during electronics edits.
 // It is not the current generated CAD unless cadOutlines matches all placement.
-function previewOutlines(boot, candidate, dims) {
-  return cadOutlines(boot, candidate, dims, boot.default_electronics);
+const area = poly=>poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2;
+const ccw = poly=>area(poly)<0?poly.slice().reverse():poly;
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+const same=(a,b)=>Math.hypot(...sub(a,b))<1e-6;
+function inside(point,poly) {
+  let hit=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const a=poly[j],b=poly[i],v=sub(b,a),w=sub(point,a);
+    if(dot(v,v)>1e-14&&Math.abs(cross(v,w))<1e-7&&dot(w,sub(point,b))<=1e-7)return true;
+    if((a[1]>point[1])!==(b[1]>point[1])&&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+  }
+  return hit;
+}
+// Union connected polygons; reject disconnected or ambiguous results rather
+// than showing an invented contour. Exact solids remain the CAD authority.
+function union(a,b){
+  a=ccw(a);b=ccw(b);
+  const edges=[];
+  function add(poly,other){
+    for(let i=0;i<poly.length;i++){
+      const p=poly[i],q=poly[(i+1)%poly.length],v=sub(q,p),n=dot(v,v);
+      if(n<1e-14)continue;
+      const ts=[0,1];
+      for(let j=0;j<other.length;j++){
+        const x=other[j],y=other[(j+1)%other.length],w=sub(y,x),d=sub(x,p),den=cross(v,w);
+        if(Math.abs(den)>1e-10){
+          const t=cross(d,w)/den,u=cross(d,v)/den;
+          if(t>0&&t<1&&u>=-1e-8&&u<=1+1e-8)ts.push(t);
+        }else if(Math.abs(cross(d,v))<1e-7){
+          for(const z of [x,y]){const t=dot(sub(z,p),v)/n;if(t>0&&t<1)ts.push(t)}
+        }
+      }
+      ts.sort((u,v)=>u-v);
+      const at=t=>[p[0]+v[0]*t,p[1]+v[1]*t];
+      for(let k=1;k<ts.length;k++){
+        const x=at(ts[k-1]),y=at(ts[k]);if(same(x,y))continue;
+        const mid=at((ts[k-1]+ts[k])/2),len=Math.sqrt(n);
+        // A small point just outside the CCW edge distinguishes shared boundaries.
+        const out=[mid[0]+v[1]*1e-5/len,mid[1]-v[0]*1e-5/len];
+        if(!inside(out,other)&&!edges.some(([u,v])=>same(u,x)&&same(v,y)))edges.push([x,y]);
+      }
+    }
+  }
+  add(a,b);add(b,a);
+  if(!edges.length)return null;
+  const first=edges.shift(),out=[first[0]],start=first[0];let end=first[1];
+  while(!same(end,start)){
+    out.push(end);const i=edges.findIndex(([p])=>same(p,end));if(i<0)return null;
+    end=edges.splice(i,1)[0][1];
+  }
+  return edges.length||out.length<3?null:out;
+}
+function previewModel(boot,candidate,dims,electronics){
+  const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,bay=boot.case_bay,e=boot.electronics_spec;
+  const warnings=[];
+  const raw=layout(candidate.parts,dims,boot.mirror_axis);
+  const c4=raw.ball?.diameter===40&&raw.halves.length===2;
+  if(orbit){
+    if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
+    if(dims.height!==orbit.sensor_case_height_mm||dims.exposure!==orbit.ball_diameter_mm+orbit.ball_bottom_clearance_mm-orbit.sensor_case_height_mm)warnings.push("C4 CADはケース20mm・球露出25mm固定");
+    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=2.5)warnings.push("C4 CADは同じ余白（2.5mm超）が必要");
+    if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
+    if(raw.halves.some(h=>h.members.filter(designer.keys).length>24))warnings.push("片側4×6マトリクスの容量を超過");
+  }
+  let outlines=exact,innerOutlines;
+  if(c4&&bay&&e&&electronics){
+    const axis=boot.mirror_axis;
+    const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]);
+    const base=envelope(points,dims);
+    if(boot.standard_shape){
+      const std=boot.standard_shape,sp=std.candidate.parts;
+      const ref=envelope(footprints(sp.filter(p=>p.side==="right")).concat(footprints(sp.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]),std.dimensions);
+      const front=poly=>poly.flatMap((p,i)=>{const q=poly[(i+1)%poly.length],y=bay.protected_front_y_mm;return [...(p[1]>=y?[p]:[]),...((p[1]>=y)!==(q[1]>=y)?[[p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1]),y]]:[])]});
+      const a=front(base),b=front(ref);
+      if(!a.length||!b.length||a.some(p=>!inside(p,b))||b.some(p=>!inside(p,a)))warnings.push("C4の保護された手前輪郭が変更されています");
+    }
+    let right=base;
+    const bounds0=bounds(base),limit=bay.protected_front_y_mm;
+    // Use inner and PCB footprint containment to match the CAD growth trigger.
+    const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
+    let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
+    let pcb=inner?inset(2.5):null;
+    if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
+      const guides=expansionGuides(electronics,e,axis,"right",2);
+      for(const g of guides){
+        const required={...g,width:g.width-(g.kind==="battery"?4.5:5),height:g.height-(g.kind==="battery"?4.5:5)};
+        const requiredPts=designer.corners(required);
+        if(requiredPts.every(p=>inside(p,inner)&&(g.kind==="battery"||inside(p,pcb))))continue;
+        const pts=designer.corners(g),bb=bounds(pts);
+        const next=union(right,pts);
+        if(!next||bb.x0<bounds0.x0-1e-6||bb.x1>bounds0.x1+1e-6||bb.y0<bounds0.y0-1e-6||bb.y1>bounds0.y1+1e-6||pts.some(p=>p[1]>=limit&&!inside(p,right))){
+          warnings.push(g.kind==="battery"?"電池の収容領域が許容外":"マイコンの収容領域が許容外");continue;
+        }
+        const insetGuide={...g,width:g.width-4,height:g.height-4};
+        const nextInner=union(inner,designer.corners(insetGuide));
+        const nextPCB=g.kind==="controller"?union(pcb,requiredPts):pcb;
+        if(!nextInner||!nextPCB){warnings.push("収容領域が連結していません");continue;}
+        right=next;inner=nextInner;pcb=nextPCB;
+      }
+    }
+    if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");
+    if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
+    if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
+  }
+  const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
+  for(const h of model.halves)h.innerOutline=innerOutlines?.[h.side];
+  model.warnings=warnings;model.electronicsFloor=boot.electronics_floor??1.2;
+  model.plateThickness=boot.plate_thickness??1.5;
+  return model;
 }
 
-function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed = false, outlines = null) {
+function layout(parts, raw, mirrorAxis, outlines = null) {
   const d = dimensions(raw);
   const halves = [];
   const left = parts.filter(part => part.side === "left");
@@ -278,13 +334,8 @@ function layout(parts, raw, mirrorAxis, palmPreset = defaultPalmPreset, pressed 
   }
   const ball = parts.find(part => part.kind === "ball");
   const exposure = ball ? Math.min(d.exposure, ball.diameter) : 0;
-  const slope = Math.tan(radians(palmPresets[palmPreset].angle));
-  const palms = new Map(parts.filter(part => part.kind === "palm").map(part => {
-    const surface = palmSurface(part, d.palm, slope);
-    return [part.id, { ...surface, fit: palmFit(part, surface, d.height) }];
-  }));
   return {
-    d, halves, ball, exposure, palms, palmTravel: pressed ? mx.travel : 0,
+    d, halves, ball, exposure,
     ballBottom: ball ? d.height + exposure - ball.diameter : null,
     ballAboveKeys: ball ? exposure - d.key : null,
   };
@@ -299,8 +350,8 @@ function ballOpening(model, lower, upper) {
   return Math.min(ball.width / 2, opening);
 }
 
-const api = { spec, defaults, palmPresets, defaultPalmPreset, readPalmPreset, mx, palmFit,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, previewOutlines, layout, ballOpening };
+const api = { spec, defaults,
+  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

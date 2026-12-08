@@ -17,33 +17,22 @@ try{
  const check=(ok,label)=>{if(!ok)throw Error(label)};
  const view=name=>document.querySelector('[data-studio-view="'+name+'"]').click();
  const field=(key,n)=>{const el=document.querySelector('[data-studio-dimension="'+key+'"]');el.value=n;el.dispatchEvent(new Event("change"))};
- const palm=id=>{$("studio-palm").value=id;$("studio-palm").dispatchEvent(new Event("change"))};
  const trial=id=>{$("studio-trial").value=id;$("studio-trial").dispatchEvent(new Event("change"))};
  view("3d");
  const gpu=Boolean(studio.viewer);
  check(gpu===__EXPECT_WEBGL__,"renderer");
- check(data.name==="Prototype C4 - PALM mechanical fit"&&data.parts.length===44&&studio.model.ball.diameter===40,"trial C4");
- check(dimensions.height===20&&studio.model.ballBottom===5&&palmPreset==="C","default dimensions");
+ check(data.name==="Prototype C4 - standard 1.5U PALM"&&data.parts.length===44&&studio.model.ball.diameter===40,"trial C4");
+ check(dimensions.height===20&&studio.model.ballBottom===5,"default dimensions");
  const original=JSON.stringify(data.parts);
  const symmetry=()=>{const [l,r]=studio.model.halves;check(Math.abs(l.width-r.width)<1e-8&&Math.abs(l.depth-r.depth)<1e-8,"symmetric dimensions")};
  symmetry();
- for(const [id,angle] of [["A",0],["B",5],["C",10],["D",15]]){
-  palm(id);check(palmPreset===id,"PALM preset");
-  if(gpu)for(const half of studio.viewer.assembly.children){
-   const cap=half.children.find(mesh=>mesh.material===studio.viewer.materials.palm);
-   check(cap.rotation.x===0&&cap.rotation.z===0,"vertical PALM mount");
-   const v=cap.geometry.getAttribute("position"),slope=Math.tan(angle*Math.PI/180);
-   for(let i=2*v.count/3;i<v.count;i++)check(Math.abs(v.getY(i)-(dimensions.palm-v.getZ(i)*slope))<1e-5,"PALM tilt");
-  }
+ const standardPalms=()=>data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"&&p.width===27.525&&p.height===18);
+ check(standardPalms(),"standard 1.5U PALM");
+ check(!$("studio-palm")&&!$("studio-palm-pressed"),"no custom cap controls");
+ if(gpu)for(const half of studio.viewer.assembly.children){
+  let caps=0;half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.palm)caps++});
+  check(caps===1,"ordinary PALM keycap");
  }
- field("palm",7);
- check(studio.model.palms.get("L_PALM").fit.stemClearance<0&&$("studio-warning").textContent.includes("静止時のステム"),"low PALM warning");
- const beforePress=JSON.stringify(snapshot());
- $("studio-palm-pressed").click();
- check(studio.model.palmTravel===4&&JSON.stringify(snapshot())===beforePress,"bottom out only view");
- $("studio-palm-pressed").click();
- field("palm",0);check($("studio-warning").textContent.includes("PALMの接触面"),"contact plane warning");
- palm("A");check(!$("studio-warning").textContent.includes("PALMの接触面"),"flat cap");
  const width=studio.model.halves[0].width;field("side",7);
  check(Math.abs(studio.model.halves[0].width-width-6)<1e-8,"width adjustment");symmetry();
  field("height",12);check($("studio-warning").textContent.includes("下に出ます"),"height warning");
@@ -57,18 +46,20 @@ try{
   $("studio-section").click();check(viewer.halves[0].side==="right"&&viewer.renderer.clippingPlanes.length===1,"section");
   $("studio-section").click();check(viewer.halves[0].side==="left"&&viewer.renderer.clippingPlanes.length===0,"return from section");
  }else{check($("studio-canvas").hidden&&$("studio-status").textContent.includes("WebGL"),"fallback");view("2d");check(!$("stage").hidden,"2D fallback usable")}
- palm("D");trial("A");check(studio.model.ball.diameter===34&&palmPreset==="D","trial A retains PALM");symmetry();
+ trial("A");check(studio.model.ball.diameter===34&&standardPalms(),"trial A standard PALM");symmetry();
  trial("B");check(data.name===boot.trials.B.name,"trial B");symmetry();
- trial("C");check(dimensions.height===20&&palmPreset==="C","restore C4");
- field("height",26);palm("B");$("studio-reset-dimensions").click();check(dimensions.height===20&&palmPreset==="C","dimensions reset");
- palm("D");
- const saved=snapshot(),{palm_caps,...legacy}=saved;
- importShape(legacy);check(palmPreset==="A","legacy flat PALM");
- try{importShape({...saved,palm_caps:{left:"D",right:"C"}});throw Error("invalid accepted")}catch(e){check(e.message!=="invalid accepted","reject invalid")}
- importShape(saved);check(palmPreset==="D","shape round trip");
+ trial("C");check(dimensions.height===20,"restore C4");
+ field("height",26);$("studio-reset-dimensions").click();check(dimensions.height===20,"dimensions reset");
+ const saved=snapshot();
+ const legacy=structuredClone(saved);
+ legacy.candidate.revision="a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f";
+ legacy.palm_caps={left:"C",right:"C"};legacy.dimensions.palm=14.5;
+ for(const p of legacy.candidate.parts.filter(p=>p.kind==="palm"))Object.assign(p,{cap:null,width:28,height:20});
+ importShape(legacy);check(standardPalms()&&!Object.hasOwn(snapshot(),"palm_caps"),"legacy PALM migrated");
+ importShape(saved);check(JSON.stringify(snapshot())===JSON.stringify(saved),"shape round trip");
  const rightOnly=saved.candidate.parts.filter(p=>p.side==="right").map(p=>({...p,pair:null}));
  importShape({...saved.candidate,parts:rightOnly});
- check(studio.model.palms.size===1&&studio.model.halves[0].side==="right","right-only shape");
+ check(data.parts.filter(p=>p.kind==="palm").length===1&&studio.model.halves[0].side==="right","right-only shape");
  check(persist(),"persist");
  document.body.dataset.smoke="PASS";
 }catch(e){document.body.dataset.smoke="FAIL "+e.message}
@@ -77,8 +68,8 @@ try{
 """
 restart = r"""
 <script>
-document.body.dataset.smoke = palmPreset==="D"&&studio.model.palms.size===1&&dimensions.height===20
- ? "PASS" : "FAIL PALM restore after restart";
+document.body.dataset.smoke = data.parts.filter(p=>p.kind==="palm").length===1&&dimensions.height===20
+ ? "PASS" : "FAIL shape restore after restart";
 </script>
 """
 with tempfile.TemporaryDirectory() as tmp:

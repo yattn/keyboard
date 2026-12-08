@@ -17,11 +17,10 @@ prototype_plate:
   marker_width_mm: 1
   marker_depth_mm: 0.3
 
-# C4専用の内側収容スペース。右側の上面視座標 (X右、Y手前)。
-# 既存輪郭に加える領域のみ。左は既存の対称軸で反転。
-# Y>=80の手前側は既存輪郭から変更しない。
+# C4: protect the front. Electronics footprints are recalculated from the current pose.
 c4_bay:
   protected_front_y_mm: 80
-  outer_xy_mm: [[-37.89, 34.5], [0, 34.5], [0, 80], [-41.30, 80], [-40.89, 75], [-40.89, 37.5]]
-  inner_xy_mm: [[-37.061573, 36.5], [0, 36.5], [0, 80], [-38, 80], [-38.89, 75], [-38.89, 38.328427]]
-  pcb_xy_mm: [[-36.854466, 37], [0, 37], [0, 80], [-37.5, 80], [-38.39, 75], [-38.39, 38.535534]]
+
+# Preserve the front contour of the approved C4 case when using smaller 1.5U caps.
+# Right-side clearance footprint; not a keycap or an additional switch.
+c4_front_clearance_xy_mm: [[73.25, 73.5], [101.25, 73.5], [101.25, 93.5], [73.25, 93.5]]

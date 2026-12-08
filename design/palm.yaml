@@ -1,5 +1,5 @@
-# 外形・位置・角度は従来配列の仮値。試作CのD36はtrials/balanced-C.jsonを参照。
-left: {id: L_PALM, x: 12, y: 92, width: 34, height: 22, angle: 0}
-right: {id: R_PALM, x: 85, y: 92, width: 34, height: 22, angle: 0}
-mechanism: mx_vertical_custom_keycap
+# 外形はカタログの既製1.5U（仮寸法）。位置・角度は試作値。
+left: {id: L_PALM, x: 12, y: 92, width: 27.525, height: 18, angle: 0}
+right: {id: R_PALM, x: 85, y: 92, width: 27.525, height: 18, angle: 0}
+mechanism: mx_vertical_standard_keycap
 press_direction: vertical

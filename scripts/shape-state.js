@@ -6,21 +6,21 @@ const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
 function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
   const base=boot.initial, cat=boot.catalog, compatible=boot.compatible_revisions||boot.compatible||[];
   const key="keyboard-project-v1:"+base.revision;
-  function shape(candidate, dimensions, palm, electronics=boot.default_electronics) {
-    const result={version:1,candidate,dimensions,palm_caps:{left:palm,right:palm}};
+  function shape(candidate, dimensions, electronics=boot.default_electronics) {
+    const result={version:1,candidate,dimensions};
     if(electronics!==undefined)result.electronics=S.electronicsPlacement(electronics);
     return result;
   }
-  const defaults=shape(M.clone(base),S.dimensions(boot.default_dimensions),S.readPalmPreset(boot.default_palm_caps));
+  const defaults=shape(M.clone(base),S.dimensions(boot.default_dimensions));
   function read(raw, fallback=defaults) {
     const full=raw?.version===1;
     if(full&&(!raw.candidate||!raw.dimensions||typeof raw.dimensions!=="object"||Array.isArray(raw.dimensions)))
       throw Error("寸法JSONの形式が違います");
+    if(full&&Object.keys(S.spec).some(k=>!Object.hasOwn(raw.dimensions,k)||raw.dimensions[k]===null))throw Error("寸法項目が不足しています");
     const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible);
     M.repairLegacyThumbPairs(candidate.parts);
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},
-      S.readPalmPreset(full?raw.palm_caps:fallback.palm_caps),
-      full?(Object.hasOwn(raw,"electronics")?raw.electronics:defaults.electronics):fallback.electronics);
+      full?(Object.hasOwn(raw,"electronics")?raw.electronics:(boot.standard_shape?.electronics??defaults.electronics)):fallback.electronics);
   }
   function readVariants(raw, fallback, strict=false) {
     const result=Object.create(null);
@@ -29,16 +29,20 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     }
     return result;
   }
-  let seen=null, blocked=false;
+  let seen=null, blocked=false, unreadable=Object.create(null);
   function parse(raw) {
     const saved=JSON.parse(raw);
     const draft=read(saved.draft);
-    return {draft,variants:readVariants(saved.variants,draft,true),notice:""};
+    const variants=readVariants(saved.variants,draft);
+    unreadable=Object.fromEntries(Object.entries(saved.variants||{}).filter(([name])=>!Object.hasOwn(variants,name)));
+    const skipped=Object.keys(unreadable).length;
+    return {draft,variants,notice:skipped?"読めない保存案を"+skipped+"件そのまま保護しています。正常な案は編集・保存できます。":""};
   }
   function save(draft,variants) {
     if(blocked||storage.getItem(key)!==seen)
       throw Error("別の画面で保存状態が変わりました。JSONを保存するか、再読み込みしてください。");
-    const raw=JSON.stringify({draft:read(draft),variants});
+    if(Object.keys(unreadable).some(name=>Object.hasOwn(variants,name)))throw Error("読めない保存案と同名です。別の名前を使用してください。");
+    const raw=JSON.stringify({draft:read(draft),variants:{...unreadable,...variants}});
     storage.setItem(key,raw);
     seen=raw;
   }
@@ -49,7 +53,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       if(seen!==null)return parse(seen);
       for(const revision of compatible) {
         const old=storage.getItem("keyboard-project-v1:"+revision);
-        if(old!==null){const next=parse(old);save(next.draft,next.variants);return next}
+        if(old!==null){const next=parse(old);if(!blocked)save(next.draft,next.variants);return next}
       }
       function legacy(prefix,decode) {
         for(const revision of [base.revision,...compatible]){

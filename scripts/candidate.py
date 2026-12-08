@@ -13,10 +13,9 @@ from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
-          "pair", "row", "column", "group", "cap", "diameter", "radius", "direction"}
+          "pair", "row", "column", "group", "cap", "diameter"}
 SHAPE_BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25), "back": (1, 25),
-                "key": (6, 20), "palm": (0, 15), "exposure": (4, 55), "gap": (5, 200)}
-PALM_TILT = {"A": 0, "B": 5, "C": 10, "D": 15}
+                "key": (6, 20), "exposure": (4, 55), "gap": (5, 200)}
 
 
 def catalog(design):
@@ -28,9 +27,10 @@ def revision(design):
                   + (design / "catalog.yaml").read_bytes()).hexdigest()
 
 
-# The catalog addition and PALM mechanism change preserve all baseline XY geometry.
+# Catalog and PALM migrations preserve key centers and planar angles.
 # Bind compatibility to exact hashes, never arbitrary old designs.
 COMPATIBLE_REVISIONS = {
+    "96a95ffa29155d07b362a18918474be40f4ce51ee8cf02b644145e8231047237": ("a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f", "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", "72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976"),
     "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215": ("72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976",),
     "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f": ("30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", "72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976"),
 }
@@ -55,11 +55,10 @@ def initial(design):
         parts.append(dict(p, pair=pair, row=int(m[2]) if m else None,
                           column=int(m[1]) if m else None,
                           group="thumb" if p["kind"] == "thumb" else "",
-                          cap=match if p["kind"] in ("key", "thumb") else None,
-                          diameter=base["diameter"] if p["kind"] == "ball" else None,
-                          radius=0, direction=0))
+                          cap=match if p["kind"] in ("key", "thumb", "palm") else None,
+                          diameter=base["diameter"] if p["kind"] == "ball" else None))
     return dict(version=2, revision=revision(design), name="Prototype",
-                parts=parts, guides=[], view={"gap": 65, "px_per_mm": 3.78, "zoom": 1})
+                parts=parts, guides=[], view={"px_per_mm": 3.78, "zoom": 1})
 
 
 def bounded(value, name, lo, hi):
@@ -69,7 +68,30 @@ def bounded(value, name, lo, hi):
     return v
 
 
+def normalize_candidate(data, design):
+    """Accept recognized old layouts, discarding only obsolete display/cap fields."""
+    current = revision(design)
+    if not isinstance(data, dict) or data.get("revision") not in (current, *compatible_revisions(design)):
+        return data
+    result = {**data}
+    if isinstance(data.get("view"), dict):
+        result["view"] = {k: v for k, v in data["view"].items() if k != "gap"}
+    if isinstance(data.get("parts"), list):
+        width, height = catalog(design)["keycaps"]["1.5U"]
+        result["parts"] = []
+        for raw in data["parts"]:
+            if not isinstance(raw, dict):
+                result["parts"].append(raw)
+                continue
+            p = {k: v for k, v in raw.items() if k not in ("radius", "direction")}
+            if data["revision"] != current and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None:
+                p.update(width=width, height=height, cap="1.5U")
+            result["parts"].append(p)
+    return result
+
+
 def validate_candidate(data, design):
+    data = normalize_candidate(data, design)
     if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "guides", "view"}:
         raise ValueError("invalid candidate format")
     if type(data["version"]) is not int or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
@@ -96,8 +118,6 @@ def validate_candidate(data, design):
         for k in ("width", "height"):
             bounded(item[k], k, 1, 200)
         bounded(item["angle"], "angle", -360, 360)
-        bounded(item["direction"], "direction", -360, 360)
-        bounded(item["radius"], "radius", 0, min(item["width"], item["height"])/2)
         for k in ("row", "column"):
             if item[k] is not None and (type(item[k]) is not int or not 0 <= item[k] <= 99):
                 raise ValueError("invalid row or column")
@@ -108,7 +128,9 @@ def validate_candidate(data, design):
             if not isinstance(pair, str) or not ID.fullmatch(pair) or kind == "ball":
                 raise ValueError("invalid mirror pair")
             pairs.setdefault(pair, []).append((side, kind))
-        if kind in ("key", "thumb"):
+        if kind in ("key", "thumb", "palm"):
+            if kind == "palm" and item["cap"] != "1.5U":
+                raise ValueError("PALM requires a standard 1.5U keycap")
             if not isinstance(item["cap"], str) or cat["keycaps"].get(item["cap"]) != [item["width"], item["height"]]:
                 raise ValueError("keycap must use catalog dimensions")
         elif item["cap"] is not None:
@@ -142,9 +164,8 @@ def validate_candidate(data, design):
         bounded(g["y"], "guide y", -1000, 1000)
         bounded(g["radius"], "guide radius", 0, 200)
     v = data["view"]
-    if not isinstance(v, dict) or set(v) != {"gap", "px_per_mm", "zoom"}:
+    if not isinstance(v, dict) or set(v) != {"px_per_mm", "zoom"}:
         raise ValueError("invalid view")
-    bounded(v["gap"], "display separation", 0, 300)
     bounded(v["px_per_mm"], "monitor calibration", 0.5, 30)
     bounded(v["zoom"], "zoom", 0.1, 5)
     return parts, diameter
@@ -191,13 +212,16 @@ def validate_shape(data, design):
     parts, diameter = validate_candidate(data["candidate"], design)
     for name, (lo, hi) in SHAPE_BOUNDS.items():
         bounded(data["dimensions"].get(name), name, lo, hi)
-    caps = data.get("palm_caps", {"left": "A", "right": "A"})
-    if (not isinstance(caps, dict) or set(caps) != {"left", "right"}
-            or not isinstance(caps["left"], str) or caps["left"] not in PALM_TILT
-            or caps["left"] != caps["right"]):
-        raise ValueError("invalid PALM preset")
+
     electronics_placement(data)
-    return parts, diameter, PALM_TILT[caps["left"]]
+    return parts, diameter
+
+
+def normalize_shape(data, design):
+    validate_shape(data, design)
+    return {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
+            "dimensions": {k: data["dimensions"][k] for k in SHAPE_BOUNDS},
+            "electronics": electronics_placement(data)}
 
 
 def default_shape(design):
@@ -222,8 +246,9 @@ def engine_bundle():
 
 
 def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
-    default = default_shape(ROOT / "design") if shape is None else shape
-    initial_layout = default_candidate(design) if shape is None else shape["candidate"]
+    standard = default_shape(ROOT / "design")
+    default = standard if shape is None else normalize_shape(shape, design)
+    initial_layout = default_candidate(design) if shape is None else default["candidate"]
     trials = {}
     for name, filename in (("A", "ergonomic-A.json"), ("B", "orbit40-B.json")):
         trial = json.loads((ROOT / "trials" / filename).read_text(encoding="utf-8"))
@@ -231,7 +256,11 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
         trials[name] = trial
     data = json.dumps({"initial": initial_layout, "catalog": catalog(design), "trials": trials,
                        "build_volume": read_yaml(design / "case.yaml")["printer_build_volume_mm"],
-                       "default_dimensions": default["dimensions"], "default_palm_caps": default["palm_caps"],
+                       "default_dimensions": default["dimensions"], "standard_shape": standard,
+                       "case_bay": read_yaml(design / "case.yaml")["c4_bay"],
+                       "front_clearance": read_yaml(design / "case.yaml").get("c4_front_clearance_xy_mm", []),
+                       "plate_thickness": read_yaml(design / "case.yaml")["prototype_plate"]["thickness_mm"],
+                       "orbit": read_yaml(ROOT / "design/orbit40-test.yaml"),
                        "compatible_revisions": compatible_revisions(design),
                        "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
                        "default_electronics": electronics_placement(default),

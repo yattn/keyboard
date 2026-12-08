@@ -15,7 +15,7 @@ const ShapeView = (() => {
   const color = {
     floor: 0x24252a, case: 0x35383e, deck: 0x454950, mount: 0x202024,
     light: 0xd4d6dc, dark: 0xb0b4bd, thumb: 0xaf59f0, palm: 0x00d76d,
-    bezel: 0x343940, ball: 0x009dff, mxStem: 0xff9a00, mxHousing: 0x555861, mxPcb: 0x28654a,
+    bezel: 0x343940, ball: 0x009dff,
   };
 
   function materials() {
@@ -27,10 +27,6 @@ const ShapeView = (() => {
     result.ball = new T.MeshPhysicalMaterial({
       color: color.ball, roughness: .25, metalness: .08, clearcoat: .75, clearcoatRoughness: .18,
     });
-    // A flat cap at 0 mm sits on the plate. Bias its depth to keep it visible.
-    result.palm.polygonOffset = true;
-    result.palm.polygonOffsetFactor = -1;
-    result.palm.polygonOffsetUnits = -1;
     result.section = new T.MeshBasicMaterial({ color: 0x126191, toneMapped: false });
     result.sectionEdge = new T.MeshBasicMaterial({ color: 0x53c8ff, toneMapped: false });
     result.cut = new T.MeshBasicMaterial({ color: 0x70777e, toneMapped: false });
@@ -95,7 +91,7 @@ const ShapeView = (() => {
     return [Math.min(...xs), Math.max(...xs)];
   }
 
-  function body(group, half, model, mat, section, electronics = false, layers = null) {
+  function body(group, half, model, mat, section, layers = null) {
     const show=name=>!layers||layers.has(name);
     const { d } = model;
     const x = (half.x0 + half.x1) / 2;
@@ -104,26 +100,17 @@ const ShapeView = (() => {
       u + (x - u) * 2 * inset / half.width,
       v + (y - v) * 2 * inset / half.depth,
     ]);
-    const plateBase = d.height - 1.6;
-    if (electronics && show("bottom")) {
-      const floor=model.electronicsFloor;
+    const plateBase = d.height - model.plateThickness;
+    const floor=model.electronicsFloor;
+    if(show("bottom")){
       group.add(extrude(half.outline,floor,0,mat.floor));
-      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,border(2)));
-    } else if (!electronics && show("bottom")) {
-    const footRings = [
-      { points: border(.95), height: 0 },
-      { points: half.outline, height: 1 },
-      { points: half.outline, height: 2.05 },
-      { points: border(.35), height: 2.5 },
-    ];
-    group.add(makeMesh(profile(footRings), mat.floor));
-    group.add(extrude(border(.35), plateBase - 2.5, 2.5, mat.case, border(2.1)));
+      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(2)));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && S.ballOpening(model, plateBase, d.height);
     const hole = ball && S.circle(ball.x, ball.y, holeRadius);
-    if(show("plate"))group.add(extrude(half.outline, 1.6, plateBase, mat.deck, hole));
+    if(show("plate"))group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
 
     if (ball) {
       const bezelTop = d.height + 1.3;
@@ -139,13 +126,13 @@ const ShapeView = (() => {
           group.add(plane);
         };
         const span = points => sectionSpan(points, ball.y);
-        const [baseL, baseR] = span(border(.95));
-        if(show("bottom"))strip(baseL, baseR, 0, 2.5);
-        const [wallL, wallR] = span(border(.35));
-        const [innerL, innerR] = span(border(2.1));
+        const [baseL, baseR] = span(half.outline);
+        if(show("bottom"))strip(baseL, baseR, 0, floor);
+        const [wallL, wallR] = span(half.outline);
+        const [innerL, innerR] = span(half.innerOutline||border(2));
         if(show("bottom")){
-          strip(wallL, innerL, 2.5, plateBase);
-          strip(innerR, wallR, 2.5, plateBase);
+          strip(wallL, innerL, floor, plateBase);
+          strip(innerR, wallR, floor, plateBase);
         }
         const [deckL, deckR] = span(half.outline);
         if(show("plate")){
@@ -179,42 +166,8 @@ const ShapeView = (() => {
       { points: outline(w * .79, h * .77, 1.60), height: d.key },
       { points: outline(w * .68, h * .66, 1.45), height: d.key - .28 },
     ]);
-    group.add(makeMesh(cap, part.kind === "thumb" ? mat.thumb : part.row % 2 ? mat.light : mat.dark));
+    group.add(makeMesh(cap, part.kind === "palm" ? mat.palm : part.kind === "thumb" ? mat.thumb : part.row % 2 ? mat.light : mat.dark));
     return group;
-  }
-
-  function palmPad(part, model, mat) {
-    const { scale, heightAt } = model.palms.get(part.id);
-    const radius = Math.max(.06, part.radius);
-    const points = S.roundedRect(-part.width / 2, -part.height / 2, part.width / 2, part.height / 2, radius)
-      .map(([x, y]) => [x * scale, y * scale]);
-    const top = y => heightAt(y) - model.palmTravel;
-    // Only the reference roof is modeled; no measured stem socket or skirt yet.
-    const cap = profile([
-      { points, height: y => top(y) - S.mx.roof },
-      { points, height: y => top(y) - S.mx.roof / 2 },
-      { points, height: top },
-    ]);
-    const pad = makeMesh(cap, mat.palm);
-    pad.position.set(part.x, model.d.height, part.y);
-    pad.rotation.y = -S.radians(part.angle);
-    return pad;
-  }
-
-  function addPalmSwitch(group, part, model, mat) {
-    const m = S.mx;
-    const mount = new T.Group();
-    mount.position.set(part.x, model.d.height, part.y);
-    mount.rotation.y = -S.radians(part.angle);
-    const box = (width, bottom, top, depth, material) => {
-      const mesh = makeMesh(new T.BoxGeometry(width, top - bottom, depth), material);
-      mesh.position.y = (top + bottom) / 2;
-      mount.add(mesh);
-    };
-    box(m.housing, -m.pcbDepth, m.housingTop, m.housing, mat.mxHousing);
-    box(m.stem, 0, m.stemTop - model.palmTravel, m.stem, mat.mxStem);
-    box(m.housing, -m.pcbDepth - m.pcbThickness, -m.pcbDepth, m.housing, mat.mxPcb);
-    group.add(mount);
   }
 
   function addBall(group, part, model, mat, section) {
@@ -352,7 +305,7 @@ const ShapeView = (() => {
           continue;
         }
         {
-          body(group, half, model, this.materials, section, Boolean(model.electronicsBoxes), layers);
+          body(group, half, model, this.materials, section, layers);
           if (model.electronicsBoxes) {
             for (const b of model.electronicsBoxes.filter(p=>p.side===half.side)) {
               if (b.z1<=b.z0) continue;
@@ -361,6 +314,7 @@ const ShapeView = (() => {
               mesh.position.set(b.x,(b.z0+b.z1)/2,b.y);
               mesh.rotation.y=-S.radians(b.angle);
               mesh.userData.electronic=b.name;
+              mesh.userData.kind=b.kind;mesh.userData.side=b.side;
               group.add(mesh);
             }
           }
@@ -370,10 +324,6 @@ const ShapeView = (() => {
           if (part.kind === "ball") {
             addBall(group, part, model, this.materials, section);
           } else if (section) continue;
-          else if (part.kind === "palm") {
-            addPalmSwitch(group, part, model, this.materials);
-            group.add(palmPad(part, model, this.materials));
-          }
           else group.add(keycap(part, model, this.materials, this.cutout));
         }
         this.assembly.add(group);
@@ -402,6 +352,22 @@ const ShapeView = (() => {
       this.renderer.shadowMap.needsUpdate = true;
       if (fit) this.fit();
       this.requestFrame();
+    }
+
+    ray(event) {
+      const rect=this.canvas.getBoundingClientRect();
+      this.camera.updateMatrixWorld();
+      const ray=new T.Raycaster();
+      ray.setFromCamera(new T.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2),this.camera);
+      return ray;
+    }
+    pickElectronics(event) {
+      this.assembly.updateMatrixWorld(true);
+      return this.ray(event).intersectObjects(this.assembly.children,true)
+        .find(hit=>["board","battery"].includes(hit.object.userData.electronic));
+    }
+    planePoint(event,height) {
+      return this.ray(event).ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-height),new T.Vector3());
     }
 
     cameraDirection() {

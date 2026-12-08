@@ -22,10 +22,9 @@ class PrintMockTests(unittest.TestCase):
             generate(self.data, out)
             report = json.loads((out/"report.json").read_text())
             self.assertEqual(json.loads((out/"keyboard-shape.json").read_text()), self.data)
-            self.assertEqual(set(report["parts"]), {"shell-left", "shell-right", "palm-L_PALM", "palm-R_PALM"})
+            self.assertEqual(set(report["parts"]), {"shell-left", "shell-right"})
             self.assertEqual(report["ball_bottom_mm"], 5)
             self.assertEqual(report["ball_mouth_mm"], 41.5)
-            self.assertEqual(report["palm_tilt_deg"], 10)
             for name in report["parts"]:
                 mesh = trimesh.load_mesh(out/(name+".stl"))
                 self.assertTrue(mesh.is_watertight and mesh.is_winding_consistent)
@@ -34,6 +33,19 @@ class PrintMockTests(unittest.TestCase):
             self.assertEqual(report["parts"]["shell-left"]["size_mm"], report["parts"]["shell-right"]["size_mm"])
             with self.assertRaisesRegex(ValueError, "empty"):
                 generate(self.data, out)
+
+    def test_shared_outline_changes_with_controller(self):
+        baseline = Mock(self.data)
+        self.assertAlmostEqual(baseline.outlines["right"].area, 14983.510509, places=3)
+        data = copy.deepcopy(self.data)
+        data["electronics"]["controller"]["x"] -= 2
+        moved = Mock(data)
+        self.assertGreater(moved.outlines["right"].area, baseline.outlines["right"].area)
+        data["electronics"]["controller"]["x"] += 4
+        self.assertLess(Mock(data).outlines["right"].area, baseline.outlines["right"].area)
+        data["electronics"]["controller"]["x"] = -1000
+        with self.assertRaises(ValueError):
+            Mock(data)
 
     def test_fast_keeps_reference_geometry(self):
         standard = Mock(self.data)
@@ -50,7 +62,6 @@ class PrintMockTests(unittest.TestCase):
                 generate(self.data, root/profile, profile)
             a, b = (json.loads((root/p/"report.json").read_text()) for p in ("standard", "fast"))
             self.assertEqual((a["wall_mm"], b["wall_mm"]), (1.2, .9))
-            self.assertEqual(a["palm_wall_mm"], b["palm_wall_mm"])
             self.assertEqual(a["deck_mm"], b["deck_mm"])
             for side in ("left", "right"):
                 outer = standard.outlines[side]
@@ -62,8 +73,6 @@ class PrintMockTests(unittest.TestCase):
                             outer.buffer(-standard.wall, join_style=1).area) * (standard.h-standard.t)
                 self.assertAlmostEqual(left["volume_mm3"]-right["volume_mm3"], expected, delta=.002)
                 self.assertGreater(left["volume_mm3"], right["volume_mm3"])
-            for name in ("palm-L_PALM", "palm-R_PALM"):
-                self.assertEqual(a["parts"][name], b["parts"][name])
             self.assertLess(b["total_volume_mm3"], a["total_volume_mm3"])
         with self.assertRaisesRegex(ValueError, "profile"):
             Mock(self.data, profile="unknown")
@@ -75,8 +84,7 @@ class PrintMockTests(unittest.TestCase):
             mesh = model.shell(side)
             self.assertTrue(mesh.is_watertight)
             np.testing.assert_allclose(mesh.extents, [150.574, 116.743, 20], atol=.002)
-        self.assertAlmostEqual(model.shell("left").volume*.0013, 34.03, places=2)
-        self.assertAlmostEqual(model.shell("right").volume*.0013, 33.29, places=2)
+        self.assertTrue(all(p["cap"] == "1.5U" for p in model.parts if p["kind"] == "palm"))
 
     def test_reject_bad_geometry(self):
         data = copy.deepcopy(self.data)
@@ -84,6 +92,7 @@ class PrintMockTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "seat"):
             Mock(data)
         data = copy.deepcopy(self.data)
-        data["dimensions"]["palm"] = 0
+        palm = next(p for p in data["candidate"]["parts"] if p["kind"] == "palm")
+        palm.update(cap="1U", width=18, height=18)
         with self.assertRaisesRegex(ValueError, "PALM"):
-            Mock(data).palm(next(p for p in data["candidate"]["parts"] if p["kind"] == "palm"))
+            Mock(data)

@@ -8,7 +8,7 @@
 
 - 左右分割、平面カラムスタッガード、試作C4は41キー（MX互換・ホットスワップ）。旧YAMLの53キー配列は比較・互換用
 - 右親指40mmトラックボール（PAW3222、固定セラミック球3点支持）
-- 左右の手のひらで操作するモーメンタリレイヤースイッチ（初号機は既製1.5Uキーキャップ）
+- 左右の手のひらで操作するモーメンタリレイヤースイッチ（既製1.5Uキーキャップ）
 - BMP Boost ×2、ZMK、Bluetooth/USB、左右各1本の乾電池またはNiMHを候補
 - 3Dプリント筐体、独立プレート
 - YAMLを正本とするコードベースの設計
@@ -63,13 +63,13 @@ mise run cad:trial
 
 ## 3D形状調整
 
-[Web版3D形状調整](https://yattn.github.io/keyboard/?view=3d)は統合エディターの3Dタブ。外形・寸法・PALM底打ちを確認し、精密な収容確認には生成CADタブを使う。
+[Web版3D形状調整](https://yattn.github.io/keyboard/?view=3d)は統合エディターの3Dタブ。外形・寸法を確認し、精密な収容確認には生成CADタブを使う。
 
 ローカルでも `mise run env` のあと、`mise run calibrate` で `generated/calibration.html` を生成する。詳しくは [3D形状調整](docs/shape-preview.md)を参照。
 
 ## 配列試作 C（暫定標準）
 
-[試作C4の寸法JSON](trials/fan-C4.json) を2D・3Dエディターの初期設定とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。PALMは28×20mm、中央高さ14.5mm、前後傾斜10°。既存のブラウザ保存案は維持する。2Dの「初期配置」、3Dの配列メニュー「試作C4」で標準案に戻せる。以前の[試作C](trials/balanced-C.json)・[試作C3](trials/fan-C3.json)もJSONから読み込める。
+[試作C4の寸法JSON](trials/fan-C4.json) を2D・3Dエディターの初期設定とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。PALMは左右とも既製1.5U（カタログ仮外形27.525×18mm）、通常キーと同じ上面高さ。旧保存案は位置・角度を保ったまま1.5Uへ移行し、専用高さ・傾斜設定は取り除く。「登録案に戻す」はページ登録時の案へ戻り、試作配列「標準C4」は標準案へ戻る。以前の[試作C](trials/balanced-C.json)・[試作C3](trials/fan-C3.json)もJSONから読み込める。
 
 ```sh
 mise run cad:trial-c4
@@ -120,7 +120,7 @@ mise run cad:plate
 
 ## 印刷用ケースモック
 
-[Print mock](https://github.com/yattn/keyboard/actions/workflows/print-mock.yml) から共通JSONの薄肉ケース・球受け・固定PALMをSTL生成し、Artifacts の keyboard-print-mock を取得する。標準案はC4。ローカルは `mise run mock:env`、`mise run mock`。詳細は[印刷モック](docs/print-mock.md)。完成機CADではない。
+[Print mock](https://github.com/yattn/keyboard/actions/workflows/print-mock.yml) から共通JSONの薄肉ケース・球受け（PALMも通常MX穴）をSTL生成し、Artifacts の keyboard-print-mock を取得する。標準案はC4。ローカルは `mise run mock:env`、`mise run mock`。詳細は[印刷モック](docs/print-mock.md)。完成機CADではない。
 
 ## C4の筐体収容確認CAD
 
@@ -134,4 +134,4 @@ mise run cad:plate
 
 共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。公開版の統合エディターでは「電子部品を編集（内部表示）」を有効にすると2Dでドラッグ、2D/3Dで座標・回転・コンスルー間隔を数値編集できる。必要な筐体・PCB包絡をCAD再生成時に追加する。手前輪郭・外接寸法・干渉制約を満たさなければ生成を停止する。編集プレビューの破線は収容候補で、完成形状ではない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。
 
-左右ケース間隔は共通の `dimensions.gap` で編集する（旧 `candidate.view.gap` は形式互換用で表示には使わない）。標準C4と変更済みJSONのCAD生成・統合エディター読込をCIで検証する。
+左右ケース間隔は共通の `dimensions.gap` で編集する（旧 `candidate.view.gap` は読み込み時に除去する）。標準C4と変更済みJSONのCAD生成・統合エディター読込をCIで検証する。
