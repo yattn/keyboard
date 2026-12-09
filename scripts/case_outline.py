@@ -1,5 +1,5 @@
 """Shared C4 planar enclosure geometry (CAD coordinates, millimetres)."""
-from math import cos, sin, pi, radians
+from math import cos, sin, pi, radians, hypot
 from shapely.affinity import scale, translate
 from shapely.geometry import MultiPoint, Polygon, box
 from shapely.geometry.polygon import orient
@@ -55,32 +55,65 @@ def clip_plane(points, normal, limit):
     return result
 
 
-def rear_profile(polygon, limit):
-    """Use supporting lines rather than tracing each component boundary.
-
-    Work in layout coordinates (Y toward the user). The rear has two side
-    planes, a tangent back slope, a horizontal back plane and a 45-degree
-    outer chamfer. Taper to the actual protected-front section.
-    """
-    pts = clip_plane([(x, -y) for x, y in polygon.exterior.coords[:-1]], (0, 1), limit)
+def rear_profile(polygon, limit, join=None):
+    """Use a straight back and supporting sides, not local footprint steps."""
+    join = limit-2 if join is None else join
+    points = [(x, -y) for x, y in polygon.exterior.coords[:-1]]
+    pts = clip_plane(points, (0, 1), limit)
+    left_pts = clip_plane(points, (0, 1), join)
     seam = [x for x, y in pts if abs(y-limit) < 1e-6]
-    if len(seam) < 2:
+    left_seam = [x for x, y in left_pts if abs(y-join) < 1e-6]
+    if len(seam) < 2 or len(left_seam) < 2:
         raise ValueError("case profile has no protected front section")
     x0, x1 = min(x for x, y in pts), max(x for x, y in pts)
     y0 = min(y for x, y in pts)
-    lo, hi = min(seam), max(seam)
-    rear = [(x, y) for x, y in pts if y < limit-1e-8]
-    left = max((lo-x)/(limit-y) for x, y in rear)
-    right = max((x-hi)/(limit-y) for x, y in rear)
-    back = min(y for x, y in pts if abs(x-x0) < 1e-6)
-    slope = min((y-back)/(x-x0) for x, y in pts if x > x0+1e-8)
+    lo, hi = min(left_seam), max(seam)
+    left = max((lo-x)/(join-y) for x, y in left_pts if y < join-1e-8)
+    right = max((x-hi)/(limit-y) for x, y in pts if y < limit-1e-8)
+    # Do not truncate the long outer side at the footprint's X maximum:
+    # continuing the support line removes the shallow kink at the front.
+    x1 = max(x1, hi+right*(limit-y0))
     profile = [(x0, y0), (x1, y0), (x1, limit), (x0, limit)]
-    for nx, ny in ((-1, left), (1, right), (slope, -1), (1, -1)):
+    profile = clip_plane(profile, (-1, left), -lo+left*join)
+    # One outer rear chamfer bounds unused corner space.
+    for nx, ny in ((1, right), (1, -1)):
         profile = clip_plane(profile, (nx, ny), max(x*nx+y*ny for x, y in pts))
     result = MultiPoint([(x, -y) for x, y in profile]).convex_hull
     if result.geom_type != "Polygon" or result.area <= 1e-6:
         raise ValueError("invalid case rear profile")
     return orient(result, 1)
+
+
+def soften_concave(polygon, limit, distance):
+    """Fill re-entrant outside corners with a tangent quadratic transition.
+
+    Trim at most one wall thickness along adjacent edges and stop before the
+    protected front. The cavity stays unchanged, so no wall is thinned.
+    """
+    points = [(x, -y) for x, y in orient(polygon.simplify(1e-8), -1).exterior.coords[:-1]]
+    result = []
+    for i, p in enumerate(points):
+        prev, nxt = points[i-1], points[(i+1) % len(points)]
+        u, v = tuple(a-b for a, b in zip(prev, p)), tuple(a-b for a, b in zip(nxt, p))
+        a, b = hypot(*u), hypot(*v)
+        if p[1] >= limit-1e-7 or u[0]*v[1]-u[1]*v[0] <= 1e-7 or min(a, b) < 1e-7:
+            result.append(p)
+            continue
+        d = min(distance, a/3, b/3, *((limit-p[1])*length/w[1]
+                for w, length in ((u, a), (v, b)) if w[1] > 0))
+        if d < .05:
+            result.append(p)
+            continue
+        x = tuple(n+w*d/a for n, w in zip(p, u))
+        y = tuple(n+w*d/b for n, w in zip(p, v))
+        for j in range(6):
+            t = j/5
+            result.append(tuple((1-t)**2*s+2*t*(1-t)*n+t*t*e
+                                for s, n, e in zip(x, p, y)))
+    rounded = orient(Polygon([(x, -y) for x, y in result]), 1)
+    if not rounded.is_valid or polygon.difference(rounded).area > 1e-6:
+        raise ValueError("invalid outer corner transition")
+    return rounded
 
 
 def case_plan(parts, axis, d, e, case, reference_parts, reference_dims, wall=2):
@@ -116,12 +149,17 @@ def case_plan(parts, axis, d, e, case, reference_parts, reference_dims, wall=2):
     grow("pcb", box(x0+.5, y0+.5, x1-.5, y1-.5))
     # Only the rear cavity is shaped. Stop a wall thickness before the
     # protected section so the rounded outer offset cannot change it.
-    profile = rear_profile(regions["inner"], protected-wall)
+    # Start the transition early enough to soften the outside corner,
+    # but never before the required battery/controller bay ends.
+    join = min(protected-wall, max(protected-2*wall, -y0+.1))
+    profile = rear_profile(regions["inner"], protected-wall, join)
     regions["inner"], _ = extend_region(regions["inner"], profile, protected)
     rounded = MultiPoint([(x+wall*cos(i*pi/10), y+wall*sin(i*pi/10))
                           for x, y in profile.exterior.coords[:-1]
                           for i in range(20)]).convex_hull
     grow("outer", rounded)
+    regions["outer"], _ = extend_region(
+        regions["outer"], soften_concave(regions["outer"], protected, wall), protected)
     outer, inner, pcb = (regions[name] for name in ("outer", "inner", "pcb"))
     if inner.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
         raise ValueError("electronic extension has incompatible wall or PCB outline")

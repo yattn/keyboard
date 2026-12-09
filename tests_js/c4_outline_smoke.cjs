@@ -55,10 +55,11 @@ const cases = [
     "inside boundary",
     {},
     {
-      "x": -60
+      "x": -57
     },
     true
   ],
+  ["old inside boundary", {}, {"x": -60}, false],
   [
     "outside boundary",
     {},

@@ -37,18 +37,25 @@ class C4IntegrationTests(unittest.TestCase):
         for side in ("left", "right"):
             self.assertAlmostEqual(shapes[f"c4-{side}-plate"].bounding_box().max.Z, 20)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 166.286, places=2)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 169.972, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
-            self.assertAlmostEqual(report[side]["added_area_mm2"], 2582.281559, places=3)
+            self.assertAlmostEqual(report[side]["added_area_mm2"], 2942.422054, places=3)
             self.assertEqual(report[side]["automatic_extensions"], {"outer": 1, "inner": 1, "pcb": 1})
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
+            # Long straight runs, not the tessellation of rounded corners.
+            outline = report[side]["outer_xy_mm"]
+            from math import hypot
+            self.assertEqual(sum(hypot(a[0]-b[0], a[1]-b[1]) >= 5
+                                 for a, b in zip(outline, outline[1:]+outline[:1])), 9)
+            self.assertTrue(any(abs(a[1]-b[1]) < 1e-6 and abs(a[0]-b[0]) > 100
+                                for a, b in zip(outline, outline[1:]+outline[:1])))
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
             x = -47.5 if side == "right" else 95.25+47.5
@@ -112,7 +119,7 @@ class C4IntegrationTests(unittest.TestCase):
         for side in ("left", "right"):
             self.assertGreater(report[side]["automatic_extensions"]["outer"], 0)
             self.assertGreater(report[side]["added_area_mm2"], 0)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 168.286, places=2)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 171.972, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
         data["electronics"]["controller"]["x"] -= 100

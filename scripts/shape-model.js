@@ -256,20 +256,41 @@ function clipPlane(poly,n,h){
       [[p[0]+(q[0]-p[0])*a/(a-b),p[1]+(q[1]-p[1])*a/(a-b)]]:[])];
   });
 }
-function rearProfile(poly,limit){
+function rearProfile(poly,limit,join){
   const pts=clipPlane(poly,[0,1],limit),b=bounds(pts);
   const seam=pts.filter(p=>Math.abs(p[1]-limit)<1e-6);
-  if(seam.length<2)return null;
-  const lo=Math.min(...seam.map(p=>p[0])),hi=Math.max(...seam.map(p=>p[0]));
-  const rear=pts.filter(p=>p[1]<limit-1e-8);
-  const l=Math.max(...rear.map(p=>(lo-p[0])/(limit-p[1])));
-  const r=Math.max(...rear.map(p=>(p[0]-hi)/(limit-p[1])));
-  const y0=Math.min(...pts.filter(p=>Math.abs(p[0]-b.x0)<1e-6).map(p=>p[1]));
-  const slope=Math.min(...pts.filter(p=>p[0]>b.x0+1e-8).map(p=>(p[1]-y0)/(p[0]-b.x0)));
-  let profile=[[b.x0,b.y0],[b.x1,b.y0],[b.x1,limit],[b.x0,limit]];
-  for(const n of [[-1,l],[1,r],[slope,-1],[1,-1]])
+  const leftPts=clipPlane(poly,[0,1],join);
+  const leftSeam=leftPts.filter(p=>Math.abs(p[1]-join)<1e-6);
+  if(seam.length<2||leftSeam.length<2)return null;
+  const lo=Math.min(...leftSeam.map(p=>p[0])),hi=Math.max(...seam.map(p=>p[0]));
+  const l=Math.max(...leftPts.filter(p=>p[1]<join-1e-8).map(p=>(lo-p[0])/(join-p[1])));
+  const r=Math.max(...pts.filter(p=>p[1]<limit-1e-8).map(p=>(p[0]-hi)/(limit-p[1])));
+  const x1=Math.max(b.x1,hi+r*(limit-b.y0));
+  let profile=[[b.x0,b.y0],[x1,b.y0],[x1,limit],[b.x0,limit]];
+  profile=clipPlane(profile,[-1,l],-lo+l*join);
+  for(const n of [[1,r],[1,-1]])
     profile=clipPlane(profile,n,Math.max(...pts.map(p=>dot(p,n))));
   return hull(profile);
+}
+function simplifyStraight(poly){
+  return poly.filter((p,i)=>{
+    const u=sub(p,poly[(i+poly.length-1)%poly.length]),v=sub(poly[(i+1)%poly.length],p);
+    return Math.abs(cross(u,v))>1e-8||dot(u,v)<0;
+  });
+}
+// Fill outside re-entrant corners without changing the cavity or front.
+function softenConcave(poly,limit,distance){
+  poly=ccw(simplifyStraight(poly));
+  return poly.flatMap((p,i)=>{
+    const prev=poly[(i+poly.length-1)%poly.length],next=poly[(i+1)%poly.length];
+    const u=sub(prev,p),v=sub(next,p),a=Math.hypot(...u),b=Math.hypot(...v);
+    if(p[1]>=limit-1e-7||cross(u,v)<=1e-7||a<1e-7||b<1e-7)return [p];
+    const d=Math.min(distance,a/3,b/3,
+      ...[u,v].map((w,k)=>w[1]>0?(limit-p[1])*[a,b][k]/w[1]:Infinity));
+    if(d<.05)return [p];
+    const x=p.map((n,k)=>n+u[k]*d/a),y=p.map((n,k)=>n+v[k]*d/b);
+    return Array.from({length:6},(_,j)=>{const t=j/5;return p.map((n,k)=>(1-t)**2*x[k]+2*t*(1-t)*n+t*t*y[k])});
+  });
 }
 function previewModel(boot,candidate,dims,electronics){
   const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,bay=boot.case_bay,e=boot.electronics_spec;
@@ -312,12 +333,12 @@ function previewModel(boot,candidate,dims,electronics){
         pts.some(p=>p[1]>=limit&&!inside(p,right))){
         warnings.push("電池・マイコンの収容領域が許容外");
       }else{
-        const profile=rearProfile(nextInner,limit-2);
+        const profile=rearProfile(nextInner,limit-2,Math.min(limit-2,Math.max(limit-4,bb.y1+.1)));
         const rounded=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
         const designed=rounded&&union(base,rounded), cavity=profile&&union(nextInner,profile);
         if(!designed||!cavity||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6)
           warnings.push("筐体の外形を生成できません");
-        else {right=designed;inner=cavity;pcb=nextPCB;}
+        else {right=softenConcave(designed,limit,2);inner=cavity;pcb=nextPCB;}
       }
     }
     // Match the nominal MX body check for the AA notch, including old saved AAA poses.
