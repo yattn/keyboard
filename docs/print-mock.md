@@ -4,7 +4,7 @@
 
 ## GitHub Actions
 
-Actions → Print mock → Run workflow。標準案の場合は shape 欄を空欄にする。別案はリポジトリ内の共通JSONへのパス（例: trials/fan-C3.json）を指定する。PRとmainへのpushでも標準案を生成する。成功した実行の Artifacts → keyboard-print-mock（標準）または keyboard-print-mock-fast（実験用）をダウンロードする。STL、入力JSON、寸法・重量レポートを含む。ActionsのSummaryで材料体積を比較できる。
+Actions → Print mock → Run workflow。標準案の場合は shape 欄を空欄にする。別案はリポジトリ内の共通JSONへのパスを指定する。PRとmainへのpushでも標準案を生成する。成功した実行の Artifacts → keyboard-print-mock（標準）または keyboard-print-mock-fast（実験用）をダウンロードする。STL、入力JSON、寸法・重量レポートを含む。ActionsのSummaryで材料体積を比較できる。
 
 ## ローカル
 

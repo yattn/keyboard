@@ -203,12 +203,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     standard = default_shape(design)
     default = standard if shape is None else normalize_shape(shape, design)
     initial_layout = default["candidate"]
-    trials = {}
-    for name, filename in (("A", "ergonomic-A.json"), ("B", "orbit40-B.json")):
-        trial = json.loads((ROOT / "trials" / filename).read_text(encoding="utf-8"))
-        validate_candidate(trial, ROOT / "design")
-        trials[name] = trial
-    data = json.dumps({"initial": initial_layout, "catalog": catalog(design), "trials": trials,
+    data = json.dumps({"initial": initial_layout, "catalog": catalog(design),
                        "build_volume": read_yaml(design / "case.yaml")["printer_build_volume_mm"],
                        "default_dimensions": default["dimensions"], "standard_shape": standard,
                        "plate_thickness": read_yaml(design / "case.yaml")["prototype_plate"]["thickness_mm"],

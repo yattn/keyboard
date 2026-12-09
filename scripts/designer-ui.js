@@ -436,7 +436,7 @@ on("deleteGuide",()=>change(()=>{if(guideIndex!==null)data.guides.splice(guideIn
 $("guideList").onchange=()=>{guideIndex=$("guideList").value===""?null:Number($("guideList").value);if(guideIndex!==null){const g=data.guides[guideIndex];$("guideSide").value=g.side;$("guideName").value=g.name;$("guideRadius").value=g.radius;selected.clear();active=null}render()};
 for(const id of ["guideName","guideRadius"])$(id).addEventListener("change",()=>{if(guideIndex!==null)change(()=>{const g=data.guides[guideIndex];g.name=$("guideName").value;g.radius=g.kind==="reach"?finite("guideRadius",0,200):0},true)});
 $("showGuides").onchange=draw;
-$("ghost").onchange=draw;$("name").addEventListener("change",()=>change(()=>{data.name=$("name").value.trim()||"Prototype"}));
+$("ghost").onchange=draw;$("name").addEventListener("change",()=>change(()=>{data.name=$("name").value.trim()||"無題の設計"}));
 $("zoom").oninput=()=>setZoom(Number($("zoom").value));
 on("fit",fit);on("fitLeft",()=>fitView("left"));on("fitRight",()=>fitView("right"));
 on("zoomOut",()=>setZoom(data.view.zoom/1.25));on("zoomIn",()=>setZoom(data.view.zoom*1.25));
@@ -447,7 +447,7 @@ on("profileSave",()=>{const name=$("profileName").value.trim();if(!name)return;p
 on("profileLoad",()=>{const name=$("profiles").value;if(Object.hasOwn(profiles,name))change(()=>{data.view.px_per_mm=profiles[name];$("profileName").value=name;updateSize()})});
 on("profileDelete",()=>{const name=$("profiles").value;if(Object.hasOwn(profiles,name)){delete profiles[name];saveProfiles();profileOptions()}});
 on("save",()=>{
- const out=M.clone(data);out.name=$("name").value.trim()||"Prototype";
+ const out=M.clone(data);out.name=$("name").value.trim()||"無題の設計";
  try{M.shapeCheck(out,base,cat)}catch(e){notice(e.message);return}
  const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot(out),null,2)+"\n"],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="keyboard-shape.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  notice("JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
@@ -459,9 +459,9 @@ function importShape(raw){
  updateSize();
  if(persist())notice("読み込み: "+data.name);
 }
-$("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");importShape(JSON.parse(await file.text()))}catch(e){notice("読込失敗（現在の案は変更していません）: "+e.message)}finally{$("file").value=""}};
+$("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");importShape(JSON.parse(await file.text()))}catch(e){notice("読込失敗（編集内容は変更していません）: "+e.message)}finally{$("file").value=""}};
 
-on("saveVariant",()=>{const name=$("name").value.trim()||"Prototype";if(name==="__proto__"||name==="constructor")return;if(Object.hasOwn(variants,name)&&!confirm("同名の案を上書きしますか？"))return;variants[name]=snapshot();persist();refreshVariants();$("variants").value="v:"+name;if(storageOK)notice("試作案をブラウザに記録しました")});
+on("saveVariant",()=>{const name=$("name").value.trim()||"無題の設計";if(name==="__proto__"||name==="constructor")return;if(Object.hasOwn(variants,name)&&!confirm("同名の案を上書きしますか？"))return;variants[name]=snapshot();persist();refreshVariants();$("variants").value="v:"+name;if(storageOK)notice("設計案をブラウザに記録しました")});
 on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)change(()=>{setShape(v);selected.clear();active=null;guideIndex=null;updateSize()},true)});
 on("deleteVariant",()=>{const k=$("variants").value.slice(2);if(Object.hasOwn(variants,k)&&confirm("記録した案を消去しますか？")){delete variants[k];persist();refreshVariants();draw()}});
 on("print",()=>{
@@ -519,8 +519,6 @@ studio=createStudioView(boot,{
    previewElectronics:next=>{electronics=ShapeModel.electronicsPlacement(next);draw()},
    cancelPreview:before=>{setShape(before);expand();render()},
    electronics:next=>change(()=>{electronics=ShapeModel.electronicsPlacement(next)},true),
-   trial:id=>{if(id==="C")change(()=>{const view=data.view;setShape(project.read(boot.standard_shape??project.defaults));data.view=view},true);
-     else if(boot.trials[id])importShape(boot.trials[id])},
    resetDimensions:()=>change(()=>{dimensions={...project.defaults.dimensions}},true),
    redraw2D:()=>{trimSelection();expand();render()},
    viewChanged:in3D=>{setTool(null);selected.clear();active=null;guideIndex=null;for(const id of ["editPanel","partsPanel","editTools"])$(id).hidden=in3D;render()},

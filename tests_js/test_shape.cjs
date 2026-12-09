@@ -2,8 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const S = require("../scripts/shape-model.js");
 const Designer = require("../scripts/designer-model.js");
-const { parts } = require("../trials/orbit40-B.json");
-const axis = 95.25; // same mirror coordinate as the trial fixtures
+const { candidate: { parts } } = require("../trials/fan-C4.json");
+const axis = 95.25; // same mirror coordinate as the standard design
 const layout = (parts, dims) => S.layout(parts, dims, axis);
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " ≠ " + b);
@@ -58,8 +58,8 @@ test("a one-sided layout fits from its own outline", () => {
 });
 
 
-test("balanced C preview uses the agreed geometry and dimensions", () => {
-  const c = require("../trials/balanced-C.json");
+test("standard design preview uses the agreed geometry and dimensions", () => {
+  const c = require("../trials/fan-C4.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.height, 20);
   assert.equal(m.exposure, 25);
@@ -72,7 +72,7 @@ test("balanced C preview uses the agreed geometry and dimensions", () => {
 
 
 test("case outlines are exact mirrors even for asymmetric part placement", () => {
-  const c = require("../trials/balanced-C.json");
+  const c = require("../trials/fan-C4.json");
   // Deliberately extend the left-only key and right ball in different directions.
   const asymmetric = c.candidate.parts.map(p => p.id === "L_T0"
     ? { ...p, y: p.y + 35 } : p.id === "R_BALL"

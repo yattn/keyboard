@@ -266,7 +266,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
         </div>
       </div>
       <div class="stack">
-        <label class="field">試作配列 <select id="studio-trial"><option value="">現在の案</option><option value="C">標準C4</option><option value="A">試作A（34mm）</option><option value="B">試作B（40mm）</option></select></label>
+        <button id="reset" type="button">登録時の設計に戻す</button>
         <button id="studio-reset-dimensions" type="button">寸法を登録時の値に戻す</button>
         <div id="studio-dimensions" class="stack"></div>
         <div id="studio-metrics" class="stack"></div>
@@ -351,13 +351,12 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <div class="inline"><button id="link">ペア設定</button><button id="unlink">連動除外</button></div>
         <label class="field">スナップ <select id="snap"><option value=".5">0.5 mm</option><option value=".1">0.1 mm</option><option value="1">1 mm</option><option value="0">なし</option></select></label>
         <label class="field">ゴースト <select id="ghost"><option value="">なし</option><option value="initial">初期配置</option></select></label>
-        <button id="reset">登録案に戻す</button>
       </div>
     </details>
     <details class="panel" id="fileTools">
       <summary>案の管理</summary>
       <div class="stack">
-        <label class="stack">案名 <input type="text" id="name" maxlength="100" value="Prototype"></label>
+        <label class="stack">案名 <input type="text" id="name" maxlength="100" value="無題の設計"></label>
         <button id="saveVariant">案を記録</button>
         <select id="variants" aria-label="保存した案"><option value="">保存案を選択</option></select>
         <div class="inline"><button id="restoreVariant">復元</button><button id="deleteVariant" class="danger">消去</button></div>

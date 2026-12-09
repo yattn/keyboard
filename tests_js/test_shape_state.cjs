@@ -1,19 +1,19 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
-const c=require("../trials/balanced-C.json");
-const boot={initial:c.candidate,default_dimensions:c.dimensions,
+const c=require("../trials/fan-C4.json");
+const boot={initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
   catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible:[]};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("common shape preserves settings, old layout and stale writes",()=>{
  const mem=storage(),a=P.create(boot,mem);
  const initial=a.open(),draft=a.read({...c,dimensions:{...c.dimensions,height:22}});
- const layout=structuredClone(c.candidate);layout.name="C3";
+ const layout=structuredClone(c.candidate);layout.name="Edited";
  const next=a.read(layout,draft);
  assert.equal(next.dimensions.height,22);assert.ok(!Object.hasOwn(next,"palm_caps"));
- a.save(next,{C3:next});const b=P.create(boot,mem);
+ a.save(next,{edited:next});const b=P.create(boot,mem);
  assert.deepEqual(b.open().draft,next);
- b.save({...next,dimensions:{...next.dimensions,height:23}},{C3:next});
+ b.save({...next,dimensions:{...next.dimensions,height:23}},{edited:next});
  assert.throws(()=>a.save(next,{}),/別の画面/);
  assert.equal(P.create(boot,mem).open().draft.dimensions.height,23);
  assert.throws(()=>a.read({...next,dimensions:{...next.dimensions,height:99}}));

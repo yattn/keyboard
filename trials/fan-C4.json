@@ -3,7 +3,7 @@
   "candidate": {
     "version": 2,
     "revision": "96a95ffa29155d07b362a18918474be40f4ce51ee8cf02b644145e8231047237",
-    "name": "Prototype C4 - standard 1.5U PALM",
+    "name": "キーボード設計",
     "parts": [
       {
         "id": "L_C0_R1",
