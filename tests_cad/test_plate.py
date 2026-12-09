@@ -1,4 +1,5 @@
 import struct
+import json
 import tempfile
 import unittest
 from dataclasses import replace
@@ -7,7 +8,8 @@ from pathlib import Path
 from build123d import import_step
 from scripts.layout import ROOT
 from scripts.candidate import default_shape, validate_shape, validate_candidate
-from scripts.plate import coupon, plate, save, settings
+from scripts.plate import coupon, plate, save, settings, main
+from unittest.mock import patch
 
 
 class PlateTests(unittest.TestCase):
@@ -54,6 +56,18 @@ class PlateTests(unittest.TestCase):
             self.assertTrue(shape.is_valid)
             face = min(shape.faces(), key=lambda f: f.center().Z)
             self.assertEqual(len(face.wires()), count + 1)
+
+    def test_reject_invalid_common_input_before_export(self):
+        data = default_shape(ROOT/"design")
+        data["electronics"]["controller"]["header_gap"] = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"shape.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            output = Path(tmp)/"out"
+            with patch("sys.argv", ["plate", "plate", "--candidate", str(path), "--output", str(output)]):
+                with self.assertRaisesRegex(ValueError, "header_gap"):
+                    main()
+            self.assertFalse(output.exists())
 
     def test_exports(self):
         shape = coupon(self.s.coupons[0], self.s)

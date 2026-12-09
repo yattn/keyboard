@@ -138,15 +138,6 @@ def validate_candidate(data, design):
     return parts, diameter
 
 
-def extract_candidate(data):
-    """Accept the common shape wrapper or the legacy layout-only file."""
-    if isinstance(data, dict) and data.get("version") == 1:
-        if not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict):
-            raise ValueError("invalid shape format")
-        return data["candidate"]
-    return data
-
-
 def load_candidate(path, design):
     data = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(data, dict) and data.get("version") == 1:

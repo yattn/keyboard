@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import extract_candidate, load_candidate, editor, validate_candidate, compatible_revisions, revision, default_shape, electronics_placement, validate_shape, normalize_shape
+from scripts.candidate import load_candidate, editor, validate_candidate, compatible_revisions, revision, default_shape, electronics_placement, validate_shape, normalize_shape
 from scripts.layout import ROOT
 
 
@@ -123,9 +123,13 @@ class CandidateTests(unittest.TestCase):
         path = ROOT / 'trials/balanced-C.json'
         raw = json.loads(path.read_text())
         self.assertEqual(load_candidate(path, self.design), validate_candidate(raw['candidate'], self.design))
-        self.assertEqual(extract_candidate(self.data), self.data)
-        with self.assertRaises(ValueError):
-            extract_candidate({'version': 1, 'candidate': self.data})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"candidate.json"
+            path.write_text(json.dumps(self.data), encoding="utf-8")
+            self.assertEqual(load_candidate(path, self.design), validate_candidate(self.data, self.design))
+            path.write_text(json.dumps({"version": 1, "candidate": self.data}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_candidate(path, self.design)
 
     def test_variable_parts_and_diameter(self):
         self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R1"]

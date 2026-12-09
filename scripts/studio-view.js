@@ -187,7 +187,7 @@ function createStudioView(boot, edit) {
       boot.electronics_spec,boot.electronics_floor,draft.dimensions.height,boot.plate_thickness).join(" / "):"";
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
-    $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。外周は近似プレビュー。橙の破線は必要収容領域、正確な形状はCAD再生成で確定。印刷は従来どおり全キーを出力します。":"";
+    $("studio-info").textContent=mode==="2d"?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。印刷は全キーを出力します。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
     const matching = Boolean(outlines);
     model = {...edit.preview()};
