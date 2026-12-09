@@ -247,6 +247,30 @@ function union(a,b){
   }
   return edges.length||out.length<3?null:out;
 }
+// The cavity's rear supporting lines define the silhouette. Round the
+// outside with the same wall offset as CAD; retain the protected front.
+function clipPlane(poly,n,h){
+  return poly.flatMap((p,i)=>{
+    const q=poly[(i+1)%poly.length],a=dot(p,n)-h,b=dot(q,n)-h;
+    return [...(a<=1e-8?[p]:[]),...((a< -1e-8&&b>1e-8||a>1e-8&&b< -1e-8)?
+      [[p[0]+(q[0]-p[0])*a/(a-b),p[1]+(q[1]-p[1])*a/(a-b)]]:[])];
+  });
+}
+function rearProfile(poly,limit){
+  const pts=clipPlane(poly,[0,1],limit),b=bounds(pts);
+  const seam=pts.filter(p=>Math.abs(p[1]-limit)<1e-6);
+  if(seam.length<2)return null;
+  const lo=Math.min(...seam.map(p=>p[0])),hi=Math.max(...seam.map(p=>p[0]));
+  const rear=pts.filter(p=>p[1]<limit-1e-8);
+  const l=Math.max(...rear.map(p=>(lo-p[0])/(limit-p[1])));
+  const r=Math.max(...rear.map(p=>(p[0]-hi)/(limit-p[1])));
+  const y0=Math.min(...pts.filter(p=>Math.abs(p[0]-b.x0)<1e-6).map(p=>p[1]));
+  const slope=Math.min(...pts.filter(p=>p[0]>b.x0+1e-8).map(p=>(p[1]-y0)/(p[0]-b.x0)));
+  let profile=[[b.x0,b.y0],[b.x1,b.y0],[b.x1,limit],[b.x0,limit]];
+  for(const n of [[-1,l],[1,r],[slope,-1],[1,-1]])
+    profile=clipPlane(profile,n,Math.max(...pts.map(p=>dot(p,n))));
+  return hull(profile);
+}
 function previewModel(boot,candidate,dims,electronics){
   const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,bay=boot.case_bay,e=boot.electronics_spec;
   const warnings=[];
@@ -288,7 +312,12 @@ function previewModel(boot,candidate,dims,electronics){
         pts.some(p=>p[1]>=limit&&!inside(p,right))){
         warnings.push("電池・マイコンの収容領域が許容外");
       }else{
-        right=next;inner=nextInner;pcb=nextPCB;
+        const profile=rearProfile(nextInner,limit-2);
+        const rounded=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
+        const designed=rounded&&union(base,rounded), cavity=profile&&union(nextInner,profile);
+        if(!designed||!cavity||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6)
+          warnings.push("筐体の外形を生成できません");
+        else {right=designed;inner=cavity;pcb=nextPCB;}
       }
     }
     // Match the nominal MX body check for the AA notch, including old saved AAA poses.

@@ -3,7 +3,7 @@ import unittest
 from build123d import Box, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit
-from scripts.case_outline import extend_region
+from scripts.case_outline import extend_region, rear_profile
 from shapely.geometry import box
 from scripts.candidate import default_shape
 from scripts.layout import ROOT
@@ -43,7 +43,7 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
-            self.assertGreater(report[side]["added_area_mm2"], 0)
+            self.assertAlmostEqual(report[side]["added_area_mm2"], 2582.281559, places=3)
             self.assertEqual(report[side]["automatic_extensions"], {"outer": 1, "inner": 1, "pcb": 1})
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
@@ -94,6 +94,16 @@ class C4IntegrationTests(unittest.TestCase):
             extend_region(base, box(8, -90, 12, -79), 80)
         with self.assertRaisesRegex(ValueError, "disconnected"):
             extend_region(base, box(20, -20, 22, -10), 80)
+
+    def test_rear_support_profile(self):
+        required = box(0, -100, 100, -10).union(box(-20, -65, 10, -15))
+        rear = required.intersection(box(-100, -78, 200, 10))
+        profile = rear_profile(required, 78)
+        self.assertTrue(profile.is_valid)
+        self.assertLessEqual(len(profile.exterior.coords)-1, 8)
+        self.assertLess(rear.difference(profile).area, 1e-6)
+        self.assertLess(profile.intersection(box(-100, -200, 200, -78)).area, 1e-6)
+        self.assertTrue(profile.equals(profile.convex_hull))
 
     def test_battery_expands_case(self):
         data = default_shape(ROOT/"design")

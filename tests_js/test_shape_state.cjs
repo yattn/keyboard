@@ -132,7 +132,7 @@ test("moving electronics grows the outline and disconnected placements warn",()=
  const base=model(-47.5),moved=model(-49.5);
  assert.ok(area(moved.halves[1].outline)>area(base.halves[1].outline));
  assert.ok(area(model(-46.5).halves[1].outline)<area(base.halves[1].outline));
- assert.ok(Math.abs(area(base.halves[1].outline)-16924.999728)<.001);
+ assert.ok(Math.abs(area(base.halves[1].outline)-17360.040514)<.001);
  assert.ok(model(-1000).warnings.some(w=>w.includes("許容外")));
  assert.deepEqual(model(-47.5).halves[1].outline,base.halves[1].outline);
  const old=S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{x:75,y:68,angle:0}});

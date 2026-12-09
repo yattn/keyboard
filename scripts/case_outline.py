@@ -41,6 +41,48 @@ def extend_region(base, required, protected_y):
             raise ValueError("electronic extension changes protected front")
     return orient(combined.simplify(1e-8), 1), True
 
+def clip_plane(points, normal, limit):
+    """Clip a polygon to one supporting half-plane."""
+    nx, ny = normal
+    result = []
+    for p, q in zip(points, points[1:] + points[:1]):
+        a = p[0]*nx + p[1]*ny - limit
+        b = q[0]*nx + q[1]*ny - limit
+        if a <= 1e-8:
+            result.append(p)
+        if (a < -1e-8 and b > 1e-8) or (a > 1e-8 and b < -1e-8):
+            result.append(tuple(u+(v-u)*a/(a-b) for u, v in zip(p, q)))
+    return result
+
+
+def rear_profile(polygon, limit):
+    """Use supporting lines rather than tracing each component boundary.
+
+    Work in layout coordinates (Y toward the user). The rear has two side
+    planes, a tangent back slope, a horizontal back plane and a 45-degree
+    outer chamfer. Taper to the actual protected-front section.
+    """
+    pts = clip_plane([(x, -y) for x, y in polygon.exterior.coords[:-1]], (0, 1), limit)
+    seam = [x for x, y in pts if abs(y-limit) < 1e-6]
+    if len(seam) < 2:
+        raise ValueError("case profile has no protected front section")
+    x0, x1 = min(x for x, y in pts), max(x for x, y in pts)
+    y0 = min(y for x, y in pts)
+    lo, hi = min(seam), max(seam)
+    rear = [(x, y) for x, y in pts if y < limit-1e-8]
+    left = max((lo-x)/(limit-y) for x, y in rear)
+    right = max((x-hi)/(limit-y) for x, y in rear)
+    back = min(y for x, y in pts if abs(x-x0) < 1e-6)
+    slope = min((y-back)/(x-x0) for x, y in pts if x > x0+1e-8)
+    profile = [(x0, y0), (x1, y0), (x1, limit), (x0, limit)]
+    for nx, ny in ((-1, left), (1, right), (slope, -1), (1, -1)):
+        profile = clip_plane(profile, (nx, ny), max(x*nx+y*ny for x, y in pts))
+    result = MultiPoint([(x, -y) for x, y in profile]).convex_hull
+    if result.geom_type != "Polygon" or result.area <= 1e-6:
+        raise ValueError("invalid case rear profile")
+    return orient(result, 1)
+
+
 def case_plan(parts, axis, d, e, case, reference_parts, reference_dims, wall=2):
     """Recalculate only required footprints, including when a component moves inward."""
     margin = d["side"]
@@ -68,9 +110,18 @@ def case_plan(parts, axis, d, e, case, reference_parts, reference_dims, wall=2):
     w, length, _ = e["bmp_board_mm"]
     controller = rectangle(e["controller"], w, -.08, length, .5)
     x0, y0, x1, y1 = battery.union(controller).bounds
+    # Check the unrounded storage bay before designing the exterior.
+    extend_region(base, box(x0-wall, y0-wall, x1+wall, y1+wall), protected)
     grow("inner", box(x0, y0, x1, y1))
-    grow("outer", box(x0-wall, y0-wall, x1+wall, y1+wall))
     grow("pcb", box(x0+.5, y0+.5, x1-.5, y1-.5))
+    # Only the rear cavity is shaped. Stop a wall thickness before the
+    # protected section so the rounded outer offset cannot change it.
+    profile = rear_profile(regions["inner"], protected-wall)
+    regions["inner"], _ = extend_region(regions["inner"], profile, protected)
+    rounded = MultiPoint([(x+wall*cos(i*pi/10), y+wall*sin(i*pi/10))
+                          for x, y in profile.exterior.coords[:-1]
+                          for i in range(20)]).convex_hull
+    grow("outer", rounded)
     outer, inner, pcb = (regions[name] for name in ("outer", "inner", "pcb"))
     if inner.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
         raise ValueError("electronic extension has incompatible wall or PCB outline")
