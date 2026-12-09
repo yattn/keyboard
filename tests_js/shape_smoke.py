@@ -34,7 +34,8 @@ try{
   check(caps===1,"ordinary PALM keycap");
  }
  const width=studio.model.halves[0].width;field("side",7);
- check(Math.abs(studio.model.halves[0].width-width-6)<1e-8,"width adjustment");symmetry();
+ // The AA bay determines the inner edge; a larger key margin moves the outer edge only.
+ check(dimensions.side===7&&Math.abs(studio.model.halves[0].width-width-3)<1e-8,"width adjustment");symmetry();
  field("height",12);check($("studio-warning").textContent.includes("下に出ます"),"height warning");
  field("height",18);check(studio.model.ballBottom===3,"ball bottom");
  check(JSON.stringify(data.parts)===original,"layout unchanged");

@@ -11,7 +11,7 @@ host_transports: [BLE, USB]
 battery:
   cells_per_side: 1
   chemistry_candidates: [NiMH, alkaline]
-  size: null
+  size: AA
 matrix_candidate: {rows: 4, columns: 6}
 pin_assignment: null
 
@@ -20,9 +20,14 @@ pin_assignment: null
 c4_placement:
   pcb_thickness_mm: 1.6
   pcb_top_below_plate_mm: 5
-  battery_holder_candidate: SN4-1
-  battery_holder_mm: [50.5, 13.2, 11]
-  battery_opening_mm: [52.5, 15.2]
+  battery_holder_candidate: torabo-tsuki LP M stock holder
+  # Body outline from the reference PCB; loaded height is a provisional envelope.
+  battery_holder_mm: [57, 17, 16.5]
+  battery_bay_mm: [67, 19.4]  # terminal lands plus mounting clearance
+  battery_pad_pitch_mm: 61
+  battery_pad_mm: [3, 2.2]
+  battery_slot_mm: [2, 1.2]
+  battery_opening_mm: [53, 15.5]  # cell only; fixed holder remains installed
   bmp_board_mm: [17.78, 33, 1.6]
   bmp_top_protrusion_mm: 0.5
   bmp_bottom_protrusion_mm: 3

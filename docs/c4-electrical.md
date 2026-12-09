@@ -49,7 +49,7 @@
 
 ## 電子部品の配置条件
 
-BMP Boostと単四電池は完全内蔵する。アンテナ自体の配置条件・絶縁を確認する。フィラメントの種類は現段階の制約外。実部品の寸法、開口・固定・配線は未確定。トラックボール直下にはPCBを配置せず、必要ならPCBを切り欠く。PALMは通常MXの固定・ホットスワップと共通化する。
+BMP Boostと単3電池は完全内蔵する。旧単四収容確認CADは更新前の試作。アンテナ自体の配置条件・絶縁を確認する。フィラメントの種類は現段階の制約外。実部品の寸法、開口・固定・配線は未確定。トラックボール直下にはPCBを配置せず、必要ならPCBを切り欠く。PALMは通常MXの固定・ホットスワップと共通化する。
 
 ## 根拠
 
@@ -60,7 +60,7 @@ BMP Boostと単四電池は完全内蔵する。アンテナ自体の配置条�
 参考機のZMK v0.3・BMP Boost v0.2・PAW3222 torabo-tsuki ブランチは候補。依存の固定とビルド、回路図の完全照合、電気的成立性は未検証。現物の基板リビジョン、電池経路、アンテナ、技適確認も未完。design/electronics.yamlのpin_assignmentは確定するまでnullを維持する。
 
 
-## C4収容候補（2026-12-06、現行案）
+## C4収容候補（2026-12-06、旧単四試作案）
 
 横置きの側面USB案では上面の端子突出が左右各5本でMX本体包絡と重なった。ユーザー合意により手前輪郭を固定し、内側の収容スペースを増やす縦置き案に変更した。比較の経緯はPR #34のコメントに残す。現行の寸法包絡は design/electronics.yaml の c4_placement、配置は trials/fan-C4.json の electronics、検証条件は [C4統合設計](c4-integration.md) を参照。
 
@@ -73,3 +73,36 @@ BMP Boostの外形17.78×33mm、13接点×2列、ピッチ2.54mm、列間隔15.2
 - [KiSwitch MXホットスワップフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)（公開寸法を参照、CADコードやデータのコピーはしない）
 - [Kailh CPG151101S11 Rev.Bの寸法図](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)
 - [SN4-1の製品寸法](https://www.orange-book.com/ja/c/products/index.html?itemCd=SN41++++++++++++++++++++++++++4318)
+
+## 単3対応 A案（2026-12-09、設計候補）
+
+手持ちのtorabo-tsuki LP M付属単3ホルダーを流用する。SN3-1の新規選定は中止。参考機の電池・電源・マイコン周辺の設計を優先し、C4のMX、4×6マトリクス、40mm球、PALM、20mmケースに適応させる。
+
+参照リビジョン：`af81e5480c8ae3580323c040b7426ec08cee6fb5` の [MサイズPCB](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/pcb/M-size/torabo-tsuki-lp-M.kicad_pcb)、[電池フットプリント](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/pcb/M-size/Library.pretty/battery_holder.kicad_mod)、[ビルドガイド](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/build-guide.md)。
+
+- BT101/BT201のシルク外形57×17mm、端子間隔61mm、ランド3×2.2mm、長穴2×1.2mm。元のPCBには長さ57.3mm・深さ11mmの外周切り欠きがあり、同一PCBで両端を支持する。シルク寸法は実装包絡の保証ではない。V1ははんだ付け、V2は板ばねソケット。現物の版、端子形状・加工済み長さ・突出量を確認する。
+- 電池+は+BATTからBMP Boost BAT（参照PCBのpad26）へ接続。電池−とBOOTはSPDT K3-1280S-F1の両端、共通はGND。左右でA/C割り当てが逆なので、BOOT操作を含め実物と照合する。
+- 参考PCBのJ101/J201は1:GND, 2:SCLK, 3:SDIO, 4:MOTION, 5:CS, 6:VCC。センサーモジュール側の番号・FPC電極面との対応は要確認。フットプリントのパッド番号はZMKの端子番号と同一とは限らない。
+- 参考機はBMP BoostをF.Cu側に実装する。C4では既存の下面実装・2.5mmコンスルーを候補とし、実際の向き、端子対応、アンテナ、電源スイッチの配置を再確認する。元の基板レイアウトを無条件でコピーしない。
+
+### 独立CADの収容候補
+
+右側C4上面視座標（mm）。左は従来どおり鏡映するが、電気的な端子対応は個別に検証する。
+
+| 項目 | 候補 |
+|---|---|
+| 電池中心・角度 | (-47.5, 40)、90° |
+| 端子中心 | (-47.5, 9.5)、(-47.5, 70.5) |
+| BMP USB側端面・角度 | (-28, 32.5)、0° |
+| 収納領域内周 | X -57.2〜-18.61、Y 6.5〜73.5 |
+| PCB側部支持 | X -38.5〜-18.61、Y 7〜73 |
+| PCB端部支持 | X -50〜-36、Y 7〜11.35 / 68.65〜73 |
+| ホルダーの仮包絡 | 57×17×16.5（高さ未測定） |
+| 電池のみの底面交換口 | 53×15.5（仮開口、ホルダーの開口方向・操作性未確認） |
+| 外寸 | 166.286×116.743×20 |
+
+前回の単3収容候補に端子支持と長穴を追加した右側独立CadQueryモデルでは、ホルダー対PCB・筐体・BMP・球、PCB対筐体、USB包絡対筐体・電池・PCB、セルの直方体取り出し包絡対筐体・PCB・BMPの交差体積はいずれも0。PCB・底・プレートは各有効な単一立体。Y≥80の底・プレートの立体差分0、Z12.5の断面最小壁厚約1.975mm、ホルダー上の暫定隙間0.8mm。端子周辺の銅箔・基板端クリアランス、V2ソケット包絡、実際の保持力・固定・配線・指の操作は未検証。この独立試作には56°実センサー保持部と左側の完全な干渉検査は含まれない。後続の統合CADでは別途検証する。
+
+既存の `case_outline.py`、`c4_integration.py`、`shape-model.js` と既存回帰テストへ反映した。参考機のホルダーはボトムプレートに接地し上側カバーからアクセスするため、底面開口と仮包絡の無干渉だけでは実際の電池交換を保証できない。実物の開口方向と端子を照合し、必要に応じて開口側を変更する。上記は設計初期値であり、別の恒久的なCAD生成系を導入しない。外周・PCB連結、壁厚、保護輪郭、180mm造形範囲、電池端子支持、USB挿入、セル交換経路を検証する。手持ち現物の寸法が判明したら仮包絡を置換する。旧SN3-1相当の試作結果は実物適合の根拠に使わない。
+
+元の設計データはMIT、KiCadライブラリはCC BY-SA 4.0と例外規定。実データのコピー・改変時は[ライセンス](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/LICENSE)に従い、出典と必要な著作権表示を維持する。

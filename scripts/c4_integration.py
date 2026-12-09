@@ -3,7 +3,7 @@ import argparse
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import hypot
+from math import hypot, radians, sin
 from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
@@ -134,7 +134,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             projection = e["top_pin_projection_mm"]
             top_pins.append(bmp_pose*Pos(x, -y, pcb_top+projection/2)*Cylinder(.15, projection))
     controller = [board, above, components, receptacle, *headers]
-    obstacles = [*sockets, deck, pcb]
+    obstacles = [*sockets, *mx, deck, pcb]
     if unit is not None:
         obstacles.extend([unit, sphere])
     for item in [battery, *controller]:
@@ -166,9 +166,10 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
                   "hatch": battery_pose*box_at(0, 0, hw-.5, hl-.5, 0, floor)}
     return revised, references, {
         "header_count": 26, "top_pin_conflicts": 0,
-        "battery_pcb_gap_mm": round(pcb_bottom-floor-bh, 6),
+        "battery_plate_gap_mm": round(deck.bounding_box().min.Z-floor-bh, 6),
         "usb_opening_volume_mm3": usb_cut_volume,
         "battery_opening_volume_mm3": hatch_cut_volume,
+        "cell_removal_verified": False,  # loaded holder is only an envelope
         "nominal_clearance_pass": True
     }
 
@@ -227,6 +228,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "final_fit_verified": False,
               "protected_front_y_mm": bay["protected_front_y_mm"],
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
+                             "cell access direction and actual holder extraction",
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
     standard = default_shape(design)
@@ -251,8 +253,32 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         outside = prism(outer, 0, deck_z)
         cavity = prism(inner, floor, deck_z-floor+1)
         pcb = prism(pcb_outline, pcb_bottom, pcb_top-pcb_bottom)
+        # The reference holder passes through an edge notch; only its two
+        # terminal lands remain on the common PCB. Positions mirror with the case.
+        p = e["battery"]
+        bx, angle = (p["x"], p["angle"]) if side == "right" else (axis-p["x"], -p["angle"])
+        pose = Pos(bx, -p["y"], 0)*Rot(Z=-angle)
+        bw, bl, _ = e["battery_holder_mm"]
+        # Open the notch toward the inner edge of the half.
+        direction = 1 if sin(radians(p["angle"])) >= 0 else -1
+        notch = pose*box_at(0, direction*1.5, bw+.3, bl+3.3, pcb_bottom-1, pcb_top+1)
+        for key in keys:
+            empty(notch, switch_box(key, 15.6, pcb_bottom, pcb_top), "battery notch meets MX envelope")
+        pcb -= notch
         if side == "right":
             pcb -= pcb_cut
+        pw, pl = e["battery_pad_mm"]
+        sw, sl = e["battery_slot_mm"]
+        for x in (-e["battery_pad_pitch_mm"]/2, e["battery_pad_pitch_mm"]/2):
+            pad = pose*box_at(x, 0, pw, pl, pcb_bottom, pcb_top)
+            if (pad-pcb).volume > 1e-6:
+                raise ValueError("battery terminal land outside PCB")
+            z = (pcb_bottom+pcb_top)/2
+            depth = pcb_top-pcb_bottom+2
+            slot = box_at(x, 0, sw-sl, sl, pcb_bottom-1, pcb_top+1)
+            for offset in (-(sw-sl)/2, (sw-sl)/2):
+                slot += Pos(x+offset, 0, z)*Cylinder(sl/2, depth)
+            pcb -= pose*slot
         check_solid(pcb, pcb.volume, s)
         wall_shape = outside-cavity-floor_shape
         empty(pcb, wall_shape, "PCB meets case wall")

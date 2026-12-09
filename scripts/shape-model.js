@@ -148,8 +148,8 @@ function expansionGuides(placement, spec, axis, side, wall) {
     guides.push({kind,side,angle,x:x-offset*Math.sin(t),y:y+offset*Math.cos(t),
       width:width+2*margin,height:y1-y0+2*margin});
   };
-  const [bw,bl]=spec.battery_opening_mm;
-  add("battery",bw,-bl/2,bl/2,wall+.25);
+  const [bw,bl]=spec.battery_bay_mm;
+  add("battery",bw,-bl/2,bl/2,wall);
   const [w,l]=spec.bmp_board_mm;
   add("controller",w,-.08,l,wall+.5);
   return guides;
@@ -162,12 +162,12 @@ function moveElectronics(placement, kind, side, dx, dy) {
   return result;
 }
 
-function electronicsWarnings(boxes, spec, floor, height) {
+function electronicsWarnings(boxes, spec, floor, height, plateThickness=1.5) {
   const solid=boxes.filter(p=>p.name!=="hatch"&&p.name!=="usb");
   const pcb=height-spec.pcb_top_below_plate_mm-spec.pcb_thickness_mm;
   const warnings=[];
-  if (solid.some(p=>p.z0<floor-1e-7||p.z1>pcb+1e-7))
-    warnings.push("底面またはPCBの高さ範囲を超えています");
+  if (solid.some(p=>p.z0<floor-1e-7||p.z1>(p.kind==="battery"?height-plateThickness:pcb)+1e-7))
+    warnings.push("底面・天板またはPCBの高さ範囲を超えています");
   if (boxes.some(p=>p.name==="usb"&&p.z0<=floor))
     warnings.push("USB挿入範囲が床面に達しています");
   const battery=solid.find(p=>p.name==="battery");
@@ -272,27 +272,34 @@ function previewModel(boot,candidate,dims,electronics){
       if(!a.length||!b.length||a.some(p=>!inside(p,b))||b.some(p=>!inside(p,a)))warnings.push("C4の保護された手前輪郭が変更されています");
     }
     let right=base;
-    const bounds0=bounds(base),limit=bay.protected_front_y_mm;
+    const limit=bay.protected_front_y_mm;
     // Use inner and PCB footprint containment to match the CAD growth trigger.
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
     let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
     let pcb=inner?inset(2.5):null;
     if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
-      const guides=expansionGuides(electronics,e,axis,"right",2);
-      for(const g of guides){
-        const required={...g,width:g.width-(g.kind==="battery"?4.5:5),height:g.height-(g.kind==="battery"?4.5:5)};
-        const requiredPts=designer.corners(required);
-        if(requiredPts.every(p=>inside(p,inner)&&(g.kind==="battery"||inside(p,pcb))))continue;
-        const pts=designer.corners(g),bb=bounds(pts);
-        const next=union(right,pts);
-        if(!next||bb.x0<bounds0.x0-1e-6||bb.x1>bounds0.x1+1e-6||bb.y0<bounds0.y0-1e-6||bb.y1>bounds0.y1+1e-6||pts.some(p=>p[1]>=limit&&!inside(p,right))){
-          warnings.push(g.kind==="battery"?"電池の収容領域が許容外":"マイコンの収容領域が許容外");continue;
-        }
-        const insetGuide={...g,width:g.width-4,height:g.height-4};
-        const nextInner=union(inner,designer.corners(insetGuide));
-        const nextPCB=g.kind==="controller"?union(pcb,requiredPts):pcb;
-        if(!nextInner||!nextPCB){warnings.push("収容領域が連結していません");continue;}
+      // Match case_plan: rotate the required footprints first, then add the
+      // wall to their common axis-aligned bounds, not in local part axes.
+      const bb=bounds(expansionGuides(electronics,e,axis,"right",0).flatMap(designer.corners));
+      const rect=n=>[[bb.x0+n-2,bb.y0+n-2],[bb.x1-n+2,bb.y0+n-2],[bb.x1-n+2,bb.y1-n+2],[bb.x0+n-2,bb.y1-n+2]];
+      const pts=rect(0), next=union(right,pts), nextInner=union(inner,rect(2)), nextPCB=union(pcb,rect(2.5));
+      const size=next?bounds(next):null, volume=boot.build_volume||[180,180,180];
+      if(!next||!nextInner||!nextPCB||size.width>volume[0]+1e-6||size.depth>volume[1]+1e-6||
+        pts.some(p=>p[1]>=limit&&!inside(p,right))){
+        warnings.push("電池・マイコンの収容領域が許容外");
+      }else{
         right=next;inner=nextInner;pcb=nextPCB;
+      }
+    }
+    // Match the nominal MX body check for the AA notch, including old saved AAA poses.
+    const [bw,bl]=e.battery_holder_mm;
+    for(const side of ["left","right"]){
+      const p=electronics.battery,angle=side==="left"?-p.angle:p.angle,t=radians(angle);
+      const offset=Math.sin(radians(p.angle))>=0?1.5:-1.5;
+      const notch={x:(side==="left"?axis-p.x:p.x)-offset*Math.sin(t),
+        y:p.y+offset*Math.cos(t),angle,width:bw+.3,height:bl+3.3};
+      if(candidate.parts.some(k=>k.side===side&&designer.keys(k)&&designer.overlap(notch,{...k,width:15.6,height:15.6}))){
+        warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
       }
     }
     if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");

@@ -184,7 +184,7 @@ function createStudioView(boot, edit) {
       ? ["left","right"].filter(side=>draft.candidate.parts.some(p=>p.side===side)).flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
           boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side)) : null;
     $("electronics-warning").textContent=boxes?.length?S.electronicsWarnings(boxes.filter(p=>p.side===boxes[0].side),
-      boot.electronics_spec,boot.electronics_floor,draft.dimensions.height).join(" / "):"";
+      boot.electronics_spec,boot.electronics_floor,draft.dimensions.height,boot.plate_thickness).join(" / "):"";
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
     $("studio-info").textContent=mode==="2d"?"2Dの筐体は共通外周線。外周は近似プレビュー。橙の破線は必要収容領域、正確な形状はCAD再生成で確定。印刷は従来どおり全キーを出力します。":"";
