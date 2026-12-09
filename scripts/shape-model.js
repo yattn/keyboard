@@ -289,6 +289,17 @@ function previewModel(boot,candidate,dims,electronics){
         right=next;inner=nextInner;pcb=nextPCB;
       }
     }
+    // Match the nominal MX body check for the AA notch, including old saved AAA poses.
+    const [bw,bl]=e.battery_holder_mm;
+    for(const side of ["left","right"]){
+      const p=electronics.battery,angle=side==="left"?-p.angle:p.angle,t=radians(angle);
+      const offset=Math.sin(radians(p.angle))>=0?1.5:-1.5;
+      const notch={x:(side==="left"?axis-p.x:p.x)-offset*Math.sin(t),
+        y:p.y+offset*Math.cos(t),angle,width:bw+.3,height:bl+3.3};
+      if(candidate.parts.some(k=>k.side===side&&designer.keys(k)&&designer.overlap(notch,{...k,width:15.6,height:15.6}))){
+        warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
+      }
+    }
     if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");
     if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
     if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};

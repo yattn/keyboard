@@ -34,16 +34,16 @@ class PrintMockTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "empty"):
                 generate(self.data, out)
 
-    def test_shared_outline_changes_with_controller(self):
+    def test_shared_outline_changes_with_battery(self):
         baseline = Mock(self.data)
-        self.assertAlmostEqual(baseline.outlines["right"].area, 14983.510509, places=3)
+        self.assertAlmostEqual(baseline.outlines["right"].area, 16924.999728, places=3)
         data = copy.deepcopy(self.data)
-        data["electronics"]["controller"]["x"] -= 2
+        data["electronics"]["battery"]["x"] -= 2
         moved = Mock(data)
         self.assertGreater(moved.outlines["right"].area, baseline.outlines["right"].area)
-        data["electronics"]["controller"]["x"] += 4
+        data["electronics"]["battery"]["x"] += 4
         self.assertLess(Mock(data).outlines["right"].area, baseline.outlines["right"].area)
-        data["electronics"]["controller"]["x"] = -1000
+        data["electronics"]["battery"]["x"] = -1000
         with self.assertRaises(ValueError):
             Mock(data)
 
@@ -83,7 +83,7 @@ class PrintMockTests(unittest.TestCase):
         for side in ("left", "right"):
             mesh = model.shell(side)
             self.assertTrue(mesh.is_watertight)
-            np.testing.assert_allclose(mesh.extents, [150.574, 116.743, 20], atol=.002)
+            np.testing.assert_allclose(mesh.extents, [166.286, 116.743, 20], atol=.002)
         self.assertTrue(all(p["cap"] == "1.5U" for p in model.parts if p["kind"] == "palm"))
 
     def test_reject_bad_geometry(self):

@@ -126,7 +126,7 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../trials/fan-C4.json");
  const b={mirror_axis:95.25,front_clearance:[[73.25,73.5],[101.25,73.5],[101.25,93.5],[73.25,93.5]],
- case_bay:{protected_front_y_mm:80},electronics_spec:{battery_bay_mm:[67,19.4],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ case_bay:{protected_front_y_mm:80},electronics_spec:{battery_bay_mm:[67,19.4],battery_holder_mm:[57,17,16.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const base=model(-47.5),moved=model(-49.5);
@@ -135,4 +135,6 @@ test("moving electronics grows the outline and disconnected placements warn",()=
  assert.ok(Math.abs(area(base.halves[1].outline)-16924.999728)<.001);
  assert.ok(model(-1000).warnings.some(w=>w.includes("許容外")));
  assert.deepEqual(model(-47.5).halves[1].outline,base.halves[1].outline);
+ const old=S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{x:75,y:68,angle:0}});
+ assert.ok(old.warnings.some(w=>w.includes("MXスイッチ")));
 });

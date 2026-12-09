@@ -49,6 +49,13 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
+            pcb = shapes[f"c4-{side}-ref-pcb"]
+            x = -47.5 if side == "right" else 95.25+47.5
+            for y in (9.5, 70.5):
+                slot = Pos(x, -y, 14.2)*Box(.8, 1.5, 1.6)
+                self.assertAlmostEqual(volume_intersection(pcb, slot), 0)
+                land = Pos(x+.9, -y, 14.2)*Box(.15, .15, 1.6)
+                self.assertAlmostEqual(volume_intersection(pcb, land), land.volume)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):
             p = next(p for p in default_shape(ROOT/"design")["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")
