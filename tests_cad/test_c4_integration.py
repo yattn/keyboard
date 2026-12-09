@@ -40,6 +40,7 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(report[side]["size_mm"][0], 166.286, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
+            self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
             self.assertGreater(report[side]["added_area_mm2"], 0)

@@ -278,8 +278,10 @@ function previewModel(boot,candidate,dims,electronics){
     let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
     let pcb=inner?inset(2.5):null;
     if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
-      const bb=bounds(expansionGuides(electronics,e,axis,"right",2).flatMap(designer.corners));
-      const rect=n=>[[bb.x0+n,bb.y0+n],[bb.x1-n,bb.y0+n],[bb.x1-n,bb.y1-n],[bb.x0+n,bb.y1-n]];
+      // Match case_plan: rotate the required footprints first, then add the
+      // wall to their common axis-aligned bounds, not in local part axes.
+      const bb=bounds(expansionGuides(electronics,e,axis,"right",0).flatMap(designer.corners));
+      const rect=n=>[[bb.x0+n-2,bb.y0+n-2],[bb.x1-n+2,bb.y0+n-2],[bb.x1-n+2,bb.y1-n+2],[bb.x0+n-2,bb.y1-n+2]];
       const pts=rect(0), next=union(right,pts), nextInner=union(inner,rect(2)), nextPCB=union(pcb,rect(2.5));
       const size=next?bounds(next):null, volume=boot.build_volume||[180,180,180];
       if(!next||!nextInner||!nextPCB||size.width>volume[0]+1e-6||size.depth>volume[1]+1e-6||

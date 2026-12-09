@@ -169,6 +169,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
         "battery_plate_gap_mm": round(deck.bounding_box().min.Z-floor-bh, 6),
         "usb_opening_volume_mm3": usb_cut_volume,
         "battery_opening_volume_mm3": hatch_cut_volume,
+        "cell_removal_verified": False,  # loaded holder is only an envelope
         "nominal_clearance_pass": True
     }
 
@@ -227,6 +228,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "final_fit_verified": False,
               "protected_front_y_mm": bay["protected_front_y_mm"],
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
+                             "cell access direction and actual holder extraction",
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
     standard = default_shape(design)
