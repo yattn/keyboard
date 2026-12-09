@@ -1,19 +1,22 @@
 import struct
+import json
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
 
 from build123d import import_step
-from scripts.layout import ROOT, load_parts
-from scripts.plate import coupon, plate, save, settings
+from scripts.layout import ROOT
+from scripts.candidate import default_shape, validate_shape, validate_candidate
+from scripts.plate import coupon, plate, save, settings, main
+from unittest.mock import patch
 
 
 class PlateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.s = settings(ROOT / "design")
-        cls.parts, cls.diameter = load_parts(ROOT / "design")
+        cls.parts, cls.diameter = validate_shape(default_shape(ROOT/"design"), ROOT/"design")
 
     def test_coupons(self):
         for size in self.s.coupons:
@@ -43,17 +46,28 @@ class PlateTests(unittest.TestCase):
             coupon(self.s.coupons[0], replace(self.s, build_volume=(10, 10, 10)))
 
     def test_variable_trial(self):
-        from scripts.candidate import initial, validate_candidate
-        data = initial(ROOT / "design")
-        data["parts"] = [p for p in data["parts"] if p["pair"] != "_C0_R0"]
+        data = default_shape(ROOT/"design")["candidate"]
+        data["parts"] = [p for p in data["parts"] if p["pair"] != "_C0_R1"]
         ball = next(p for p in data["parts"] if p["kind"] == "ball")
         ball.update(x=45, y=145, diameter=34, width=39, height=39)
         parts, diameter = validate_candidate(data, ROOT / "design")
-        for side, count in (("left", 27), ("right", 26)):
+        for side, count in (("left", 21), ("right", 20)):
             shape = plate(parts, diameter, side, self.s)
             self.assertTrue(shape.is_valid)
             face = min(shape.faces(), key=lambda f: f.center().Z)
             self.assertEqual(len(face.wires()), count + 1)
+
+    def test_reject_invalid_common_input_before_export(self):
+        data = default_shape(ROOT/"design")
+        data["electronics"]["controller"]["header_gap"] = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"shape.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            output = Path(tmp)/"out"
+            with patch("sys.argv", ["plate", "plate", "--candidate", str(path), "--output", str(output)]):
+                with self.assertRaisesRegex(ValueError, "header_gap"):
+                    main()
+            self.assertFalse(output.exists())
 
     def test_exports(self):
         shape = coupon(self.s.coupons[0], self.s)

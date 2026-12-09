@@ -95,21 +95,6 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  assert.ok(S.electronicsWarnings(S.electronicsBoxes(placement,spec,1.2,20,95.25,"right"),spec,1.2,20).length);
 });
 
-test("expansion guides mirror the editable footprint, not USB insertion",()=>{
- const S=require("../scripts/shape-model.js"), c4=require("../trials/fan-C4.json");
- const spec={battery_bay_mm:[67,19.4],bmp_board_mm:[17.78,33,1.6]};
- const e=structuredClone(c4.electronics);e.controller.angle=25;
- const r=S.expansionGuides(e,spec,95.25,"right",2),l=S.expansionGuides(e,spec,95.25,"left",2);
- assert.equal(r.length,2);
- for(let i=0;i<r.length;i++){
-  assert.ok(Math.abs(l[i].x+r[i].x-95.25)<1e-8);
-  assert.equal(l[i].y,r[i].y);
-  assert.equal(l[i].angle,-r[i].angle);
- }
- assert.equal(r[0].width,71);
- assert.ok(Math.abs(r[1].height-38.08)<1e-8);
-});
-
 test("legacy PALM migration preserves coordinates and drops obsolete cap settings",()=>{
  const old=structuredClone(c), b={...boot,compatible:["old"]};
  old.candidate.revision="old";old.palm_caps={left:"D",right:"D"};old.dimensions.palm=7;
@@ -125,16 +110,24 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../trials/fan-C4.json");
- const b={mirror_axis:95.25,front_clearance:[[73.25,73.5],[101.25,73.5],[101.25,93.5],[73.25,93.5]],
- case_bay:{protected_front_y_mm:80},electronics_spec:{battery_bay_mm:[67,19.4],battery_holder_mm:[57,17,16.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ const b={mirror_axis:95.25,electronics_spec:{battery_bay_mm:[67,19.4],battery_holder_mm:[57,17,16.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const base=model(-47.5),moved=model(-49.5);
  assert.ok(area(moved.halves[1].outline)>area(base.halves[1].outline));
  assert.ok(area(model(-46.5).halves[1].outline)<area(base.halves[1].outline));
- assert.ok(Math.abs(area(base.halves[1].outline)-16924.999728)<.001);
+ assert.ok(Math.abs(area(base.halves[1].outline)-17793.757379)<.001);
+ const outline=base.halves[1].outline;
+ assert.equal(outline.filter((p,i)=>Math.hypot(p[0]-outline[(i+1)%outline.length][0],p[1]-outline[(i+1)%outline.length][1])>=5).length,7);
+ assert.ok(outline.some((p,i)=>Math.abs(p[1]-outline[(i+1)%outline.length][1])<1e-6&&Math.abs(p[0]-outline[(i+1)%outline.length][0])>100));
  assert.ok(model(-1000).warnings.some(w=>w.includes("許容外")));
  assert.deepEqual(model(-47.5).halves[1].outline,base.halves[1].outline);
+ // The front is derived from actual parts, not a fixed mask.
+ const changed=structuredClone(c.candidate);
+ for(const p of changed.parts.filter(p=>p.kind==="palm"))p.y+=2;
+ const edited=S.previewModel(b,changed,c.dimensions,c.electronics);
+ assert.equal(edited.warnings.length,0);
+ assert.notDeepEqual(edited.halves[1].outline,base.halves[1].outline);
  const old=S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{x:75,y:68,angle:0}});
  assert.ok(old.warnings.some(w=>w.includes("MXスイッチ")));
 });

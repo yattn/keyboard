@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, electronics_placement, normalize_shape, revision, validate_shape
+from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
@@ -190,7 +190,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         raise ValueError("C4 requires a 40 mm ball and room for the case wall and PCB")
     if h != orbit["sensor_case_height_mm"] or h+d["exposure"]-diameter/2 != g["ball_center_z"]:
         raise ValueError("C4 ball height changed")
-    axis = 5*read_yaml(design/"layout.yaml")["pitch_mm"][0]
     ball = next(p for p in parts if p.kind == "ball")
     sphere = Pos(ball.x, -ball.y, g["ball_center_z"])*Sphere(diameter/2)
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
@@ -198,7 +197,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
     e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
     case = read_yaml(design/"case.yaml")
-    bay = case["c4_bay"]
+    axis = case["mirror_axis_mm"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     if any(sum(p.side == side and p.kind != "ball" for p in parts) > 24 for side in ("left", "right")):
@@ -226,14 +225,11 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                                     "rectangle_relative_xy_mm": [16, 30.1, -9.2, 8]},
               "placement_assumptions_mm": e,
               "final_fit_verified": False,
-              "protected_front_y_mm": bay["protected_front_y_mm"],
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "cell access direction and actual holder extraction",
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
-    standard = default_shape(design)
-    reference_parts, _ = validate_shape(standard, design)
-    plan = case_plan(parts, axis, d, e, case, reference_parts, standard["dimensions"], wall)
+    plan = case_plan(parts, axis, d, e, case, wall)
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]
     for side in ("left", "right"):
         def polygon(name):
@@ -245,10 +241,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
-        old_deck = prism(polygon("base"), deck_z, s.thickness)
         deck = prism(outer, deck_z, s.thickness)
         perimeter = [[x, -y] for x, y in outer]
-        added_area = plan["outer"].area-plan["base"].area
         floor_shape = prism(outer, 0, floor)
         outside = prism(outer, 0, deck_z)
         cavity = prism(inner, floor, deck_z-floor+1)
@@ -297,7 +291,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 empty(pcb_cut, body, "PCB keepout meets MX envelope")
                 empty(deck_cut, switch_box(p, s.cutout+2*s.web, deck_z-1, h+1),
                       "insufficient web near trackball window")
-        expected_deck = old_deck.volume+added_area*s.thickness-len(keys)*s.cutout**2*s.thickness
+        expected_deck = plan["outer"].area*s.thickness-len(keys)*s.cutout**2*s.thickness
         if side == "right":
             expected_deck -= volume_intersection(deck, deck_cut)
             deck -= deck_cut
@@ -333,8 +327,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         result[f"c4-{side}-bottom"] = bottom
         bb = deck.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
-                        "outer_xy_mm": perimeter, "added_area_mm2": added_area,
-                        "automatic_extensions": plan["counts"],
+                        "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
                         "placement": placement}
     shift = result["c4-left-plate"].bounding_box().max.X-result["c4-right-plate"].bounding_box().min.X+d["gap"]
     for part in ("plate", "bottom"):
@@ -358,8 +351,6 @@ def generate(data, output):
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")
-    data = {**data, "candidate": {**data["candidate"], "revision": revision(ROOT/"design")},
-            "electronics": electronics_placement(data)}
     (output/"keyboard-shape.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     (output/"integration-report.json").write_text(

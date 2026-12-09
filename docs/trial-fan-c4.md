@@ -1,6 +1,6 @@
 # 試作C4：扇状配列とPALMの調整
 
-正本は [fan-C4.json](../trials/fan-C4.json)。2D・3Dの標準案として使用する。旧[試作C](trial-balanced-c.md)と[試作C3 JSON](../trials/fan-C3.json)は比較用に維持する。正式設計YAML、電子回路、キー割当は変更しない。
+正本は [fan-C4.json](../trials/fan-C4.json)。2D・3Dの標準案として使用する。旧[試作C](trial-balanced-c.md)と[試作C3 JSON](../trials/fan-C3.json)は比較用に維持する。電子回路・キー割当は未確定。
 
 | 項目 | 試作値 |
 |---|---:|
@@ -18,9 +18,9 @@
 ```sh
 mise run env
 mise run cad:env
-mise run cad:trial-c4
+mise run cad:plate
 ```
 
-生成先は generated/trial-c4-cad/。配列プレートのみで完成筐体ではない。旧ブラウザ保存案は自動置換しない。2Dの初期配置、または3Dの試作C4を選んで標準案を開く。
+生成先は generated/cad/。配列プレートのみで完成筐体ではない。旧ブラウザ保存案は自動置換しない。2Dの初期配置、または3Dの試作C4を選んで標準案を開く。
 
-実物で既製1.5U PALMの操作感、端押し復帰、球操作と誤入力を確認する。球支持・センサー・基板・電池の機構も未設計。
+実物で既製1.5U PALMの操作感、端押し復帰、球操作と誤入力を確認する。球支持・センサー・基板・電池の収容確認CADは別途生成する。実部品による統合評価は未完了。

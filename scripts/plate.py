@@ -1,6 +1,5 @@
 """Non-electrical fit-test parts. Coordinates: top-view x right, y toward user."""
 import argparse
-import json
 from dataclasses import dataclass, replace
 from itertools import combinations
 from math import pi
@@ -8,7 +7,7 @@ from pathlib import Path
 
 from build123d import Box, Cylinder, Pos, Rot, export_step, export_stl
 
-from scripts.layout import ROOT, corners, load_parts, number, overlaps, read_yaml
+from scripts.layout import ROOT, corners, number, overlaps, read_yaml
 
 
 @dataclass(frozen=True)
@@ -138,12 +137,8 @@ def main():
             label = f"{size:.2f}".replace(".", "p")
             save(coupon(size, s), args.output / f"mx-{label}mm")
     else:
-        if args.candidate:
-            from scripts.candidate import extract_candidate, validate_candidate
-            data = extract_candidate(json.loads(args.candidate.read_text(encoding="utf-8")))
-            parts, diameter = validate_candidate(data, args.design)
-        else:
-            parts, diameter = load_parts(args.design)
+        from scripts.candidate import load_candidate
+        parts, diameter = load_candidate(args.candidate or ROOT / "trials/fan-C4.json", args.design)
         models = [(side, plate(parts, diameter, side, s)) for side in ("left", "right")]
         for side, shape in models:
             save(shape, args.output / f"prototype-{side}")

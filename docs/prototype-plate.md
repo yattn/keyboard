@@ -24,7 +24,7 @@ OrcaSlicerで平置き、サポートなし、100%スケールで印刷する。
 
 ## 2. 配列試作プレート
 
-`mise run cad:plate` で prototype-left / prototype-right のSTL・STEPを生成する。左28、右27のMX角穴（PALMを含む）を持つ。19mmボールは上面の浅い輪郭で位置だけ示す。機構・センサー・支持球はない。
+`mise run cad:plate` で prototype-left / prototype-right のSTL・STEPを生成する。左22、右21のMX角穴（PALMを含む）を持つ。40mmボールは上面の浅い輪郭で位置だけ示す。機構・センサー・支持球はない。
 
 外形は全配置を含む単純な矩形、厚さは暫定1.5mm。剛性、ケース、固定ねじ、配線、PCBのクリアランスは未検証。薄板なので無理に曲げないこと。スイッチやピンが机に当たらないよう、穴のない部分を安定した台で支持する。スイッチに通電しない。支持できない場合は印刷・評価を中止し、支持台を別途試作する。
 
@@ -32,4 +32,4 @@ OrcaSlicerで平置き、サポートなし、100%スケールで印刷する。
 
 ## 3. 記録
 
-列オフセット、親指位置、手首・小指の負担、左右間隔、ボールへの到達性、パームの誤押下しそうな位置を記録する。違和感があれば design/layout.yaml、design/trackball.yaml、design/palm.yaml を変更し、validate・preview・cad:plateを再実行する。現時点の寸法は試作用の暫定値であり、完成機のPCB発注には使わない。
+列オフセット、親指位置、手首・小指の負担、左右間隔、ボールへの到達性、パームの誤押下しそうな位置を記録する。違和感があれば統合エディターで調整し、共通JSONを `generated/keyboard-shape.json` に保存して `mise run calibrate:validate` と `mise run cad:trial` を実行する。現時点の寸法は試作用の暫定値であり、完成機のPCB発注には使わない。

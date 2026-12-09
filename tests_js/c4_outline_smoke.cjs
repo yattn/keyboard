@@ -60,6 +60,14 @@ const cases = [
     true
   ],
   [
+    "near printer limit",
+    {},
+    {
+      "x": -61
+    },
+    true
+  ],
+  [
     "outside boundary",
     {},
     {
@@ -68,21 +76,21 @@ const cases = [
     false
   ],
   [
-    "protected front",
+    "front",
     {
       "x": -32,
       "y": 70
     },
     {},
-    false
+    true
   ],
   [
-    "battery protected front",
+    "battery front",
     {},
     {
       "y": 90
     },
-    false
+    true
   ],
   [
     "disconnected",
@@ -93,8 +101,14 @@ const cases = [
     false
   ]
 ];
-const results = cases.map(([name,controller,battery,valid]) => {
+// Also exercise the shared margin calculation and current key-derived front.
+cases.push(["narrow margin", {}, {}, true, 3],
+           ["wide margin", {}, {}, true, 7],
+           ["edited PALM", {}, {}, true, null, 2]);
+const results = cases.map(([name,controller,battery,valid,margin,palmShift]) => {
   const shape = structuredClone(standard);
+  if (margin != null) for (const key of ["side","front","back"]) shape.dimensions[key] = margin;
+  if (palmShift) for (const p of shape.candidate.parts) if (p.kind === "palm") p.y += palmShift;
   Object.assign(shape.electronics.controller, controller);
   Object.assign(shape.electronics.battery, battery);
   const model = S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics);

@@ -1,17 +1,17 @@
 # keyboard
 
-右親指で操作するトラックボールと、左右のパームスイッチを備えた無線分割キーボード。現在の試作基準は41キー・Orbit 40mm球の試作C4（実物評価後に正式配列を確定）。
+右親指で操作するトラックボールと、左右のパームスイッチを備えた無線分割キーボード。現在の試作基準は通常41キー＋PALM 2キー・Orbit 40mm球の試作C4（実物評価後に正式配列を確定）。
 
 日常のプログラミングやPC操作に使いながら、手に合わせて改良を続けることを目指す。
 
 ## 特徴
 
-- 左右分割、平面カラムスタッガード、試作C4は41キー（MX互換・ホットスワップ）。旧YAMLの53キー配列は比較・互換用
+- 左右分割、平面カラムスタッガード、試作C4は43スイッチ（MX互換・ホットスワップ）
 - 右親指40mmトラックボール（PAW3222、固定セラミック球3点支持）
 - 左右の手のひらで操作するモーメンタリレイヤースイッチ（既製1.5Uキーキャップ）
-- BMP Boost ×2、ZMK、Bluetooth/USB、左右各1本の乾電池またはNiMHを候補
+- BMP Boost ×2、ZMK、Bluetooth/USB、左右各1本の単3電池（NiMHまたはアルカリ）
 - 3Dプリント筐体、独立プレート
-- YAMLを正本とするコードベースの設計
+- 標準C4の配置・外形寸法は共通JSON、部品の寸法包絡はYAMLを正本とする
 
 ## 開発状況
 
@@ -22,7 +22,7 @@ C4の配列・実寸モックを試作済み。40mm球と56°の保持部でポ�
 - [開発規約](AGENTS.md)
 - [電気・機構の参考資料](docs/hardware-references.md)
 
-## 配列プレビュー
+## 開発環境と検証
 
 必要なホストツール：rootless Podman、mise。
 
@@ -30,12 +30,9 @@ C4の配列・実寸モックを試作済み。40mm球と56°の保持部でポ�
 mise run env
 mise run validate
 mise run test
-mise run preview
 ```
 
-生成された `generated/layout.html` または `generated/layout.svg` をブラウザで開く。設計データを変更して再実行する。コンテナ構築時のみネットワークを利用し、生成・検証はネットワークなしで実行する。
-
-現時点で検証するのは上面視の配列と部品の仮外形のみ。回路、筐体、実部品の干渉、印刷公差は未検証。製造には使用しない。
+コンテナ構築時のみネットワークを利用し、生成・検証はネットワークなしで実行する。現行C4の配列・形状は統合エディターを使う。回路・実部品・印刷公差の確認前に製造には使用しない。
 
 - [ツール選定メモ](docs/tooling.md)
 
@@ -57,7 +54,7 @@ mise run calibrate:validate
 mise run cad:trial
 ```
 
-試作プレートは `generated/trial-cad/` に生成する。CADイメージがなければ先に `mise run cad:env`。試作案は正式YAMLや既存のCAD出力を変更しない。正式採用は仕様との整合を確認した別の変更で行う。旧形式（v1）の `calibrate:apply` は互換用で、新形式には使用しない。
+試作プレートは `generated/trial-cad/` に生成する。CADイメージがなければ先に `mise run cad:env`。試作案は標準C4 JSONや標準CAD出力を変更しない。正式採用は仕様と整合させて行う。
 
 - [エディター操作ガイド](docs/designer.md)
 
@@ -72,30 +69,16 @@ mise run cad:trial
 [試作C4の寸法JSON](trials/fan-C4.json) を2D・3Dエディターの初期設定とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。PALMは左右とも既製1.5U（カタログ仮外形27.525×18mm）、通常キーと同じ上面高さ。旧保存案は位置・角度を保ったまま1.5Uへ移行し、専用高さ・傾斜設定は取り除く。「登録案に戻す」はページ登録時の案へ戻り、試作配列「標準C4」は標準案へ戻る。以前の[試作C](trials/balanced-C.json)・[試作C3](trials/fan-C3.json)もJSONから読み込める。
 
 ```sh
-mise run cad:trial-c4
+mise run cad:plate
 ```
 
-出力は `generated/trial-c4-cad/`。配列プレートのみで、20mmの完成筐体・球保持機構・基板は含まない。[試作C4の評価項目](docs/trial-fan-c4.md)を参照。
+出力は `generated/cad/`。配列プレートのみで、20mmの完成筐体・球保持機構・基板は含まない。[試作C4の評価項目](docs/trial-fan-c4.md)を参照。
 
-## 配列試作 B：Orbit 40mm（比較用）
+## 比較用の試作案
 
-[試作B](docs/trial-orbit40-b.md) と [試作A](docs/trial-ergonomic-a.md)（34mm）は比較用に保存。正式配列は実物評価後に確定する。
+[試作A](docs/trial-ergonomic-a.md)、[試作B](docs/trial-orbit40-b.md)、試作C・C3のJSONは比較用に残す。統合エディターで読み込み、共通JSONを保存して `mise run cad:trial` で配列プレートを生成する。
 
-```sh
-mise run cad:trial-b
-mise run cad:orbit-support
-mise run cad:orbit-sensor
-```
-
-出力は `generated/trial-b-cad/` と `generated/orbit-support/`。後者は3点支持リング、嵌合比較片、水平センサー単体治具。完成ホルダーではない。[評価手順](docs/orbit40-support.md)を参照。Web版では [試作B JSON](trials/orbit40-B.json) をJSON読込から開く。
-
-## 配列試作 A（比較用）
-
-```sh
-mise run cad:trial-a
-```
-
-CADイメージの構築後に実行すると `generated/trial-a-cad/` に試作プレートを生成する。Web版では [試作案JSON](trials/ergonomic-A.json) をダウンロードし、JSON読込から開ける。
+球支持とセンサーの独立試験片は `mise run cad:orbit-support`、`mise run cad:orbit-sensor` で生成する。[評価手順](docs/orbit40-support.md)を参照。
 
 ## 配列試作用CAD
 
@@ -132,6 +115,6 @@ mise run cad:plate
 
 ローカルでは `mise run cad:c4-integration` で生成し、`mise run pages` でPagesと同じ構成にまとめる。暫定寸法は [統合設計と未確定事項](docs/c4-integration.md) を参照。
 
-共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。公開版の統合エディターでは「電子部品を編集（内部表示）」を有効にすると2Dでドラッグ、2D/3Dで座標・回転・コンスルー間隔を数値編集できる。必要な筐体・PCB包絡をCAD再生成時に追加する。手前輪郭・外接寸法・干渉制約を満たさなければ生成を停止する。編集プレビューの破線は収容候補で、完成形状ではない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。
+共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。公開版の統合エディターでは「電子部品を編集（内部表示）」を有効にすると2Dでドラッグ、2D/3Dで座標・回転・コンスルー間隔を数値編集できる。部品配置から外枠と必要なPCB包絡を再計算する。造形範囲・壁厚・部品干渉などの条件を満たさなければCAD生成を停止する。編集中の表示は寸法包絡によるプレビューで、製造可能性を保証しない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。
 
 左右ケース間隔は共通の `dimensions.gap` で編集する（旧 `candidate.view.gap` は読み込み時に除去する）。標準C4と変更済みJSONのCAD生成・統合エディター読込をCIで検証する。

@@ -32,7 +32,7 @@ c4_placement:
   bmp_top_protrusion_mm: 0.5
   bmp_bottom_protrusion_mm: 3
   usb_receptacle_mm: [9.2, 6.3, 3.2]
-  usb_access_mm: [13, 30, 8]  # 幅、挿入包絡の長さ、高さ
+  usb_access_mm: [13, 35, 8]  # 仮プラグ包絡。標準のUSB端面から背面まで約33.34mmを覆う
   socket_height_mm: 1.95
   peg_projection_mm: 3
   top_pin_projection_mm: 1.4

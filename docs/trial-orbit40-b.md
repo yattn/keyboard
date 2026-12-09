@@ -9,17 +9,19 @@
 | 球中心 x mm | 23.81 | 26.80 |
 | 球中心 y mm | 86.55 | 88.95 |
 
-通常41キー・PALM2個とそれらの座標は同一。Aは比較用に残し、正式YAML・SPECは実物評価後に変更する。
+通常41キー・PALM2個とそれらの座標は同一。Aは比較用に残し、現在の標準はC4で、A/Bは比較用とする。
 
 ## 配列プレート
+
+統合エディターで `trials/orbit40-B.json` を開き、`generated/keyboard-shape.json` に保存して実行する。
 
 ```sh
 mise run env
 mise run cad:env
-mise run cad:trial-b
+mise run cad:trial
 ```
 
-generated/trial-b-cad/ のSTL/STEPを使用する。従来どおりボール位置は浅い輪郭のみで、ホルダーを取り付けられるプレートではない。Web版は trials/orbit40-B.json をJSON読込する。
+generated/trial-cad/ のSTL/STEPを使用する。従来どおりボール位置は浅い輪郭のみで、ホルダーを取り付けられるプレートではない。Web版は trials/orbit40-B.json をJSON読込する。
 
 ## 開放型3点支持テスト片
 

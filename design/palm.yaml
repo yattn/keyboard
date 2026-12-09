@@ -1,5 +1,0 @@
-# 外形はカタログの既製1.5U（仮寸法）。位置・角度は試作値。
-left: {id: L_PALM, x: 12, y: 92, width: 27.525, height: 18, angle: 0}
-right: {id: R_PALM, x: 85, y: 92, width: 27.525, height: 18, angle: 0}
-mechanism: mx_vertical_standard_keycap
-press_direction: vertical

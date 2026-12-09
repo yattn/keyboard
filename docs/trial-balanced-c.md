@@ -1,8 +1,8 @@
 # 試作C：薄型40mm（旧標準案）
 
-現在の標準は[試作C4](trial-fan-c4.md)。旧CはJSON読込と専用CADタスクで比較できる。
+現在の標準は[試作C4](trial-fan-c4.md)。旧CはJSON読込と共通の配列プレート生成で比較できる。
 
-2026-11-29、実物モックで高さを確認した後の調整案を暫定標準とした。正本は [balanced-C.json](../trials/balanced-C.json)（3D寸法JSON v1、内部の配列はv2）。座標・寸法を2D・3Dの初期表示と試作プレート生成で共有する。正式配列YAMLの座標・試作A/Bの座標は変更しない。PALM機構方針は垂直MX軸へ更新済み。
+2026-11-29、実物モックで高さを確認した後の調整案を暫定標準とした。正本は [balanced-C.json](../trials/balanced-C.json)（3D寸法JSON v1、内部の配列はv2）。座標・寸法を2D・3Dの初期表示と試作プレート生成で共有する。試作A/Bの座標は変更しない。PALM機構方針は垂直MX軸へ更新済み。
 
 | 項目 | 暫定値 |
 |---|---:|
@@ -20,13 +20,15 @@
 
 ## 試作
 
+統合エディターで `trials/balanced-C.json` を開き、`generated/keyboard-shape.json` に保存して実行する。
+
 ```sh
 mise run env
 mise run cad:env
-mise run cad:trial-c
+mise run cad:trial
 ```
 
-生成先は generated/trial-c-cad/。既存の配列確認プレート（MX角穴14mm、厚1.5mm、PALMを含むMX穴、球の輪郭）のみを生成する。3D寸法のケースや支持機構の製造CADではない。旧Cを表示するには balanced-C.json を読み込む。既存の保存案を自動的に置き換えない。
+生成先は generated/trial-cad/。既存の配列確認プレート（MX角穴14mm、厚1.5mm、PALMを含むMX穴、球の輪郭）のみを生成する。3D寸法のケースや支持機構の製造CADではない。旧Cを表示するには balanced-C.json を読み込む。既存の保存案を自動的に置き換えない。
 
 ## 未評価
 

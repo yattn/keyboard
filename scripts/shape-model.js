@@ -26,13 +26,6 @@ function dimensions(input) {
   return out;
 }
 
-function setDepth(dims, total) {
-  const [min, max] = spec.front;
-  const front = clamp((total + dims.front - dims.back) / 2,
-    Math.max(min, total - max), Math.min(max, total - min));
-  return { ...dims, front, back: total - front };
-}
-
 function circle(x, y, radius, steps = 64) {
   return Array.from({ length: steps }, (_, i) => {
     const angle = 2 * Math.PI * i / steps;
@@ -137,22 +130,17 @@ function electronicsBoxes(placement, spec, floor, height, axis, side) {
   return out;
 }
 
-// Required footprint guides, not the boolean-union CAD result.
-function expansionGuides(placement, spec, axis, side, wall) {
+// The AA holder and controller share one axis-aligned storage bay.
+function storageBounds(placement, spec) {
   const e=electronicsPlacement(placement);
-  const guides=[];
-  const add=(kind, width, y0, y1, margin)=>{
-    const p=e[kind], angle=side==="left"?-p.angle:p.angle;
-    const x=side==="left"?axis-p.x:p.x, y=p.y;
-    const t=radians(angle), offset=(y0+y1)/2;
-    guides.push({kind,side,angle,x:x-offset*Math.sin(t),y:y+offset*Math.cos(t),
+  const footprint=(p,width,y0,y1,margin=0)=>{
+    const t=radians(p.angle), offset=(y0+y1)/2;
+    return designer.corners({...p,x:p.x-offset*Math.sin(t),y:p.y+offset*Math.cos(t),
       width:width+2*margin,height:y1-y0+2*margin});
   };
-  const [bw,bl]=spec.battery_bay_mm;
-  add("battery",bw,-bl/2,bl/2,wall);
-  const [w,l]=spec.bmp_board_mm;
-  add("controller",w,-.08,l,wall+.5);
-  return guides;
+  const [bw,bl]=spec.battery_bay_mm,[w,l]=spec.bmp_board_mm;
+  return bounds([...footprint(e.battery,bw,-bl/2,bl/2),
+                 ...footprint(e.controller,w,-.08,l,.5)]);
 }
 
 function moveElectronics(placement, kind, side, dx, dy) {
@@ -194,11 +182,9 @@ function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics
 // A registered outline may also serve as a reference during electronics edits.
 // It is not the current generated CAD unless cadOutlines matches all placement.
 const area = poly=>poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2;
-const ccw = poly=>area(poly)<0?poly.slice().reverse():poly;
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
-const same=(a,b)=>Math.hypot(...sub(a,b))<1e-6;
 function inside(point,poly) {
   let hit=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -208,47 +194,37 @@ function inside(point,poly) {
   }
   return hit;
 }
-// Union connected polygons; reject disconnected or ambiguous results rather
-// than showing an invented contour. Exact solids remain the CAD authority.
-function union(a,b){
-  a=ccw(a);b=ccw(b);
-  const edges=[];
-  function add(poly,other){
-    for(let i=0;i<poly.length;i++){
-      const p=poly[i],q=poly[(i+1)%poly.length],v=sub(q,p),n=dot(v,v);
-      if(n<1e-14)continue;
-      const ts=[0,1];
-      for(let j=0;j<other.length;j++){
-        const x=other[j],y=other[(j+1)%other.length],w=sub(y,x),d=sub(x,p),den=cross(v,w);
-        if(Math.abs(den)>1e-10){
-          const t=cross(d,w)/den,u=cross(d,v)/den;
-          if(t>0&&t<1&&u>=-1e-8&&u<=1+1e-8)ts.push(t);
-        }else if(Math.abs(cross(d,v))<1e-7){
-          for(const z of [x,y]){const t=dot(sub(z,p),v)/n;if(t>0&&t<1)ts.push(t)}
-        }
-      }
-      ts.sort((u,v)=>u-v);
-      const at=t=>[p[0]+v[0]*t,p[1]+v[1]*t];
-      for(let k=1;k<ts.length;k++){
-        const x=at(ts[k-1]),y=at(ts[k]);if(same(x,y))continue;
-        const mid=at((ts[k-1]+ts[k])/2),len=Math.sqrt(n);
-        // A small point just outside the CCW edge distinguishes shared boundaries.
-        const out=[mid[0]+v[1]*1e-5/len,mid[1]-v[0]*1e-5/len];
-        if(!inside(out,other)&&!edges.some(([u,v])=>same(u,x)&&same(v,y)))edges.push([x,y]);
-      }
-    }
+// Supporting lines enclose the actual cavity; no fixed front mask.
+function clipPlane(poly,n,h){
+  return poly.flatMap((p,i)=>{
+    const q=poly[(i+1)%poly.length],a=dot(p,n)-h,b=dot(q,n)-h;
+    return [...(a<=1e-8?[p]:[]),...((a< -1e-8&&b>1e-8||a>1e-8&&b< -1e-8)?
+      [[p[0]+(q[0]-p[0])*a/(a-b),p[1]+(q[1]-p[1])*a/(a-b)]]:[])];
+  });
+}
+// Positive-area contact with the storage rectangle is required.
+function bayConnected(poly,b,inset=0){
+  for(const [n,h] of [[[-1,0],-b.x0-inset],[[1,0],b.x1-inset],
+                       [[0,-1],-b.y0-inset],[[0,1],b.y1-inset]])
+    poly=clipPlane(poly,n,h);
+  return Math.abs(area(poly))>1e-6;
+}
+function supportProfile(points){
+  const required=hull(points),b=bounds(required);
+  const normals=[[-1,0],[1,0],[0,-1],[1,-1]];
+  let transition=null;
+  for(let i=0;i<required.length;i++){
+    const a=required[i],z=required[(i+1)%required.length],v=sub(z,a),n=[v[1],-v[0]],len=Math.hypot(...n);
+    if(n[1]>0&&n[1]>=Math.abs(n[0])-1e-8)normals.push(n.map(x=>x/len));
+    else if(n[0]<0&&n[1]>0&&(!transition||len>transition.len))transition={n:n.map(x=>x/len),len};
   }
-  add(a,b);add(b,a);
-  if(!edges.length)return null;
-  const first=edges.shift(),out=[first[0]],start=first[0];let end=first[1];
-  while(!same(end,start)){
-    out.push(end);const i=edges.findIndex(([p])=>same(p,end));if(i<0)return null;
-    end=edges.splice(i,1)[0][1];
-  }
-  return edges.length||out.length<3?null:out;
+  if(transition)normals.push(transition.n);
+  let profile=[[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]];
+  for(const n of normals)profile=clipPlane(profile,n,Math.max(...required.map(p=>dot(p,n))));
+  return hull(profile);
 }
 function previewModel(boot,candidate,dims,electronics){
-  const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,bay=boot.case_bay,e=boot.electronics_spec;
+  const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,e=boot.electronics_spec;
   const warnings=[];
   const raw=layout(candidate.parts,dims,boot.mirror_axis);
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
@@ -260,36 +236,25 @@ function previewModel(boot,candidate,dims,electronics){
     if(raw.halves.some(h=>h.members.filter(designer.keys).length>24))warnings.push("片側4×6マトリクスの容量を超過");
   }
   let outlines=exact,innerOutlines;
-  if(c4&&bay&&e&&electronics){
+  if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
-    const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]);
+    const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]));
     const base=envelope(points,dims);
-    if(boot.standard_shape){
-      const std=boot.standard_shape,sp=std.candidate.parts;
-      const ref=envelope(footprints(sp.filter(p=>p.side==="right")).concat(footprints(sp.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]),std.dimensions);
-      const front=poly=>poly.flatMap((p,i)=>{const q=poly[(i+1)%poly.length],y=bay.protected_front_y_mm;return [...(p[1]>=y?[p]:[]),...((p[1]>=y)!==(q[1]>=y)?[[p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1]),y]]:[])]});
-      const a=front(base),b=front(ref);
-      if(!a.length||!b.length||a.some(p=>!inside(p,b))||b.some(p=>!inside(p,a)))warnings.push("C4の保護された手前輪郭が変更されています");
-    }
     let right=base;
-    const limit=bay.protected_front_y_mm;
-    // Use inner and PCB footprint containment to match the CAD growth trigger.
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
     let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
     let pcb=inner?inset(2.5):null;
-    if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
-      // Match case_plan: rotate the required footprints first, then add the
-      // wall to their common axis-aligned bounds, not in local part axes.
-      const bb=bounds(expansionGuides(electronics,e,axis,"right",0).flatMap(designer.corners));
-      const rect=n=>[[bb.x0+n-2,bb.y0+n-2],[bb.x1-n+2,bb.y0+n-2],[bb.x1-n+2,bb.y1-n+2],[bb.x0+n-2,bb.y1-n+2]];
-      const pts=rect(0), next=union(right,pts), nextInner=union(inner,rect(2)), nextPCB=union(pcb,rect(2.5));
-      const size=next?bounds(next):null, volume=boot.build_volume||[180,180,180];
-      if(!next||!nextInner||!nextPCB||size.width>volume[0]+1e-6||size.depth>volume[1]+1e-6||
-        pts.some(p=>p[1]>=limit&&!inside(p,right))){
+    if(inner&&pcb){
+      const bb=storageBounds(electronics,e);
+      const rect=n=>[[bb.x0+n,bb.y0+n],[bb.x1-n,bb.y0+n],[bb.x1-n,bb.y1-n],[bb.x0+n,bb.y1-n]];
+      const connected=bayConnected(inner,bb)&&bayConnected(pcb,bb,.5);
+      const profile=connected&&supportProfile([...inner,...rect(0)]);
+      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
+      const volume=boot.build_volume||[180,180,180];
+      if(!designed||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
+        base.some(p=>!inside(p,designed))||[...pcb,...rect(.5)].some(p=>!inside(p,profile)))
         warnings.push("電池・マイコンの収容領域が許容外");
-      }else{
-        right=next;inner=nextInner;pcb=nextPCB;
-      }
+      else {right=designed;inner=profile;}
     }
     // Match the nominal MX body check for the AA notch, including old saved AAA poses.
     const [bw,bl]=e.battery_holder_mm;
@@ -358,7 +323,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec, defaults,
-  clamp, radians, dimensions, setDepth, circle, roundedRect, electronicsPlacement, electronicsBoxes, expansionGuides, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
+  clamp, radians, dimensions, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);
