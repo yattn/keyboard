@@ -129,7 +129,6 @@ class Mock:
         if d["side"] == d["front"] == d["back"] and d["side"] > 2.5 and self.h == 20 and d["exposure"] == 25:
             parts, _ = validate_shape(data, design)
             e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
-            # A tactile mock may deliberately explore a different front key layout.
             plan = case_plan(parts, self.axis, d, e, case)
             outer = plan["outer"]
             self.outlines = {"right": outer, "left": mirror(outer, self.axis)}

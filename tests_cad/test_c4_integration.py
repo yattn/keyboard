@@ -42,8 +42,7 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
-            self.assertAlmostEqual(report[side]["added_area_mm2"], 3059.513929, places=3)
-            self.assertEqual(report[side]["automatic_extensions"], {"outer": 1, "inner": 1, "pcb": 1})
+            self.assertAlmostEqual(report[side]["outer_area_mm2"], 17793.757379, places=3)
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
@@ -89,15 +88,13 @@ class C4IntegrationTests(unittest.TestCase):
 
     def test_additive_region(self):
         base = box(0, -100, 10, 0)
-        same, changed = extend_region(base, box(2, -20, 5, -10))
-        self.assertFalse(changed)
-        self.assertAlmostEqual(same.area, base.area)
-        grown, changed = extend_region(base, box(8, -20, 12, -10))
-        self.assertTrue(changed)
+        same = extend_region(base, box(2, -20, 5, -10))
+        self.assertTrue(same.equals(base))
+        grown = extend_region(base, box(8, -20, 12, -10))
         self.assertAlmostEqual(grown.area-base.area, 20)
         self.assertTrue(grown.covers(base))
-        front, changed = extend_region(base, box(8, -90, 12, -79))
-        self.assertTrue(changed and front.covers(base))
+        front = extend_region(base, box(8, -90, 12, -79))
+        self.assertTrue(front.covers(base))
         with self.assertRaisesRegex(ValueError, "disconnected"):
             extend_region(base, box(20, -20, 22, -10))
 
@@ -114,8 +111,7 @@ class C4IntegrationTests(unittest.TestCase):
         data["electronics"]["battery"]["x"] -= 2
         _, report = models(shape=data, include_references=True)
         for side in ("left", "right"):
-            self.assertGreater(report[side]["automatic_extensions"]["outer"], 0)
-            self.assertGreater(report[side]["added_area_mm2"], 0)
+            self.assertGreater(report[side]["outer_area_mm2"], 17793.757379)
             self.assertAlmostEqual(report[side]["size_mm"][0], 168.286, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])

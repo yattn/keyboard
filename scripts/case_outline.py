@@ -8,15 +8,23 @@ from scripts.layout import corners
 def mirror(polygon, axis):
     return orient(translate(scale(polygon, xfact=-1, yfact=1, origin=(0, 0)), axis, 0), 1)
 
+def round_offset(polygon, radius):
+    """20-sided disk approximation shared with the browser.
+
+    Cardinal extents are exact; the minimum radial offset is r*cos(pi/20).
+    """
+    return orient(MultiPoint([(x+radius*cos(i*pi/10), y+radius*sin(i*pi/10))
+                             for x, y in polygon.exterior.coords[:-1]
+                             for i in range(20)]).convex_hull.simplify(1e-8), 1)
+
+
 def envelope(parts, axis, margin):
     points = []
     for p in parts:
         q = ([(p.x+p.width/2*cos(i*pi/32), p.y+p.width/2*sin(i*pi/32))
               for i in range(64)] if p.kind == "ball" else corners(p))
         points.extend((x if p.side == "right" else axis-x, -y) for x, y in q)
-    hull = MultiPoint(points).convex_hull
-    return orient(MultiPoint([(x+margin*cos(i*pi/10), y+margin*sin(i*pi/10))
-                             for x, y in hull.exterior.coords[:-1] for i in range(20)]).convex_hull.simplify(1e-8), 1)
+    return round_offset(MultiPoint(points).convex_hull, margin)
 
 def rectangle(pose, width, y0, y1, margin=0):
     a = radians(pose["angle"])
@@ -26,14 +34,12 @@ def rectangle(pose, width, y0, y1, margin=0):
                                  (width/2+margin, y1+margin), (-width/2-margin, y1+margin))])
 
 def extend_region(base, required):
-    if required.difference(base).area <= 1e-6:
-        return base, False
     if base.intersection(required).area <= 1e-6:
         raise ValueError("electronic extension disconnected from case")
     combined = base.union(required)
     if combined.geom_type != "Polygon" or combined.interiors:
         raise ValueError("electronic extension has disconnected or holed outline")
-    return orient(combined.simplify(1e-8), 1), True
+    return orient(combined.simplify(1e-8), 1)
 
 
 def clip_plane(points, normal, limit):
@@ -92,14 +98,15 @@ def case_plan(parts, axis, d, e, case, wall=2):
     w, length, _ = e["bmp_board_mm"]
     controller = rectangle(e["controller"], w, -.08, length, .5)
     x0, y0, x1, y1 = battery.union(controller).bounds
-    required, inner_extended = extend_region(inner, box(x0, y0, x1, y1))
-    pcb, pcb_extended = extend_region(pcb, box(x0+.5, y0+.5, x1-.5, y1-.5))
-    inner = support_profile(required)
-    # The same 20-sided round offset used for the key envelope supplies
-    # the wall. No exterior recess or independent front mask is needed.
-    outer = orient(MultiPoint([(x+wall*cos(i*pi/10), y+wall*sin(i*pi/10))
-                              for x, y in inner.exterior.coords[:-1]
-                              for i in range(20)]).convex_hull.simplify(1e-8), 1)
+    bay = box(x0, y0, x1, y1)
+    # The cavity is convex, so only the convex hull of the required points
+    # matters here. Retain the connected, non-convex PCB union separately.
+    if inner.intersection(bay).area <= 1e-6:
+        raise ValueError("electronic extension disconnected from case")
+    inner = support_profile(MultiPoint([*inner.exterior.coords[:-1],
+                                        *bay.exterior.coords[:-1]]).convex_hull)
+    pcb = extend_region(pcb, box(x0+.5, y0+.5, x1-.5, y1-.5))
+    outer = round_offset(inner, wall)
     if base.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
         raise ValueError("case profile does not contain required geometry")
     x0, y0, x1, y1 = outer.bounds
@@ -108,7 +115,5 @@ def case_plan(parts, axis, d, e, case, wall=2):
     min_wall = outer.boundary.distance(inner.boundary)
     if min_wall < wall*cos(pi/20)-1e-4:
         raise ValueError(f"case wall too thin: {min_wall:.6f} mm")
-    return {"base": base, "outer": outer, "inner": inner, "pcb": pcb,
-            "counts": {"outer": int(outer.difference(base).area > 1e-6),
-                       "inner": int(inner_extended), "pcb": int(pcb_extended)},
+    return {"outer": outer, "inner": inner, "pcb": pcb,
             "minimum_wall_mm": min_wall}

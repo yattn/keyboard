@@ -257,12 +257,12 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <div class="stack" id="electronics-controls" hidden>
         <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集（内部表示）</label>
         <div id="electronics-fields" class="stack" hidden>
-          <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単四電池</option></select></label>
+          <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単3電池</option></select></label>
           <div id="electronics-numbers" class="stack"></div>
           <button id="electronics-reset" type="button">電子部品を登録時の配置に戻す</button>
           <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dもドラッグ移動・Shift＋ドラッグ回転・数値編集に対応。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p id="electronics-warning" role="status"></p>
-          <p class="hint">寸法包絡による簡易表示。必要な筐体・PCBの追加領域はCAD生成時に計算します。手前輪郭・外接寸法を維持できない場合や精密干渉がある場合は生成を停止します。</p>
+          <p class="hint">寸法包絡による簡易表示。部品配置から筐体外形を再計算します。造形範囲を超える場合や精密干渉がある場合はCAD生成を停止します。</p>
         </div>
       </div>
       <div class="stack">

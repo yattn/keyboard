@@ -5,7 +5,7 @@ import sys
 
 from shapely.geometry import Polygon
 
-from scripts.candidate import default_shape, electronics_placement, validate_shape
+from scripts.candidate import electronics_placement, validate_shape
 from scripts.case_outline import case_plan, mirror
 from scripts.layout import ROOT, read_yaml
 

@@ -29,13 +29,7 @@ test("rounded outlines keep the part footprints and the requested outside dimens
   assert.equal(JSON.stringify(parts), before);
 });
 
-test("combined depth keeps the imported front/back offset when possible", () => {
-  const before = { ...S.defaults, front: 8, back: 4 };
-  const deeper = S.setDepth(before, 18);
-  assert.deepEqual([deeper.front, deeper.back], [11, 7]);
-  const shallower = S.setDepth(before, 3);
-  assert.deepEqual([shallower.front, shallower.back], [2, 1]);
-  assert.deepEqual([before.front, before.back], [8, 4]);
+test("dimension validation rejects invalid numbers", () => {
   assert.throws(() => S.dimensions({ height: Infinity }));
   assert.throws(() => S.dimensions({ height: "28" }));
 });

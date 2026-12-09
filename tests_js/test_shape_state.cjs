@@ -95,21 +95,6 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  assert.ok(S.electronicsWarnings(S.electronicsBoxes(placement,spec,1.2,20,95.25,"right"),spec,1.2,20).length);
 });
 
-test("expansion guides mirror the editable footprint, not USB insertion",()=>{
- const S=require("../scripts/shape-model.js"), c4=require("../trials/fan-C4.json");
- const spec={battery_bay_mm:[67,19.4],bmp_board_mm:[17.78,33,1.6]};
- const e=structuredClone(c4.electronics);e.controller.angle=25;
- const r=S.expansionGuides(e,spec,95.25,"right",2),l=S.expansionGuides(e,spec,95.25,"left",2);
- assert.equal(r.length,2);
- for(let i=0;i<r.length;i++){
-  assert.ok(Math.abs(l[i].x+r[i].x-95.25)<1e-8);
-  assert.equal(l[i].y,r[i].y);
-  assert.equal(l[i].angle,-r[i].angle);
- }
- assert.equal(r[0].width,71);
- assert.ok(Math.abs(r[1].height-38.08)<1e-8);
-});
-
 test("legacy PALM migration preserves coordinates and drops obsolete cap settings",()=>{
  const old=structuredClone(c), b={...boot,compatible:["old"]};
  old.candidate.revision="old";old.palm_caps={left:"D",right:"D"};old.dimensions.palm=7;

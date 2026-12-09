@@ -1,10 +1,4 @@
-# 形状・固定寸法はPhase 1以降に設計する。
-structure: top_bottom
-mount: top_mount
-plate: separate
-fasteners: heat_set_inserts
-modules_target: [trackball, palm]
-fallback: integrated
+# A1 miniの造形範囲。固定構造などの設計要求はSPEC.mdで管理する。
 printer_build_volume_mm: [180, 180, 180]
 
 # 配列試作専用。完成機プレートの仕様ではない。

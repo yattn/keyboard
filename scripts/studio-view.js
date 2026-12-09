@@ -202,7 +202,7 @@ function createStudioView(boot, edit) {
 
     $("studio-info").textContent = mode === "cad"
       ? "登録CADは読取専用。設計変更後は再生成が必要です。"
-      : "編集中の外形プレビュー。電子部品に応じた筐体の自動拡張はCAD再生成で確定します。製造可能性は保証しません。";
+      : "編集中の外形プレビュー。部品配置から算出した外形です。精密な干渉確認にはCADを再生成してください。製造可能性は保証しません。";
     ensureViewer();
     if (!viewer) {
       canvas.hidden = true;

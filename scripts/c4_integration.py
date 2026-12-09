@@ -241,10 +241,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
-        old_deck = prism(polygon("base"), deck_z, s.thickness)
         deck = prism(outer, deck_z, s.thickness)
         perimeter = [[x, -y] for x, y in outer]
-        added_area = plan["outer"].area-plan["base"].area
         floor_shape = prism(outer, 0, floor)
         outside = prism(outer, 0, deck_z)
         cavity = prism(inner, floor, deck_z-floor+1)
@@ -293,7 +291,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 empty(pcb_cut, body, "PCB keepout meets MX envelope")
                 empty(deck_cut, switch_box(p, s.cutout+2*s.web, deck_z-1, h+1),
                       "insufficient web near trackball window")
-        expected_deck = old_deck.volume+added_area*s.thickness-len(keys)*s.cutout**2*s.thickness
+        expected_deck = plan["outer"].area*s.thickness-len(keys)*s.cutout**2*s.thickness
         if side == "right":
             expected_deck -= volume_intersection(deck, deck_cut)
             deck -= deck_cut
@@ -329,8 +327,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         result[f"c4-{side}-bottom"] = bottom
         bb = deck.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
-                        "outer_xy_mm": perimeter, "added_area_mm2": added_area,
-                        "automatic_extensions": plan["counts"],
+                        "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
                         "placement": placement}
     shift = result["c4-left-plate"].bounding_box().max.X-result["c4-right-plate"].bounding_box().min.X+d["gap"]
     for part in ("plate", "bottom"):
