@@ -13,13 +13,15 @@
 
 ## 試作
 
+統合エディターで `trials/ergonomic-A.json` を開き、`generated/keyboard-shape.json` に保存して実行する。
+
 ```sh
 mise run env
 mise run cad:env
-mise run cad:trial-a
+mise run cad:trial
 ```
 
-出力は generated/trial-a-cad/ の左右STL/STEP。CIでも同じ案を生成する。角穴（PALMを含む）と球の浅い輪郭を確認するプレートであり、完成筐体、PCB、ホルダー支持機構は含まない。
+出力は generated/trial-cad/ の左右STL/STEP。CIでは入力JSONを検証する。角穴（PALMを含む）と球の浅い輪郭を確認するプレートであり、完成筐体、PCB、ホルダー支持機構は含まない。
 
 先に紙で実寸を確認し、次に印刷したプレートで実スイッチ・キーキャップ・ボールのモックを評価する。
 
@@ -33,4 +35,4 @@ mise run cad:trial-a
 - [ ] ボールの露出高さ、支持点、センサーとレンズの配置、清掃・取り外し
 - [ ] 開き角・テンティング・左右間隔の実機比較
 
-調整後もエルゴノミクスの適合性は実測が必要。34mm球とPMW3610の適合性は未確認。評価後に正式仕様・YAML・回路・マトリクスの変更を別途判断する。
+調整後もエルゴノミクスの適合性は実測が必要。34mm球とPMW3610の適合性は未確認。評価後に標準JSON・仕様・回路・マトリクスの変更を別途判断する。

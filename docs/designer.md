@@ -1,6 +1,6 @@
 # 配列エディター
 
-試作案を作り、紙や3Dプリントで手との相性を確認するためのブラウザツール。正式設計のYAMLとは独立する。操作結果が良くても、正式採用は別の変更としてSPEC・回路・機構と整合させる。
+試作案を作り、紙や3Dプリントで手との相性を確認するためのブラウザツール。標準C4 JSONを直接変更しない。操作結果が良くても、正式採用は別の変更としてSPEC・回路・機構と整合させる。
 
 ## 起動と保存
 
@@ -69,15 +69,15 @@ mise run calibrate:validate
 mise run cad:trial
 ```
 
-共通JSON・旧配列v2のどちらも受け付け、配列のみを使用する。generated/keyboard-shape.json がなければ旧 generated/layout-candidate.json を使う。generated/trial-cad/ にSTL/STEPを生成。両側に1個以上のMXキーが必要で、同じ側の部品干渉・規格外の寸法・古い設計からの試作案を拒否する。CADで角穴間の材料幅・造形範囲・ソリッドを検証する。矩形の試作板、MX角穴（PALMを含む）、ボールの浅い輪郭のみ。ボール支持機構・スタビライザー・PCB・回路は含まない。試作案に問題があってもJSONとして保存できるがCADは生成できない。
+共通JSONは寸法・電子部品設定も検証する。旧配列v2も読み込める。配列プレート生成にはキー・球の配置を使用する。generated/keyboard-shape.json がなければ旧 generated/layout-candidate.json を使う。generated/trial-cad/ にSTL/STEPを生成。両側に1個以上のMXキーが必要で、同じ側の部品干渉・規格外の寸法・古い設計からの試作案を拒否する。CADで角穴間の材料幅・造形範囲・ソリッドを検証する。矩形の試作板、MX角穴（PALMを含む）、ボールの浅い輪郭のみ。ボール支持機構・スタビライザー・PCB・回路は含まない。試作案に問題があってもJSONとして保存できるがCADは生成できない。
 
-正式な配列・既存のcad:plate・旧v1のcalibrate:applyは変更しない。試作案を採用すると決めた段階で別PRを作り、正式仕様に反映する。
+標準C4と `cad:plate` の標準出力は変更しない。試作案を採用すると決めた段階で別PRを作り、正式仕様に反映する。
 
 ## Web版の公開（管理者向け）
 
 初回のみリポジトリの Settings → Pages → Build and deployment → Source で GitHub Actions を選択する。既存のワークフローを使うため、テンプレートの追加は不要。
 
-mainへのpushまたはmainを指定した手動実行で、Layout checkが既存のPython・JavaScript・ブラウザ・CADテストを実行する。全工程成功後に生成済みHTMLだけをPagesへ公開する。PRからの公開は行わない。公開先には試作案JSONやCAD成果物を含めない。
+mainへのpushまたはmainを指定した手動実行で、Layout checkが既存のPython・JavaScript・ブラウザ・CADテストを実行する。全工程成功後に標準C4の統合エディターと対応するCAD・JSON・検証結果をPagesへ公開する。PRからの公開やブラウザの個人保存案の公開は行わない。
 
 初回設定後は Actions → Layout check → Run workflow（main）から実行できる。CLIの場合：
 
