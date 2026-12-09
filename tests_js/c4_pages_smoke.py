@@ -161,8 +161,8 @@ for(const side of ["right","left"]){
   view.camera.updateMatrixWorld();
   const battery=view.assembly.children.flatMap(g=>g.children).find(m=>m.userData.electronic==="battery"&&m.userData.side===side);
   const pivot=battery.getWorldPosition(new Shape3D.Vector3());
-  const first=pointer("pointerdown",pivot.clone().add(new Shape3D.Vector3(14,0,0)),true);
-  const last=pointer("pointermove",pivot.clone().add(new Shape3D.Vector3(12,0,7)),true);
+  const first=pointer("pointerdown",pivot.clone().add(new Shape3D.Vector3(0,0,-14)),true);
+  const last=pointer("pointermove",pivot.clone().add(new Shape3D.Vector3(7,0,-12)),true);
   const height=top(battery);
   const a=worldPoint(first,height).sub(pivot),b=worldPoint(last,height).sub(pivot);
   const turn=(Math.atan2(b.z,b.x)-Math.atan2(a.z,a.x))*180/Math.PI;
@@ -170,7 +170,7 @@ for(const side of ["right","left"]){
   cvs.dispatchEvent(first);
   check(!view.controls.enabled,"3D rotation picked "+side);
   cvs.dispatchEvent(last);
-  cvs.dispatchEvent(pointer("pointerup",pivot.clone().add(new Shape3D.Vector3(12,0,7)),true));
+  cvs.dispatchEvent(pointer("pointerup",pivot.clone().add(new Shape3D.Vector3(7,0,-12)),true));
   const pose=snapshot().electronics.battery;
   const expected=DesignerModel.angle(e.battery.angle+(side==="left"?-turn:turn));
   check(Math.abs(DesignerModel.angle(pose.angle-expected))<.002,"3D pointer rotation "+side+": actual "+pose.angle+" expected "+expected);

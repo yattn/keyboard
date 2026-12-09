@@ -727,13 +727,13 @@
   },
   "electronics": {
     "battery": {
-      "x": 75,
-      "y": 68,
-      "angle": 0
+      "x": -47.5,
+      "y": 40,
+      "angle": 90
     },
     "controller": {
       "x": -28,
-      "y": 38.5,
+      "y": 32.5,
       "angle": 0,
       "header_gap": 2.5
     }

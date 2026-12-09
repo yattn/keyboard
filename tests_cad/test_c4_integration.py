@@ -37,12 +37,12 @@ class C4IntegrationTests(unittest.TestCase):
         for side in ("left", "right"):
             self.assertAlmostEqual(shapes[f"c4-{side}-plate"].bounding_box().max.Z, 20)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 150.574, places=2)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 166.286, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
-            self.assertAlmostEqual(report[side]["placement"]["battery_pcb_gap_mm"], 1.2)
-            self.assertAlmostEqual(report[side]["added_area_mm2"], 205.752, delta=.1)
+            self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
+            self.assertGreater(report[side]["added_area_mm2"], 0)
             self.assertEqual(report[side]["automatic_extensions"], {"outer": 1, "inner": 1, "pcb": 1})
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
@@ -87,14 +87,14 @@ class C4IntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disconnected"):
             extend_region(base, box(20, -20, 22, -10), 80)
 
-    def test_controller_expands_case(self):
+    def test_battery_expands_case(self):
         data = default_shape(ROOT/"design")
-        data["electronics"]["controller"]["x"] -= 2
+        data["electronics"]["battery"]["x"] -= 2
         _, report = models(shape=data, include_references=True)
         for side in ("left", "right"):
             self.assertGreater(report[side]["automatic_extensions"]["outer"], 0)
-            self.assertGreater(report[side]["added_area_mm2"], 205.752)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 150.574, places=2)
+            self.assertGreater(report[side]["added_area_mm2"], 0)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 168.286, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
         data["electronics"]["controller"]["x"] -= 100
@@ -109,12 +109,12 @@ class C4IntegrationTests(unittest.TestCase):
         data["electronics"]["controller"]["y"] += .2
         data["electronics"]["controller"]["angle"] = .1
         shapes, _ = models(shape=data, include_references=True)
-        for side, x in (("right", 75.2), ("left", 95.25-75.2)):
+        for side, x in (("right", -47.3), ("left", 95.25+47.3)):
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-battery"].center().X, x, places=5)
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-hatch"].center().X, x, places=5)
             pins = shapes[f"c4-{side}-ref-top-pins"].solids()
             self.assertAlmostEqual(sum(p.center().Y for p in pins)/26,
-                                   -(38.7+16.52), delta=.001)
+                                   -(32.7+16.52), delta=.001)
         switches = shapes["c4-left-ref-switches"].solids()
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))

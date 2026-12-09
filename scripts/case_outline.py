@@ -61,23 +61,22 @@ def case_plan(parts, axis, d, e, case, reference_parts, reference_dims, wall=2):
     def grow(name, required):
         regions[name], changed = extend_region(regions[name], required, protected)
         counts[name] += int(changed)
-    bw, bl = e["battery_opening_mm"]
-    battery = e["battery"]
-    if rectangle(battery, bw, -bl/2, bl/2).difference(regions["inner"]).area > 1e-6:
-        grow("inner", rectangle(battery, bw, -bl/2, bl/2, .25))
-        grow("outer", rectangle(battery, bw, -bl/2, bl/2, wall+.25))
+    # The AA holder and its two terminal supports share one inner-side bay
+    # with the controller. Derive the rectangle from both editable poses.
+    bw, bl = e["battery_bay_mm"]
+    battery = rectangle(e["battery"], bw, -bl/2, bl/2)
     w, length, _ = e["bmp_board_mm"]
-    bmp = e["controller"]
-    required = rectangle(bmp, w, -.08, length)
-    if any(required.difference(regions[name]).area > 1e-6 for name in ("inner", "pcb")):
-        grow("pcb", required)
-        grow("inner", rectangle(bmp, w, -.08, length, .5))
-        grow("outer", rectangle(bmp, w, -.08, length, wall+.5))
+    controller = rectangle(e["controller"], w, -.08, length, .5)
+    x0, y0, x1, y1 = battery.union(controller).bounds
+    grow("inner", box(x0, y0, x1, y1))
+    grow("outer", box(x0-wall, y0-wall, x1+wall, y1+wall))
+    grow("pcb", box(x0+.5, y0+.5, x1-.5, y1-.5))
     outer, inner, pcb = (regions[name] for name in ("outer", "inner", "pcb"))
     if inner.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
         raise ValueError("electronic extension has incompatible wall or PCB outline")
-    if any(abs(a-b)>1e-6 for a,b in zip(outer.bounds, base.bounds)):
-        raise ValueError("electronic extension changes overall case dimensions")
+    x0, y0, x1, y1 = outer.bounds
+    if x1-x0 > case["printer_build_volume_mm"][0]+1e-6 or y1-y0 > case["printer_build_volume_mm"][1]+1e-6:
+        raise ValueError("electronic extension exceeds printer build volume")
     min_wall = outer.boundary.distance(inner.boundary)
     if min_wall < wall*cos(pi/20)-1e-4:
         raise ValueError(f"case wall too thin: {min_wall:.6f} mm")

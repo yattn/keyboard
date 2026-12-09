@@ -13,7 +13,7 @@ PARTS = {
     "plate": ("プレート", "#ff9a35", "#32baff"),
     "bottom": ("底板", "#bc79f2", "#36e58f"),
     "ref-pcb": ("PCB包絡", "#00bd64", "#00bd64"),
-    "ref-battery": ("単四ホルダー", "#f2ce00", "#f2ce00"),
+    "ref-battery": ("単3ホルダー", "#f2ce00", "#f2ce00"),
     "ref-bmp": ("BMP Boost包絡", "#009dff", "#009dff"),
     "ref-sockets": ("MXソケット・ボス", "#d578ff", "#d578ff"),
     "ref-usb-access": ("USB挿入包絡", "#40dcff", "#40dcff"),

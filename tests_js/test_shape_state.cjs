@@ -97,7 +97,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
 
 test("expansion guides mirror the editable footprint, not USB insertion",()=>{
  const S=require("../scripts/shape-model.js"), c4=require("../trials/fan-C4.json");
- const spec={battery_opening_mm:[52.5,15.2],bmp_board_mm:[17.78,33,1.6]};
+ const spec={battery_bay_mm:[67,19.4],bmp_board_mm:[17.78,33,1.6]};
  const e=structuredClone(c4.electronics);e.controller.angle=25;
  const r=S.expansionGuides(e,spec,95.25,"right",2),l=S.expansionGuides(e,spec,95.25,"left",2);
  assert.equal(r.length,2);
@@ -106,7 +106,7 @@ test("expansion guides mirror the editable footprint, not USB insertion",()=>{
   assert.equal(l[i].y,r[i].y);
   assert.equal(l[i].angle,-r[i].angle);
  }
- assert.equal(r[0].width,57);
+ assert.equal(r[0].width,71);
  assert.ok(Math.abs(r[1].height-38.08)<1e-8);
 });
 
@@ -126,13 +126,13 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../trials/fan-C4.json");
  const b={mirror_axis:95.25,front_clearance:[[73.25,73.5],[101.25,73.5],[101.25,93.5],[73.25,93.5]],
- case_bay:{protected_front_y_mm:80},electronics_spec:{battery_opening_mm:[52.5,15.2],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ case_bay:{protected_front_y_mm:80},electronics_spec:{battery_bay_mm:[67,19.4],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
- const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,controller:{...c.electronics.controller,x}});
- const base=model(-28),moved=model(-30);
+ const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
+ const base=model(-47.5),moved=model(-49.5);
  assert.ok(area(moved.halves[1].outline)>area(base.halves[1].outline));
- assert.ok(area(model(-26).halves[1].outline)<area(base.halves[1].outline));
- assert.ok(Math.abs(area(base.halves[1].outline)-14983.510509)<.001);
+ assert.ok(area(model(-46.5).halves[1].outline)<area(base.halves[1].outline));
+ assert.ok(Math.abs(area(base.halves[1].outline)-16924.999728)<.001);
  assert.ok(model(-1000).warnings.some(w=>w.includes("許容外")));
- assert.deepEqual(model(-28).halves[1].outline,base.halves[1].outline);
+ assert.deepEqual(model(-47.5).halves[1].outline,base.halves[1].outline);
 });
