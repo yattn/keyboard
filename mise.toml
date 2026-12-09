@@ -3,12 +3,8 @@ description = "開発コンテナを構築"
 run = "podman build -t localhost/keyboard-dev:phase0 -f Containerfile ."
 
 [tasks.validate]
-description = "配列データを検証"
-run = "sh scripts/run-container.sh python scripts/layout.py validate"
-
-[tasks.preview]
-description = "静的HTML/SVGを生成"
-run = "sh scripts/run-container.sh python scripts/layout.py preview"
+description = "標準C4の設計JSONを検証"
+run = "sh scripts/run-container.sh python -m scripts.candidate validate --input trials/fan-C4.json"
 
 [tasks.test]
 description = "自動テスト"
@@ -28,16 +24,12 @@ description = "MX固定寸法のテスト片を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate coupon"
 
 [tasks."cad:plate"]
-description = "左右の配列試作プレートを生成"
+description = "標準C4の配列試作プレートを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate"
 
 [tasks.calibrate]
 description = "統合設計エディターHTMLを生成"
 run = "sh scripts/run-container.sh python -m scripts.candidate editor"
-
-[tasks."calibrate:apply"]
-description = "generated/calibration.json を設計YAMLに反映"
-run = "sh scripts/run-container.sh python -m scripts.calibrate apply"
 
 [tasks."calibrate:validate"]
 description = "試作案JSONを検証"
@@ -47,27 +39,9 @@ run = "sh scripts/run-container.sh python -m scripts.candidate validate"
 description = "試作案JSONからSTL/STEPを生成（正式設計は変更しない）"
 run = 'file=generated/keyboard-shape.json; [ -f "$file" ] || file=generated/layout-candidate.json; KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate "$file"'
 
-[tasks."cad:trial-a"]
-description = "試作基準AのSTL/STEPを生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/ergonomic-A.json --output generated/trial-a-cad"
-
-[tasks."cad:trial-b"]
-description = "Orbit 40mmの試作基準BのSTL/STEPを生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/orbit40-B.json --output generated/trial-b-cad"
-
 [tasks."cad:orbit-support"]
 description = "Orbit 40mmの3点支持テスト片を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.orbit_support"
-
-[tasks."cad:trial-c"]
-description = "試作Cの配列プレートSTL/STEPを生成"
-run = [
-  "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/balanced-C.json --output generated/trial-c-cad",
-]
-
-[tasks."cad:trial-c4"]
-description = "試作C4の配列プレートSTL/STEPを生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate trials/fan-C4.json --output generated/trial-c4-cad"
 
 [tasks."mock:env"]
 description = "印刷モック用コンテナを構築"

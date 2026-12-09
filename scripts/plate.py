@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build123d import Box, Cylinder, Pos, Rot, export_step, export_stl
 
-from scripts.layout import ROOT, corners, load_parts, number, overlaps, read_yaml
+from scripts.layout import ROOT, corners, number, overlaps, read_yaml
 
 
 @dataclass(frozen=True)
@@ -138,12 +138,9 @@ def main():
             label = f"{size:.2f}".replace(".", "p")
             save(coupon(size, s), args.output / f"mx-{label}mm")
     else:
-        if args.candidate:
-            from scripts.candidate import extract_candidate, validate_candidate
-            data = extract_candidate(json.loads(args.candidate.read_text(encoding="utf-8")))
-            parts, diameter = validate_candidate(data, args.design)
-        else:
-            parts, diameter = load_parts(args.design)
+        from scripts.candidate import default_shape, extract_candidate, validate_candidate
+        data = json.loads(args.candidate.read_text(encoding="utf-8")) if args.candidate else default_shape(args.design)
+        parts, diameter = validate_candidate(extract_candidate(data), args.design)
         models = [(side, plate(parts, diameter, side, s)) for side in ("left", "right")]
         for side, shape in models:
             save(shape, args.output / f"prototype-{side}")

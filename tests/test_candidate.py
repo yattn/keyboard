@@ -4,19 +4,32 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import extract_candidate, load_candidate, initial, editor, validate_candidate, compatible_revisions, revision, default_shape, default_candidate, electronics_placement, validate_shape, normalize_shape
+from scripts.candidate import extract_candidate, load_candidate, editor, validate_candidate, compatible_revisions, revision, default_shape, electronics_placement, validate_shape, normalize_shape
 from scripts.layout import ROOT
 
 
 class CandidateTests(unittest.TestCase):
     def setUp(self):
         self.design = ROOT / "design"
-        self.data = initial(self.design)
+        self.data = default_shape(self.design)["candidate"]
 
-    def test_initial(self):
+    def test_standard_geometry(self):
         parts, diameter = validate_candidate(self.data, self.design)
-        self.assertEqual(len(parts), 56)
-        self.assertEqual(diameter, 19)
+        self.assertEqual((len(parts), diameter), (44, 40))
+        self.assertEqual([sum(p.side == side and p.kind != "ball" for p in parts)
+                          for side in ("left", "right")], [22, 21])
+        right = sorted((p for p in parts if p.side == "right" and p.kind in ("thumb", "ball")),
+                       key=lambda p: p.x)
+        self.assertEqual([p.kind for p in right], ["thumb", "thumb", "ball"])
+        from scripts.layout import read_yaml
+        axis = read_yaml(self.design/"case.yaml")["mirror_axis_mm"]
+        for p in self.data["parts"]:
+            if p["side"] != "left" or p["pair"] is None:
+                continue
+            q = next(q for q in self.data["parts"] if q["side"] == "right" and q["pair"] == p["pair"])
+            self.assertAlmostEqual(p["x"]+q["x"], axis, places=3)
+            self.assertAlmostEqual(p["y"], q["y"], places=3)
+            self.assertAlmostEqual(p["angle"], -q["angle"], places=3)
 
     def test_thumb_mirror_pairs(self):
         by_id = {p["id"]: p for p in self.data["parts"]}
@@ -43,7 +56,6 @@ class CandidateTests(unittest.TestCase):
     def test_default_c4(self):
         raw = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
         self.assertEqual(default_shape(self.design), raw)
-        self.assertEqual(default_candidate(self.design), raw["candidate"])
         parts, diameter = validate_candidate(raw["candidate"], self.design)
         self.assertEqual((len(parts), diameter), (44, 40))
         self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
@@ -116,11 +128,11 @@ class CandidateTests(unittest.TestCase):
             extract_candidate({'version': 1, 'candidate': self.data})
 
     def test_variable_parts_and_diameter(self):
-        self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R0"]
+        self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R1"]
         ball = next(p for p in self.data["parts"] if p["kind"] == "ball")
         ball.update(x=45, y=145, diameter=34, width=39, height=39)
         parts, diameter = validate_candidate(self.data, self.design)
-        self.assertEqual(len(parts), 54)
+        self.assertEqual(len(parts), 42)
         self.assertEqual(diameter, 34)
 
     def test_reject_non_catalog(self):
@@ -128,6 +140,15 @@ class CandidateTests(unittest.TestCase):
         ball["diameter"] = 19.5
         with self.assertRaisesRegex(ValueError, "trackball"):
             validate_candidate(self.data, self.design)
+
+    def test_invalid_shape_input(self):
+        data = default_shape(self.design)
+        data["electronics"]["controller"]["header_gap"] = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"shape.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "header_gap"):
+                load_candidate(path, self.design)
 
     def test_reject_overlap_and_stale(self):
         a, b = self.data["parts"][:2]

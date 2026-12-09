@@ -17,8 +17,8 @@ def same(actual, expected, label):
 
 def main(path):
     design = ROOT / "design"
-    axis = 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]
     case = read_yaml(design / "case.yaml")
+    axis = case["mirror_axis_mm"]
     spec = read_yaml(design / "electronics.yaml")["c4_placement"]
     cases = json.loads(Path(path).read_text())
     for item in cases:

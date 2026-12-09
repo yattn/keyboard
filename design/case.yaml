@@ -1,5 +1,7 @@
 # A1 miniの造形範囲。固定構造などの設計要求はSPEC.mdで管理する。
 printer_build_volume_mm: [180, 180, 180]
+# 共通JSONの座標系。鏡映は x -> mirror_axis_mm - x。物理的な左右間隔とは別。
+mirror_axis_mm: 95.25
 
 # 配列試作専用。完成機プレートの仕様ではない。
 prototype_plate:

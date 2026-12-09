@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, electronics_placement, normalize_shape, revision, validate_shape
+from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
@@ -190,7 +190,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         raise ValueError("C4 requires a 40 mm ball and room for the case wall and PCB")
     if h != orbit["sensor_case_height_mm"] or h+d["exposure"]-diameter/2 != g["ball_center_z"]:
         raise ValueError("C4 ball height changed")
-    axis = 5*read_yaml(design/"layout.yaml")["pitch_mm"][0]
     ball = next(p for p in parts if p.kind == "ball")
     sphere = Pos(ball.x, -ball.y, g["ball_center_z"])*Sphere(diameter/2)
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
@@ -198,6 +197,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
     e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
     case = read_yaml(design/"case.yaml")
+    axis = case["mirror_axis_mm"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     if any(sum(p.side == side and p.kind != "ball" for p in parts) > 24 for side in ("left", "right")):
@@ -351,8 +351,6 @@ def generate(data, output):
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")
-    data = {**data, "candidate": {**data["candidate"], "revision": revision(ROOT/"design")},
-            "electronics": electronics_placement(data)}
     (output/"keyboard-shape.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     (output/"integration-report.json").write_text(

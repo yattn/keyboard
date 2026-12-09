@@ -107,7 +107,7 @@ class Mock:
         self.t = case["prototype_plate"]["thickness_mm"]
         self.cut = case["prototype_plate"]["switch_cutout_mm"]
         self.web = case["prototype_plate"]["min_web_mm"]
-        self.axis = 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0]
+        self.axis = case["mirror_axis_mm"]
         self.h = d["height"]
         self.ball = next((p for p in self.parts if p["kind"] == "ball"), None)
         # The support is a static ring developed for the Orbit 40 mm ball.

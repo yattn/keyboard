@@ -1,9 +1,0 @@
-# 上面視の右半分ローカル座標。位置とホルダー外径は仮値。
-side: right
-id: R_BALL
-diameter_mm: 19
-holder_diameter_mm: 24
-x: 46
-y: 92
-sensor: PMW3610
-support: ceramic_3point

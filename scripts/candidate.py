@@ -1,14 +1,12 @@
-"""Independent layout candidates, not a replacement for the official YAML."""
+"""C4 trial input, saved-layout compatibility, and the unified editor."""
 import argparse
 from dataclasses import asdict
-from hashlib import sha256
 from itertools import combinations
 import json
 import os
 from pathlib import Path
 import re
 
-from scripts.calibrate import snapshot
 from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -23,42 +21,11 @@ def catalog(design):
 
 
 def revision(design):
-    return sha256(snapshot(design)["revision"].encode()
-                  + (design / "catalog.yaml").read_bytes()).hexdigest()
-
-
-# Catalog and PALM migrations preserve key centers and planar angles.
-# Bind compatibility to exact hashes, never arbitrary old designs.
-COMPATIBLE_REVISIONS = {
-    "96a95ffa29155d07b362a18918474be40f4ce51ee8cf02b644145e8231047237": ("a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f", "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", "72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976"),
-    "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215": ("72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976",),
-    "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f": ("30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", "72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976"),
-}
+    return catalog(design)["revision"]
 
 
 def compatible_revisions(design):
-    return COMPATIBLE_REVISIONS.get(revision(design), ())
-
-
-def initial(design):
-    base = snapshot(design)
-    cat = catalog(design)
-    parts = []
-    for p in base["parts"]:
-        ident = p["id"]
-        m = re.fullmatch(r"[LR]_C(\d+)_R(\d+)", ident)
-        match = next((k for k, v in cat["keycaps"].items()
-                      if v == [p["width"], p["height"]]), None)
-        # Thumb IDs run left to right on both halves; mirror the inner keys.
-        pair = {"L_T0": None, "L_T1": "_T1", "L_T2": "_T0",
-                "R_T0": "_T0", "R_T1": "_T1", "R_BALL": None}.get(ident, ident[1:])
-        parts.append(dict(p, pair=pair, row=int(m[2]) if m else None,
-                          column=int(m[1]) if m else None,
-                          group="thumb" if p["kind"] == "thumb" else "",
-                          cap=match if p["kind"] in ("key", "thumb", "palm") else None,
-                          diameter=base["diameter"] if p["kind"] == "ball" else None))
-    return dict(version=2, revision=revision(design), name="Prototype",
-                parts=parts, guides=[], view={"px_per_mm": 3.78, "zoom": 1})
+    return tuple(catalog(design)["compatible_revisions"])
 
 
 def bounded(value, name, lo, hi):
@@ -181,7 +148,10 @@ def extract_candidate(data):
 
 
 def load_candidate(path, design):
-    return validate_candidate(extract_candidate(json.loads(path.read_text(encoding="utf-8"))), design)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and data.get("version") == 1:
+        return validate_shape(data, design)
+    return validate_candidate(data, design)
 
 
 def electronics_placement(data):
@@ -225,17 +195,10 @@ def normalize_shape(data, design):
 
 
 def default_shape(design):
-    """The provisional trial is independent of the original YAML baseline."""
+    """Load the current standard shape without changing saved trials."""
     data = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
     validate_shape(data, design)
     return data
-
-
-def default_candidate(design):
-    # Alternate design directories retain their own initial geometry.
-    if design.resolve() != (ROOT / "design").resolve():
-        return initial(design)
-    return default_shape(design)["candidate"]
 
 
 def engine_bundle():
@@ -246,9 +209,9 @@ def engine_bundle():
 
 
 def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
-    standard = default_shape(ROOT / "design")
+    standard = default_shape(design)
     default = standard if shape is None else normalize_shape(shape, design)
-    initial_layout = default_candidate(design) if shape is None else default["candidate"]
+    initial_layout = default["candidate"]
     trials = {}
     for name, filename in (("A", "ergonomic-A.json"), ("B", "orbit40-B.json")):
         trial = json.loads((ROOT / "trials" / filename).read_text(encoding="utf-8"))
@@ -260,7 +223,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "plate_thickness": read_yaml(design / "case.yaml")["prototype_plate"]["thickness_mm"],
                        "orbit": read_yaml(ROOT / "design/orbit40-test.yaml"),
                        "compatible_revisions": compatible_revisions(design),
-                       "mirror_axis": 5 * read_yaml(design / "layout.yaml")["pitch_mm"][0],
+                       "mirror_axis": read_yaml(design / "case.yaml")["mirror_axis_mm"],
                        "default_electronics": electronics_placement(default),
                        "electronics_spec": read_yaml(ROOT / "design/electronics.yaml")["c4_placement"],
                        "electronics_floor": read_yaml(ROOT / "design/orbit40-test.yaml")["sensor_case_floor_mm"],
@@ -286,7 +249,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("command", choices=("editor", "validate", "example"))
+    p.add_argument("command", choices=("editor", "validate"))
     p.add_argument("--design", type=Path, default=ROOT / "design")
     p.add_argument("--output", type=Path)
     p.add_argument("--input", type=Path)
@@ -295,13 +258,6 @@ def main():
         out = args.output or ROOT / "generated" / "calibration.html"
         editor(args.design, out, engine=engine_bundle())
         print(out)
-    elif args.command == "example":
-        out = args.output or args.input or ROOT / "generated/keyboard-shape.json"
-        data = default_shape(ROOT / "design")
-        data["candidate"] = default_candidate(args.design)
-        validate_candidate(data["candidate"], args.design)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     else:
         path = args.input or ROOT / "generated/keyboard-shape.json"
         if args.input is None and not path.exists():
