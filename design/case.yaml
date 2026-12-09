@@ -16,11 +16,3 @@ prototype_plate:
   min_web_mm: 1
   marker_width_mm: 1
   marker_depth_mm: 0.3
-
-# C4: protect the front. Electronics footprints are recalculated from the current pose.
-c4_bay:
-  protected_front_y_mm: 80
-
-# Preserve the front contour of the approved C4 case when using smaller 1.5U caps.
-# Right-side clearance footprint; not a keycap or an additional switch.
-c4_front_clearance_xy_mm: [[73.25, 73.5], [101.25, 73.5], [101.25, 93.5], [73.25, 93.5]]

@@ -55,11 +55,18 @@ const cases = [
     "inside boundary",
     {},
     {
-      "x": -57
+      "x": -60
     },
     true
   ],
-  ["old inside boundary", {}, {"x": -60}, false],
+  [
+    "near printer limit",
+    {},
+    {
+      "x": -61
+    },
+    true
+  ],
   [
     "outside boundary",
     {},
@@ -69,21 +76,21 @@ const cases = [
     false
   ],
   [
-    "protected front",
+    "front",
     {
       "x": -32,
       "y": 70
     },
     {},
-    false
+    true
   ],
   [
-    "battery protected front",
+    "battery front",
     {},
     {
       "y": 90
     },
-    false
+    true
   ],
   [
     "disconnected",

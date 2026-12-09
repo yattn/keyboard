@@ -247,8 +247,7 @@ function union(a,b){
   }
   return edges.length||out.length<3?null:out;
 }
-// The cavity's rear supporting lines define the silhouette. Round the
-// outside with the same wall offset as CAD; retain the protected front.
+// Supporting lines enclose the actual cavity; no fixed front mask.
 function clipPlane(poly,n,h){
   return poly.flatMap((p,i)=>{
     const q=poly[(i+1)%poly.length],a=dot(p,n)-h,b=dot(q,n)-h;
@@ -256,44 +255,22 @@ function clipPlane(poly,n,h){
       [[p[0]+(q[0]-p[0])*a/(a-b),p[1]+(q[1]-p[1])*a/(a-b)]]:[])];
   });
 }
-function rearProfile(poly,limit,join){
-  const pts=clipPlane(poly,[0,1],limit),b=bounds(pts);
-  const seam=pts.filter(p=>Math.abs(p[1]-limit)<1e-6);
-  const leftPts=clipPlane(poly,[0,1],join);
-  const leftSeam=leftPts.filter(p=>Math.abs(p[1]-join)<1e-6);
-  if(seam.length<2||leftSeam.length<2)return null;
-  const lo=Math.min(...leftSeam.map(p=>p[0])),hi=Math.max(...seam.map(p=>p[0]));
-  const l=Math.max(...leftPts.filter(p=>p[1]<join-1e-8).map(p=>(lo-p[0])/(join-p[1])));
-  const r=Math.max(...pts.filter(p=>p[1]<limit-1e-8).map(p=>(p[0]-hi)/(limit-p[1])));
-  const x1=Math.max(b.x1,hi+r*(limit-b.y0));
-  let profile=[[b.x0,b.y0],[x1,b.y0],[x1,limit],[b.x0,limit]];
-  profile=clipPlane(profile,[-1,l],-lo+l*join);
-  for(const n of [[1,r],[1,-1]])
-    profile=clipPlane(profile,n,Math.max(...pts.map(p=>dot(p,n))));
+function supportProfile(points){
+  const required=hull(points),b=bounds(required);
+  const normals=[[-1,0],[1,0],[0,-1],[1,-1]];
+  let transition=null;
+  for(let i=0;i<required.length;i++){
+    const a=required[i],z=required[(i+1)%required.length],v=sub(z,a),n=[v[1],-v[0]],len=Math.hypot(...n);
+    if(n[1]>0&&n[1]>=Math.abs(n[0])-1e-8)normals.push(n.map(x=>x/len));
+    else if(n[0]<0&&n[1]>0&&(!transition||len>transition.len))transition={n:n.map(x=>x/len),len};
+  }
+  if(transition)normals.push(transition.n);
+  let profile=[[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]];
+  for(const n of normals)profile=clipPlane(profile,n,Math.max(...required.map(p=>dot(p,n))));
   return hull(profile);
 }
-function simplifyStraight(poly){
-  return poly.filter((p,i)=>{
-    const u=sub(p,poly[(i+poly.length-1)%poly.length]),v=sub(poly[(i+1)%poly.length],p);
-    return Math.abs(cross(u,v))>1e-8||dot(u,v)<0;
-  });
-}
-// Fill outside re-entrant corners without changing the cavity or front.
-function softenConcave(poly,limit,distance){
-  poly=ccw(simplifyStraight(poly));
-  return poly.flatMap((p,i)=>{
-    const prev=poly[(i+poly.length-1)%poly.length],next=poly[(i+1)%poly.length];
-    const u=sub(prev,p),v=sub(next,p),a=Math.hypot(...u),b=Math.hypot(...v);
-    if(p[1]>=limit-1e-7||cross(u,v)<=1e-7||a<1e-7||b<1e-7)return [p];
-    const d=Math.min(distance,a/3,b/3,
-      ...[u,v].map((w,k)=>w[1]>0?(limit-p[1])*[a,b][k]/w[1]:Infinity));
-    if(d<.05)return [p];
-    const x=p.map((n,k)=>n+u[k]*d/a),y=p.map((n,k)=>n+v[k]*d/b);
-    return Array.from({length:6},(_,j)=>{const t=j/5;return p.map((n,k)=>(1-t)**2*x[k]+2*t*(1-t)*n+t*t*y[k])});
-  });
-}
 function previewModel(boot,candidate,dims,electronics){
-  const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,bay=boot.case_bay,e=boot.electronics_spec;
+  const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,e=boot.electronics_spec;
   const warnings=[];
   const raw=layout(candidate.parts,dims,boot.mirror_axis);
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
@@ -305,41 +282,25 @@ function previewModel(boot,candidate,dims,electronics){
     if(raw.halves.some(h=>h.members.filter(designer.keys).length>24))warnings.push("片側4×6マトリクスの容量を超過");
   }
   let outlines=exact,innerOutlines;
-  if(c4&&bay&&e&&electronics){
+  if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
-    const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]);
+    const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]));
     const base=envelope(points,dims);
-    if(boot.standard_shape){
-      const std=boot.standard_shape,sp=std.candidate.parts;
-      const ref=envelope(footprints(sp.filter(p=>p.side==="right")).concat(footprints(sp.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]),boot.front_clearance||[]),std.dimensions);
-      const front=poly=>poly.flatMap((p,i)=>{const q=poly[(i+1)%poly.length],y=bay.protected_front_y_mm;return [...(p[1]>=y?[p]:[]),...((p[1]>=y)!==(q[1]>=y)?[[p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1]),y]]:[])]});
-      const a=front(base),b=front(ref);
-      if(!a.length||!b.length||a.some(p=>!inside(p,b))||b.some(p=>!inside(p,a)))warnings.push("C4の保護された手前輪郭が変更されています");
-    }
     let right=base;
-    const limit=bay.protected_front_y_mm;
-    // Use inner and PCB footprint containment to match the CAD growth trigger.
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
     let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
     let pcb=inner?inset(2.5):null;
-    if(dims.side>2.5&&dims.front>2.5&&dims.back>2.5&&inner&&pcb){
-      // Match case_plan: rotate the required footprints first, then add the
-      // wall to their common axis-aligned bounds, not in local part axes.
+    if(inner&&pcb){
       const bb=bounds(expansionGuides(electronics,e,axis,"right",0).flatMap(designer.corners));
-      const rect=n=>[[bb.x0+n-2,bb.y0+n-2],[bb.x1-n+2,bb.y0+n-2],[bb.x1-n+2,bb.y1-n+2],[bb.x0+n-2,bb.y1-n+2]];
-      const pts=rect(0), next=union(right,pts), nextInner=union(inner,rect(2)), nextPCB=union(pcb,rect(2.5));
-      const size=next?bounds(next):null, volume=boot.build_volume||[180,180,180];
-      if(!next||!nextInner||!nextPCB||size.width>volume[0]+1e-6||size.depth>volume[1]+1e-6||
-        pts.some(p=>p[1]>=limit&&!inside(p,right))){
+      const rect=n=>[[bb.x0+n,bb.y0+n],[bb.x1-n,bb.y0+n],[bb.x1-n,bb.y1-n],[bb.x0+n,bb.y1-n]];
+      const nextInner=union(inner,rect(0)),nextPCB=union(pcb,rect(.5));
+      const profile=nextInner&&supportProfile(nextInner);
+      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
+      const volume=boot.build_volume||[180,180,180];
+      if(!designed||!nextPCB||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
+        base.some(p=>!inside(p,designed))||nextPCB.some(p=>!inside(p,profile)))
         warnings.push("電池・マイコンの収容領域が許容外");
-      }else{
-        const profile=rearProfile(nextInner,limit-2,Math.min(limit-2,Math.max(limit-4,bb.y1+.1)));
-        const rounded=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
-        const designed=rounded&&union(base,rounded), cavity=profile&&union(nextInner,profile);
-        if(!designed||!cavity||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6)
-          warnings.push("筐体の外形を生成できません");
-        else {right=softenConcave(designed,limit,2);inner=cavity;pcb=nextPCB;}
-      }
+      else {right=designed;inner=profile;pcb=nextPCB;}
     }
     // Match the nominal MX body check for the AA notch, including old saved AAA poses.
     const [bw,bl]=e.battery_holder_mm;

@@ -130,7 +130,7 @@ class Mock:
             parts, _ = validate_shape(data, design)
             e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
             # A tactile mock may deliberately explore a different front key layout.
-            plan = case_plan(parts, self.axis, d, e, case, parts, d)
+            plan = case_plan(parts, self.axis, d, e, case)
             outer = plan["outer"]
             self.outlines = {"right": outer, "left": mirror(outer, self.axis)}
             return

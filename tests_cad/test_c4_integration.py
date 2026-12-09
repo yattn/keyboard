@@ -3,7 +3,7 @@ import unittest
 from build123d import Box, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit
-from scripts.case_outline import extend_region, rear_profile
+from scripts.case_outline import extend_region, support_profile
 from shapely.geometry import box
 from scripts.candidate import default_shape
 from scripts.layout import ROOT
@@ -33,17 +33,16 @@ class C4IntegrationTests(unittest.TestCase):
         for name in refs:
             self.assertGreater(shapes[name].volume, 0)
         self.assertFalse(report["final_fit_verified"])
-        self.assertEqual(report["protected_front_y_mm"], 80)
         for side in ("left", "right"):
             self.assertAlmostEqual(shapes[f"c4-{side}-plate"].bounding_box().max.Z, 20)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 169.972, places=2)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 166.286, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
-            self.assertAlmostEqual(report[side]["added_area_mm2"], 2942.422054, places=3)
+            self.assertAlmostEqual(report[side]["added_area_mm2"], 3059.513929, places=3)
             self.assertEqual(report[side]["automatic_extensions"], {"outer": 1, "inner": 1, "pcb": 1})
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
@@ -53,7 +52,7 @@ class C4IntegrationTests(unittest.TestCase):
             outline = report[side]["outer_xy_mm"]
             from math import hypot
             self.assertEqual(sum(hypot(a[0]-b[0], a[1]-b[1]) >= 5
-                                 for a, b in zip(outline, outline[1:]+outline[:1])), 9)
+                                 for a, b in zip(outline, outline[1:]+outline[:1])), 7)
             self.assertTrue(any(abs(a[1]-b[1]) < 1e-6 and abs(a[0]-b[0]) > 100
                                 for a, b in zip(outline, outline[1:]+outline[:1])))
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
@@ -90,26 +89,24 @@ class C4IntegrationTests(unittest.TestCase):
 
     def test_additive_region(self):
         base = box(0, -100, 10, 0)
-        same, changed = extend_region(base, box(2, -20, 5, -10), 80)
+        same, changed = extend_region(base, box(2, -20, 5, -10))
         self.assertFalse(changed)
         self.assertAlmostEqual(same.area, base.area)
-        grown, changed = extend_region(base, box(8, -20, 12, -10), 80)
+        grown, changed = extend_region(base, box(8, -20, 12, -10))
         self.assertTrue(changed)
         self.assertAlmostEqual(grown.area-base.area, 20)
         self.assertTrue(grown.covers(base))
-        with self.assertRaisesRegex(ValueError, "protected front"):
-            extend_region(base, box(8, -90, 12, -79), 80)
+        front, changed = extend_region(base, box(8, -90, 12, -79))
+        self.assertTrue(changed and front.covers(base))
         with self.assertRaisesRegex(ValueError, "disconnected"):
-            extend_region(base, box(20, -20, 22, -10), 80)
+            extend_region(base, box(20, -20, 22, -10))
 
-    def test_rear_support_profile(self):
+    def test_support_profile(self):
         required = box(0, -100, 100, -10).union(box(-20, -65, 10, -15))
-        rear = required.intersection(box(-100, -78, 200, 10))
-        profile = rear_profile(required, 78)
+        profile = support_profile(required)
         self.assertTrue(profile.is_valid)
-        self.assertLessEqual(len(profile.exterior.coords)-1, 8)
-        self.assertLess(rear.difference(profile).area, 1e-6)
-        self.assertLess(profile.intersection(box(-100, -200, 200, -78)).area, 1e-6)
+        self.assertLessEqual(len(profile.exterior.coords)-1, 7)
+        self.assertLess(required.difference(profile).area, 1e-6)
         self.assertTrue(profile.equals(profile.convex_hull))
 
     def test_battery_expands_case(self):
@@ -119,7 +116,7 @@ class C4IntegrationTests(unittest.TestCase):
         for side in ("left", "right"):
             self.assertGreater(report[side]["automatic_extensions"]["outer"], 0)
             self.assertGreater(report[side]["added_area_mm2"], 0)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 171.972, places=2)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 168.286, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
         data["electronics"]["controller"]["x"] -= 100

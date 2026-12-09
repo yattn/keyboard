@@ -257,8 +257,6 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     data = json.dumps({"initial": initial_layout, "catalog": catalog(design), "trials": trials,
                        "build_volume": read_yaml(design / "case.yaml")["printer_build_volume_mm"],
                        "default_dimensions": default["dimensions"], "standard_shape": standard,
-                       "case_bay": read_yaml(design / "case.yaml")["c4_bay"],
-                       "front_clearance": read_yaml(design / "case.yaml").get("c4_front_clearance_xy_mm", []),
                        "plate_thickness": read_yaml(design / "case.yaml")["prototype_plate"]["thickness_mm"],
                        "orbit": read_yaml(ROOT / "design/orbit40-test.yaml"),
                        "compatible_revisions": compatible_revisions(design),

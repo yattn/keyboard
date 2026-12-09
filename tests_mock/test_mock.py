@@ -36,7 +36,7 @@ class PrintMockTests(unittest.TestCase):
 
     def test_shared_outline_changes_with_battery(self):
         baseline = Mock(self.data)
-        self.assertAlmostEqual(baseline.outlines["right"].area, 17720.181009, places=3)
+        self.assertAlmostEqual(baseline.outlines["right"].area, 17793.757379, places=3)
         data = copy.deepcopy(self.data)
         data["electronics"]["battery"]["x"] -= 2
         moved = Mock(data)
@@ -83,7 +83,7 @@ class PrintMockTests(unittest.TestCase):
         for side in ("left", "right"):
             mesh = model.shell(side)
             self.assertTrue(mesh.is_watertight)
-            np.testing.assert_allclose(mesh.extents, [169.972, 116.743, 20], atol=.002)
+            np.testing.assert_allclose(mesh.extents, [166.286, 116.743, 20], atol=.002)
         self.assertTrue(all(p["cap"] == "1.5U" for p in model.parts if p["kind"] == "palm"))
 
     def test_reject_bad_geometry(self):

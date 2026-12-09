@@ -198,7 +198,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
     e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
     case = read_yaml(design/"case.yaml")
-    bay = case["c4_bay"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     if any(sum(p.side == side and p.kind != "ball" for p in parts) > 24 for side in ("left", "right")):
@@ -226,14 +225,11 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                                     "rectangle_relative_xy_mm": [16, 30.1, -9.2, 8]},
               "placement_assumptions_mm": e,
               "final_fit_verified": False,
-              "protected_front_y_mm": bay["protected_front_y_mm"],
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "cell access direction and actual holder extraction",
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
-    standard = default_shape(design)
-    reference_parts, _ = validate_shape(standard, design)
-    plan = case_plan(parts, axis, d, e, case, reference_parts, standard["dimensions"], wall)
+    plan = case_plan(parts, axis, d, e, case, wall)
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]
     for side in ("left", "right"):
         def polygon(name):
