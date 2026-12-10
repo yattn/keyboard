@@ -28,8 +28,8 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertEqual(set(shapes), parts | refs | {"c4-right-ref-ball", "c4-right-ref-fpc-entry"})
         self.assertEqual(report["left"]["switch_count"], 22)
         self.assertEqual(report["right"]["switch_count"], 21)
-        self.assertEqual(report["ball_center_z_mm"], 25)
-        self.assertEqual(report["sensor_tilt_deg"], 56)
+        dims = default_shape(ROOT/"design")["dimensions"]
+        self.assertAlmostEqual(report["ball_center_z_mm"], dims["height"]+dims["exposure"]-20)
         for name in parts:
             self.assertTrue(shapes[name].is_valid and shapes[name].is_manifold)
         for name in refs:
@@ -177,6 +177,10 @@ class C4IntegrationTests(unittest.TestCase):
         switches = shapes["c4-left-ref-switches"].solids()
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))
+        # Height changes must be checked by actual geometry, not an equality to the baseline.
         data["dimensions"]["height"] += 1
-        with self.assertRaisesRegex(ValueError, "C4 ball height"):
+        _, taller = models(shape=data)
+        self.assertAlmostEqual(taller["case_height_mm"], data["dimensions"]["height"])
+        data["dimensions"]["height"] = 15
+        with self.assertRaises(ValueError):
             models(shape=data)

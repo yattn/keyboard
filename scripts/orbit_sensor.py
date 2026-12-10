@@ -6,6 +6,7 @@ from pathlib import Path
 from build123d import Box, Cylinder, Pos, Rot, Sphere
 
 from scripts.layout import ROOT, number, read_yaml
+from scripts.candidate import default_shape
 from scripts.orbit_support import geometry, ring, seat_coupon, coupon_diameters, seat_name
 from scripts.plate import check_solid, save, settings
 
@@ -30,9 +31,9 @@ def integrated_holder(data, g, s):
     angle = number(data["sensor_tilt_deg"], "sensor tilt", True)
     gap = number(data["sensor_roof_gap_mm"], "roof gap", True)
     floor = number(data["sensor_case_floor_mm"], "floor", True)
-    case_height = number(data["sensor_case_height_mm"], "case height", True)
+    case_height = g["case_height"]
     a = radians(angle)
-    radius = g["ball_center_z"] - data["ball_bottom_clearance_mm"]
+    radius = g["radius"]
     distance = radius + gap
     place = (Pos(distance*sin(a), 0, g["ball_center_z"]-distance*cos(a))
              * Rot(Z=-90) * Rot(X=angle) * Pos(0, 0, -7.7))
@@ -52,10 +53,10 @@ def integrated_holder(data, g, s):
         expected -= (shape & cut).volume
         shape -= cut
     shape = check_solid(shape, expected, s)
-    # Do not cut the existing bearing seats or obstruct the original holes.
+    # Preserve the bearing seat walls; the unit is fused to the case floor.
     def clear(other):
         if (shape & other).volume > 1e-6:
-            raise ValueError("sphere or mounting hole interference")
+            raise ValueError("sphere interference")
     clear(Pos(0, 0, g["ball_center_z"])*Sphere(radius))
     for i in range(3):
         a = i*2*pi/3
@@ -64,9 +65,6 @@ def integrated_holder(data, g, s):
         guard = Pos(x, y, g["height"]-g["depth"]/2)*Cylinder(g["pocket"]+data["min_web_mm"], g["depth"])
         if ((base & guard) - shape).volume > 1e-6:
             raise ValueError("bearing seat wall reduced")
-        a += pi/3
-        clear(Pos(g["mount_r"]*cos(a), g["mount_r"]*sin(a), g["height"]/2)
-              * Cylinder(g["mount"], g["height"]+2))
     return shape
 
 
@@ -76,7 +74,7 @@ def main():
     p.add_argument("--output", type=Path, default=ROOT/"generated/orbit-support")
     args = p.parse_args()
     data = read_yaml(args.design/"orbit40-test.yaml")
-    g, s = geometry(data), settings(args.design)
+    g, s = geometry(data, default_shape(args.design)["dimensions"]), settings(args.design)
     for diameter in coupon_diameters(data, g):
         save(seat_coupon(g, diameter, s), args.output/seat_name(diameter))
     save(integrated_holder(data, g, s), args.output/"orbit40-integrated-56deg")

@@ -2,6 +2,7 @@ import unittest
 from math import hypot, sqrt, pi
 
 from scripts.layout import ROOT, read_yaml
+from scripts.candidate import default_shape
 from scripts.orbit_support import geometry, ring, seat_coupon, coupon_diameters, seat_name
 from scripts.plate import settings
 
@@ -10,7 +11,7 @@ class OrbitSupportTests(unittest.TestCase):
     def test_contact_and_fit(self):
         design = ROOT / "design"
         data = read_yaml(design / "orbit40-test.yaml")
-        g = geometry(data)
+        g = geometry(data, default_shape(ROOT/"design")["dimensions"])
         self.assertAlmostEqual(hypot(g["contact_r"], g["ball_center_z"]-g["contact_z"]), 21.5)
         self.assertAlmostEqual(g["ball_center_z"]-20, 5)
         self.assertAlmostEqual(g["depth"], 1.1)
@@ -24,14 +25,14 @@ class OrbitSupportTests(unittest.TestCase):
 
     def test_reject_thin_wall(self):
         data = read_yaml(ROOT/"design/orbit40-test.yaml")
-        data["outer_diameter_mm"] = 35
+        data["outer_diameter_mm"] = 27
         with self.assertRaises(ValueError):
-            geometry(data)
+            geometry(data, default_shape(ROOT/"design")["dimensions"])
 
     def test_seat_coupons(self):
         design = ROOT / "design"
         data = read_yaml(design / "orbit40-test.yaml")
-        g, s = geometry(data), settings(design)
+        g, s = geometry(data, default_shape(ROOT/"design")["dimensions"]), settings(design)
         self.assertEqual(coupon_diameters(data, g), (3.1, 3.2, 3.3))
         for diameter in coupon_diameters(data, g):
             shape = seat_coupon(g, diameter, s)

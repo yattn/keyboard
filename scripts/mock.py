@@ -126,7 +126,7 @@ class Mock:
                 "ball cone would intersect sphere or exceed 45 degree print slope")
         # For CAD-compatible C4 margins use exactly the production clearance footprint.
         # Other exploratory mock dimensions retain the original generic envelope.
-        if d["side"] == d["front"] == d["back"] and d["side"] > 2.5 and self.h == 20 and d["exposure"] == 25:
+        if d["side"] == d["front"] == d["back"] and d["side"] > 2.5:
             parts, _ = validate_shape(data, design)
             e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
             plan = case_plan(parts, self.axis, d, e, case)

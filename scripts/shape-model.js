@@ -228,7 +228,7 @@ function previewModel(boot,candidate,dims,electronics){
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
   if(orbit){
     if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
-    if(dims.height!==orbit.sensor_case_height_mm||dims.exposure!==orbit.ball_diameter_mm+orbit.ball_bottom_clearance_mm-orbit.sensor_case_height_mm)warnings.push("C4 CADはケース20mm・球露出25mm固定");
+    if(raw.ballBottom<=orbit.sensor_case_floor_mm)warnings.push("球がケース底面に干渉");
     if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=2.5)warnings.push("C4 CADは同じ余白（2.5mm超）が必要");
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
     const {rows,columns}=boot.matrix_candidate;

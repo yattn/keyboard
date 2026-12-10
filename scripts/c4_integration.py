@@ -179,6 +179,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     revised_deck -= recess
     lid = battery_pose*box_at(0, 0, rw-2*gap, rl-2*gap, deck_top-thickness, deck_top)
     empty(lid, revised_deck, 'trial lid intersects plate')
+    empty(lid, battery, "battery meets trial lid")
     empty(removal, revised_deck, "battery removal meets plate")
     revised = bottom-access
     references = {"pcb": pcb, "battery": battery,
@@ -235,7 +236,7 @@ def trial_fastening(side, axis, keys, trial, bottom, deck, refs, outside, floor,
         deck -= cylinder(clearance,deck_z-1,height+1)
         pcb -= cylinder(board_clearance,pcb_bottom-1,pcb_top+1)
     for shape in (bottom,deck,pcb):
-        check_solid(shape,shape.volume,s)
+        check_solid(shape,None,s)
     empty(bottom,deck,"trial bottom and deck overlap")
     empty(bottom,pcb,"trial boss meets PCB envelope")
     refs["pcb"] = pcb
@@ -251,7 +252,7 @@ def fit_board(pcb, keys, pins, trial, pcb_bottom, pcb_top, s):
         center = pin.center()
         board -= Pos(center.X,center.Y,(pcb_bottom+pcb_top)/2)*Cylinder(
             trial["fit_board_pin_clearance_mm"]/2,pcb_top-pcb_bottom+2)
-    return check_solid(board,board.volume,s)
+    return check_solid(board,None,s)
 
 
 def trial_controls(side, axis, trial, bottom, deck, refs, outside, pcb_bottom, pcb_top, s, sphere=None):
@@ -284,7 +285,7 @@ def trial_controls(side, axis, trial, bottom, deck, refs, outside, pcb_bottom, p
     bottom -= access
     for item in (body, leads, actuator, access):
         empty(item, bottom, "power switch meets case")
-    check_solid(bottom, bottom.volume, s)
+    check_solid(bottom, None, s)
     refs["power-switch"] = Compound(children=[body, leads, actuator])
     if side == "right":
         x, y = trial["fpc_connector_xy_mm"]
@@ -308,7 +309,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     d = data["dimensions"]
     s = settings(design)
     orbit = read_yaml(design/"orbit40-test.yaml")
-    g = geometry(orbit)
+    g = geometry(orbit, d)
     h = d["height"]
     floor = orbit["sensor_case_floor_mm"]
     wall = 2
@@ -316,8 +317,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         raise ValueError("this C4 clearance design requires equal margins")
     if d["side"] <= wall+.5 or diameter != orbit["ball_diameter_mm"]:
         raise ValueError("C4 requires a 40 mm ball and room for the case wall and PCB")
-    if h != orbit["sensor_case_height_mm"] or h+d["exposure"]-diameter/2 != g["ball_center_z"]:
-        raise ValueError("C4 ball height changed")
     ball = next(p for p in parts if p.kind == "ball")
     sphere = Pos(ball.x, -ball.y, g["ball_center_z"])*Sphere(diameter/2)
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
@@ -405,7 +404,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             for offset in (-(sw-sl)/2, (sw-sl)/2):
                 slot += Pos(x+offset, 0, z)*Cylinder(sl/2, depth)
             pcb -= pose*slot
-        check_solid(pcb, pcb.volume, s)
+        check_solid(pcb, None, s)
         wall_shape = outside-cavity-floor_shape
         empty(pcb, wall_shape, "PCB meets case wall")
         bottom = outside - cavity
@@ -416,11 +415,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 raise ValueError("switch hole outside deck")
             deck -= cut
             # Conservative MX body envelope, not a verified socket footprint.
-            body = switch_box(p, 15.6, floor, h)
-            empty(bottom-floor_shape, body, "MX envelope meets case wall")
+            body = switch_box(p, 15.6, pcb_top, deck_z)
+            for component in [body, *socket_envelopes(p, pcb_bottom, e)]:
+                empty(bottom-floor_shape, component, "MX envelope meets case wall")
+                if side == "right":
+                    empty(unit, component, "MX envelope meets sensor unit")
             if side == "right":
-                empty(unit, body, "MX envelope meets sensor unit")
-                empty(pcb_cut, body, "PCB keepout meets MX envelope")
+                empty(pcb_cut, switch_box(p, 15.6, pcb_bottom, pcb_top), "PCB keepout meets MX envelope")
                 empty(deck_cut, switch_box(p, s.cutout+2*s.web, deck_z-1, h+1),
                       "insufficient web near trackball window")
         expected_deck = plan["outer"].area*s.thickness-len(keys)*s.cutout**2*s.thickness
