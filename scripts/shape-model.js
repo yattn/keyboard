@@ -128,17 +128,17 @@ function electronicsBoxes(placement, spec, floor, height, axis, side, plateThick
   return out;
 }
 
-// The AA holder and controller share one axis-aligned storage bay.
-function storageBounds(placement, spec) {
+// Reserve each oriented component independently, as in CAD.
+function storageRegions(placement, spec, inset=0) {
   const e=electronicsPlacement(placement);
   const footprint=(p,width,y0,y1,margin=0)=>{
     const t=radians(p.angle), offset=(y0+y1)/2;
     return designer.corners({...p,x:p.x-offset*Math.sin(t),y:p.y+offset*Math.cos(t),
-      width:width+2*margin,height:y1-y0+2*margin});
+      width:width+2*margin-2*inset,height:y1-y0+2*margin-2*inset});
   };
   const [bw,bl]=spec.battery_bay_mm,[w,l]=spec.bmp_board_mm;
-  return bounds([...footprint(e.battery,bw,-bl/2,bl/2),
-                 ...footprint(e.controller,w,-.08,l,.5)]);
+  return [hull(footprint(e.battery,bw,-bl/2,bl/2)),
+          hull(footprint(e.controller,w,-.08,l,.5))];
 }
 
 function moveElectronics(placement, kind, side, dx, dy) {
@@ -200,11 +200,12 @@ function clipPlane(poly,n,h){
       [[p[0]+(q[0]-p[0])*a/(a-b),p[1]+(q[1]-p[1])*a/(a-b)]]:[])];
   });
 }
-// Positive-area contact with the storage rectangle is required.
-function bayConnected(poly,b,inset=0){
-  for(const [n,h] of [[[-1,0],-b.x0-inset],[[1,0],b.x1-inset],
-                       [[0,-1],-b.y0-inset],[[0,1],b.y1-inset]])
-    poly=clipPlane(poly,n,h);
+// Positive-area contact with each convex storage footprint is required.
+function bayConnected(poly,region){
+  for(let i=0;i<region.length;i++){
+    const a=region[i],b=region[(i+1)%region.length],v=sub(b,a),n=[v[1],-v[0]];
+    poly=clipPlane(poly,n,dot(a,n));
+  }
   return Math.abs(area(poly))>1e-6;
 }
 function supportProfile(points){
@@ -244,14 +245,13 @@ function previewModel(boot,candidate,dims,electronics){
     let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
     let pcb=inner?inset(2.5):null;
     if(inner&&pcb){
-      const bb=storageBounds(electronics,e);
-      const rect=n=>[[bb.x0+n,bb.y0+n],[bb.x1-n,bb.y0+n],[bb.x1-n,bb.y1-n],[bb.x0+n,bb.y1-n]];
-      const connected=bayConnected(inner,bb)&&bayConnected(pcb,bb,.5);
-      const profile=connected&&supportProfile([...inner,...rect(0)]);
+      const regions=storageRegions(electronics,e),pcbRegions=storageRegions(electronics,e,.5);
+      const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
+      const profile=connected&&supportProfile([...inner,...regions.flat()]);
       const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
       const volume=boot.build_volume||[180,180,180];
       if(!designed||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
-        base.some(p=>!inside(p,designed))||[...pcb,...rect(.5)].some(p=>!inside(p,profile)))
+        base.some(p=>!inside(p,designed))||[...pcb,...pcbRegions.flat()].some(p=>!inside(p,profile)))
         warnings.push("電池・マイコンの収容領域が許容外");
       else {right=designed;inner=profile;}
     }

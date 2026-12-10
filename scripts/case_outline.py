@@ -97,15 +97,14 @@ def case_plan(parts, axis, d, e, case, wall=2):
     battery = rectangle(e["battery"], bw, -bl/2, bl/2)
     w, length, _ = e["bmp_board_mm"]
     controller = rectangle(e["controller"], w, -.08, length, .5)
-    x0, y0, x1, y1 = battery.union(controller).bounds
-    bay = box(x0, y0, x1, y1)
-    # The cavity is convex, so only the convex hull of the required points
-    # matters here. Retain the connected, non-convex PCB union separately.
-    if inner.intersection(bay).area <= 1e-6:
-        raise ValueError("electronic extension disconnected from case")
+    # Reserve separated parts individually, not their shared bounding box.
+    regions = (battery, controller)
+    for region in regions:
+        if inner.intersection(region).area <= 1e-6:
+            raise ValueError("electronic extension disconnected from case")
+        pcb = extend_region(pcb, region.buffer(-.5, join_style=2))
     inner = support_profile(MultiPoint([*inner.exterior.coords[:-1],
-                                        *bay.exterior.coords[:-1]]).convex_hull)
-    pcb = extend_region(pcb, box(x0+.5, y0+.5, x1-.5, y1-.5))
+        *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull)
     outer = round_offset(inner, wall)
     if base.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
         raise ValueError("case profile does not contain required geometry")

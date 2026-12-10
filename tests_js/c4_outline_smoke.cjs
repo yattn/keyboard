@@ -52,20 +52,20 @@ const cases = [
     true
   ],
   [
-    "inside boundary",
+    "disconnected battery",
     {},
     {
       "x": -60
     },
-    true
+    false
   ],
   [
-    "near printer limit",
+    "disconnected battery further out",
     {},
     {
       "x": -61
     },
-    true
+    false
   ],
   [
     "outside boundary",
