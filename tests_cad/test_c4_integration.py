@@ -115,6 +115,9 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(cell,pcb),0)
             self.assertAlmostEqual(volume_intersection(cell,shapes[f"c4-{side}-bottom"]),0)
             self.assertAlmostEqual(volume_intersection(cell,lid),0)
+            usb = shapes[f"c4-{side}-ref-usb-access"]
+            for kind in ("bottom", "plate", "lid", "ref-pcb", "ref-caps", "ref-power-switch"):
+                self.assertAlmostEqual(volume_intersection(usb, shapes[f"c4-{side}-{kind}"]), 0)
         fpc = shapes["c4-right-ref-fpc-entry"]
         for kind in ("bottom","plate","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)

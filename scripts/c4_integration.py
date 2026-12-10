@@ -207,7 +207,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
                   "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
                   "hatch": battery_pose*box_at(0, 0, bw, bl, deck_z, deck_top),
                   "lid": lid}
-    return revised, revised_deck, references, {
+    return revised, revised_deck, references, removal, {
         "header_count": 26, "top_pin_conflicts": 0,
         "battery_lid_gap_mm": round(deck_top-thickness-floor-bh, 6),
         "battery_cradle_added_mm3": cradle_added,
@@ -278,7 +278,7 @@ def fit_board(pcb, keys, pins, trial, pcb_bottom, pcb_top, s):
     return check_solid(board,None,s)
 
 
-def trial_controls(side, axis, trial, bottom, deck, refs, outside, pcb_bottom, pcb_top, s, sphere=None):
+def trial_controls(side, axis, trial, bottom, deck, refs, outside, cavity, floor, pcb_bottom, pcb_top, s, sphere=None):
     """Check the provisional switch and FPC entry, not electrical footprints."""
     x = trial["power_switch_x_mm"]
     if side == "left":
@@ -302,6 +302,11 @@ def trial_controls(side, axis, trial, bottom, deck, refs, outside, pcb_bottom, p
         for obstacle in obstacles:
             empty(item, obstacle, "power switch clearance obstructed")
         empty(item, deck, "power switch meets plate")
+    if access.bounding_box().min.Z <= floor:
+        raise ValueError("power switch access meets floor")
+    inside = access & cavity
+    if inside is not None:
+        empty(inside, bottom, "power switch opening cuts internal support")
     if volume_intersection(bottom, access) <= 1e-6:
         raise ValueError("power switch access does not reach wall")
     check_usb_exit(outside, Pos(x,-y,0), aw, 10, pcb_bottom-.1-ah, pcb_bottom-.1)
@@ -458,7 +463,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             empty(bottom, sphere, "ball intersects bottom")
         check_solid(deck, expected_deck, s)
         check_solid(bottom, expected, s)
-        bottom, deck, references, placement = electronics(
+        bottom, deck, references, removal, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             bottom, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
             unit if side == "right" else None)
@@ -469,15 +474,29 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         empty(deck, bottom, "top and bottom overlap")
         bottom, deck = trial_fastening(side, axis, keys, trial, bottom, deck, references, outside, floor, pcb_bottom, pcb_top, h, d["key"], s,
                                        unit if side == "right" else None, sphere if side == "right" else None)
-        bottom = trial_controls(side, axis, trial, bottom, deck, references, outside, pcb_bottom, pcb_top, s,
+        bottom = trial_controls(side, axis, trial, bottom, deck, references, outside, cavity, floor, pcb_bottom, pcb_top, s,
                                 sphere if side == "right" else None)
-        result[f"c4-{side}-lid"] = check_solid(references.pop("lid"), (bw+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"]))*(bl+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"]))*trial["lid_thickness_mm"], s)
+        lid = references.pop("lid")
+        lid_width = bw+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"])
+        lid_length = bl+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"])
+        result[f"c4-{side}-lid"] = check_solid(lid, lid_width*lid_length*trial["lid_thickness_mm"], s)
+        caps = Compound(children=[
+            Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
+            for key in keys
+        ])
+        # Recheck service paths after all ribs, bosses and openings exist.
+        # The lid is removed during the straight upward cell-access check.
+        for obstacle in (bottom, deck, references["pcb"], caps, references["power-switch"]):
+            empty(removal, obstacle, "final battery removal path obstructed")
+        if side == "right":
+            empty(removal, references["fpc-entry"], "battery removal meets FPC entry")
+        for obstacle in (bottom, deck, lid, caps, references["pcb"], references["power-switch"]):
+            empty(references["usb-access"], obstacle, "final USB insertion path obstructed")
+        lid_lift = pose*box_at(0, 0, lid_width, lid_length, h-trial["lid_thickness_mm"], h+d["key"])
+        empty(lid_lift, caps, "lid removal meets keycaps")
         if include_references:
             result[f"c4-{side}-fit-board"] = fit_board(references["pcb"], keys, references["top-pins"], trial, pcb_bottom, pcb_top, s)
-            references["caps"] = Compound(children=[
-                Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
-                for key in keys
-            ])
+            references["caps"] = caps
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":
