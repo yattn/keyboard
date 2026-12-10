@@ -3,7 +3,7 @@ import argparse
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import hypot, radians, sin, sqrt
+from math import hypot, radians, sqrt
 from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
@@ -35,7 +35,7 @@ def empty(a, b, reason):
         raise ValueError(reason)
 
 
-def window(ball, radius, bounds, z0, z1):
+def window(ball, radius, bounds, z0, z1, web):
     """Connected circular ball clearance and rectangular sensor-side relief."""
     h = z1-z0
     center = (z0+z1)/2
@@ -43,6 +43,8 @@ def window(ball, radius, bounds, z0, z1):
     if bounds is None:
         return circle
     x0, x1, y0, y1 = bounds
+    # Merge the relief with the ball opening instead of leaving a fragile sliver.
+    x0 = min(x0, radius-web)
     slot = Pos(ball.x+(x0+x1)/2, -ball.y+(y0+y1)/2, center)*Box(x1-x0, y1-y0, h)
     return circle + slot
 
@@ -212,7 +214,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
         "usb_opening_volume_mm3": usb_cut_volume,
         "battery_opening_volume_mm3": hatch_cut_volume,
         "battery_lid_recess_volume_mm3": recess_volume,
-        "cell_removal_verified": False,  # loaded holder is only an envelope
+        "cell_removal_verified": False,  # dummy cell only; actual contacts and extraction are untested
         "nominal_clearance_pass": True
     }
 
@@ -365,8 +367,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     pcb_bounds = section_bounds(pcb_bottom,pcb_top)
     distance = max(0, g["ball_center_z"]-pcb_top, pcb_bottom-g["ball_center_z"])
     pcb_radius = sqrt(max(0,(diameter/2)**2-distance**2))+.5
-    deck_cut = window(ball, diameter/2+.5, deck_bounds, deck_z-1, h+1)
-    pcb_cut = window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top)
+    deck_cut = window(ball, diameter/2+.5, deck_bounds, deck_z-1, h+1, s.web)
+    pcb_cut = window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top, s.web)
     slab = Pos(ball.x, -ball.y, (pcb_top+pcb_bottom)/2)*Box(100, 100, pcb_top-pcb_bottom)
     for object_ in (unit, sphere):
         if ((object_ & slab) - pcb_cut).volume > 1e-6:
