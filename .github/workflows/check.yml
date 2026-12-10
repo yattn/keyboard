@@ -60,8 +60,8 @@ jobs:
             test -s "generated/orbit-support/seat-${diameter}mm.stl"
             test -s "generated/orbit-support/seat-${diameter}mm.step"
           done
-          test -s generated/orbit-support/orbit40-integrated-56deg.stl
-          test -s generated/orbit-support/orbit40-integrated-56deg.step
+          test -s generated/orbit-support/orbit40-integrated.stl
+          test -s generated/orbit-support/orbit40-integrated.step
       - name: Generate C4 integration
         env:
           CAD_SHAPE: ${{ inputs.shape }}

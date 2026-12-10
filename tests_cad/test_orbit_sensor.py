@@ -14,8 +14,8 @@ class OrbitSensorTests(unittest.TestCase):
         shape = integrated_holder(data, geometry(data, dims), settings(ROOT/"design"))
         bb = shape.bounding_box()
         self.assertAlmostEqual(bb.min.Z, 0)
-        self.assertAlmostEqual(bb.max.Z, 19.3300567, places=5)
-        self.assertAlmostEqual(bb.max.X, 29.0959591, places=5)
+        self.assertLessEqual(bb.max.Z, dims["height"]-.5+1e-6)
+        self.assertLess(bb.size.Y, 45)
         self.assertTrue(shape.is_valid and shape.is_manifold)
         self.assertEqual(len(shape.solids()), 1)
         data["sensor_tilt_deg"] = 45

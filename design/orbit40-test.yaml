@@ -1,6 +1,5 @@
 # 40mm球の56°一体型保持部と支持球の公差試験片。実測前の寸法は暫定。
 ball_diameter_mm: 40
-outer_diameter_mm: 45
 support_ball_diameter_mm: 3
 support_seat_diameter_mm: 3.2
 # 同じ止まり穴深さ・印刷方向で公差を比較する。
@@ -10,8 +9,8 @@ support_center_above_rim_mm: 0.4
 sphere_clearance_at_rim_mm: 0.8
 min_web_mm: 1
 
-# 一体型傾斜試作。56°は実物で動作した現行候補であり、固定要件ではない。
+# 低背化試作。58.5°は短縮した保持部の床・上面離隔から選んだ候補。
 # 光学距離ではなくホルダー天面と球面の仮の距離。
-sensor_tilt_deg: 56
+sensor_tilt_deg: 58.5
 sensor_roof_gap_mm: 2
 sensor_case_floor_mm: 1.2

@@ -1,17 +1,18 @@
-"""Fit-tested tilted sensor holder and bearing-seat test parts."""
+"""Three-point support and inclined sensor holder fit-test parts."""
 import argparse
 from math import cos, sin, pi, radians
 from pathlib import Path
 
-from build123d import Box, Cylinder, Pos, Rot, Sphere
+from build123d import Box, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
+from shapely.geometry import MultiPoint
 
 from scripts.layout import ROOT, number, read_yaml
 from scripts.candidate import default_shape
-from scripts.orbit_support import geometry, ring, seat_coupon, coupon_diameters, seat_name
+from scripts.orbit_support import geometry, seats, seat_post, seat_coupon, coupon_diameters, seat_name
 from scripts.plate import check_solid, save, settings
 
 
-def holder_parts():
+def holder_parts(web):
     """Shared blank and stepped clearances in the optical coordinate system."""
     # x: cross-slot, y: insertion, z: optical axis. Both insertion ends open.
     # Common reference recesses: 2.8mm, 2.5mm, 7.8mm, aperture 5x12mm.
@@ -19,51 +20,70 @@ def holder_parts():
     def block(x0, x1, y0, y1, z0, z1):
         return Pos((x0+x1)/2, (y0+y1)/2, (z0+z1)/2)*Box(x1-x0, y1-y0, z1-z0)
 
-    return block(-7, 8.2, -8, 8, 0, 7.7), (
-        block(-8, 6.7, -9, 9, 1.2, 4.0),
-        block(-3.9, 3.9, -9, 9, 4.0, 6.5),
+    # Module is 14x8 mm. The 12mm aperture plus one web at each end
+    # determines length; the fit-tested cross-section is unchanged.
+    half = 6 + web
+    return block(-7, 8.2, -half, half, 0, 7.7), (
+        block(-8, 6.7, -half-1, half+1, 1.2, 4.0),
+        block(-3.9, 3.9, -half-1, half+1, 4.0, 6.5),
         block(-2.5, 2.5, -6, 6, 6.5, 8.7),
     )
 
 
 def integrated_holder(data, g, s):
-    """One-piece angled ring/holder, dry-fit prototype; +X points to PALM."""
+    """Direct three-point posts and a sloped sensor support, fused to the floor."""
     angle = number(data["sensor_tilt_deg"], "sensor tilt", True)
     gap = number(data["sensor_roof_gap_mm"], "roof gap", True)
     floor = number(data["sensor_case_floor_mm"], "floor", True)
-    case_height = g["case_height"]
+    if not 0 < angle < 90:
+        raise ValueError("invalid sensor tilt")
     a = radians(angle)
     radius = g["radius"]
     distance = radius + gap
-    place = (Pos(distance*sin(a), 0, g["ball_center_z"]-distance*cos(a))
-             * Rot(Z=-90) * Rot(X=angle) * Pos(0, 0, -7.7))
-    blank, cuts = holder_parts()
+    blank, cuts = holder_parts(s.web)
+    local = blank.bounding_box()
+    thickness = local.size.Z
+    zc = g["ball_center_z"]
+    place = (Pos(distance*sin(a), 0, zc-distance*cos(a))
+             * Rot(Z=-90) * Rot(X=angle) * Pos(0, 0, -thickness))
     blank = place * blank
     bb = blank.bounding_box()
-    if bb.min.Z < floor+.5-1e-6 or bb.max.Z > case_height-.5+1e-6:
+    if bb.min.Z < floor+.5-1e-6 or bb.max.Z > g["case_height"]-.5+1e-6:
         raise ValueError("sensor holder exceeds provisional case clearance")
-    base = Pos(0, 0, g["height"]/2)*ring(g, s)
-    overlap = (base & blank).volume
-    if overlap <= 0:
-        raise ValueError("holder must join ring")
-    expected = base.volume + blank.volume - overlap
-    shape = base + blank
+
+    # Support the inclined underside all the way to the common floor; 0.2mm
+    # Boolean overlap lies inside the existing solid 1.2mm holder floor.
+    x0 = (distance+thickness)*sin(a)+local.min.Y*cos(a)
+    x1 = (distance+thickness)*sin(a)+local.max.Y*cos(a)
+    z0 = zc-(distance+thickness)*cos(a)+local.min.Y*sin(a)
+    z1 = zc-(distance+thickness)*cos(a)+local.max.Y*sin(a)
+    y0, y1 = -local.max.X, -local.min.X
+    wedge = extrude(Face(Wire.make_polygon(
+        [(x0,y1,0),(x1,y1,0),(x1,y1,z1+.2),(x0,y1,z0+.2)], close=True)),
+        amount=y1-y0, dir=(0,-1,0))
+    # This thin common base is needed for the standalone print only. In the
+    # assembled case it is inside the existing bottom, not a second floor.
+    r = g["post_radius"]/cos(pi/20)
+    points = [(x+r*cos(i*pi/10),y+r*sin(i*pi/10))
+              for x,y in seats(g) for i in range(20)]
+    points += [(x,y) for x in (x0,x1) for y in (y0,y1)]
+    outline = MultiPoint(points).convex_hull
+    base = extrude(Face(Wire.make_polygon([(x,y,0) for x,y in outline.exterior.coords[:-1]],
+                                         close=True)), amount=floor, dir=(0,0,1))
+    posts = [seat_post(g,x,y) for x,y in seats(g)]
+    shape = base + wedge + blank
+    for post in posts:
+        shape += post
     for cut in cuts:
-        cut = place * cut
-        expected -= (shape & cut).volume
-        shape -= cut
-    shape = check_solid(shape, expected, s)
-    # Preserve the bearing seat walls; the unit is fused to the case floor.
+        shape -= place*cut
+    shape = check_solid(shape, None, s)
     def clear(other):
         if (shape & other).volume > 1e-6:
             raise ValueError("sphere interference")
-    clear(Pos(0, 0, g["ball_center_z"])*Sphere(radius))
-    for i in range(3):
-        a = i*2*pi/3
-        x, y = g["contact_r"]*cos(a), g["contact_r"]*sin(a)
+    clear(Pos(0, 0, zc)*Sphere(radius))
+    for (x,y), post in zip(seats(g), posts):
         clear(Pos(x, y, g["contact_z"])*Sphere(g["bearing"]))
-        guard = Pos(x, y, g["height"]-g["depth"]/2)*Cylinder(g["pocket"]+data["min_web_mm"], g["depth"])
-        if ((base & guard) - shape).volume > 1e-6:
+        if (post-shape).volume > 1e-6:
             raise ValueError("bearing seat wall reduced")
     return shape
 
@@ -77,7 +97,7 @@ def main():
     g, s = geometry(data, default_shape(args.design)["dimensions"]), settings(args.design)
     for diameter in coupon_diameters(data, g):
         save(seat_coupon(g, diameter, s), args.output/seat_name(diameter))
-    save(integrated_holder(data, g, s), args.output/"orbit40-integrated-56deg")
+    save(integrated_holder(data, g, s), args.output/"orbit40-integrated")
 
 
 if __name__ == "__main__":

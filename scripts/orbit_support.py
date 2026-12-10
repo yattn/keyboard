@@ -11,7 +11,6 @@ def geometry(data, dimensions):
     def get(k):
         return number(data[k], k, True)
     r = get("ball_diameter_mm") / 2
-    outer = get("outer_diameter_mm") / 2
     bearing = get("support_ball_diameter_mm") / 2
     pocket = get("support_seat_diameter_mm") / 2
     a = radians(get("support_angle_below_equator_deg"))
@@ -29,35 +28,33 @@ def geometry(data, dimensions):
     height = contact_z - exposure
     floor = contact_z - bearing
     depth = height - floor
-    if not 0 < height < zc or floor < web:
+    if not 0 < height < zc or floor < data["sensor_case_floor_mm"] + web:
         raise ValueError("invalid seat floor or rim height")
     # Largest sphere section in the body occurs at the upper rim.
     opening = sqrt(max(0, r*r - (zc-height)**2)) + sphere_gap
-    if contact_r - pocket - opening < web or outer-contact_r-pocket < web:
+    if contact_r - pocket - opening < web:
         raise ValueError("insufficient material around support seat")
-    if sqrt(3)*contact_r-2*pocket < web:
+    if sqrt(3)*contact_r-2*(pocket+web) <= 0:
         raise ValueError("support holes too close")
-    return dict(outer=outer, bearing=bearing, pocket=pocket, opening=opening,
+    return dict(bearing=bearing, pocket=pocket, post_radius=pocket+web, opening=opening,
                 height=height, depth=depth, contact_r=contact_r,
                 contact_z=contact_z, ball_center_z=zc, radius=r, case_height=case_height)
 
 
-def ring(g, s):
-    outer, opening, height = (g[k] for k in ("outer", "opening", "height"))
-    result = Cylinder(outer, height) - Cylinder(opening, height+2)
-    expected = pi*(outer**2-opening**2)*height
-    for i in range(3):
-        a = 2*pi*i/3
-        x, y = g["contact_r"]*cos(a), g["contact_r"]*sin(a)
-        # Open blind pocket. A 3mm sphere sits on its floor; adhesive retention
-        # and actual printed fit are evaluated separately.
-        result -= Pos(x, y, height/2-g["depth"]/2+.5) * Cylinder(g["pocket"], g["depth"]+1)
-        expected -= pi*g["pocket"]**2*g["depth"]
-    return check_solid(result, expected, s)
+def seats(g):
+    """Centres of the three bearing seats in the assembly plane."""
+    return [(g["contact_r"]*cos(i*2*pi/3), g["contact_r"]*sin(i*2*pi/3)) for i in range(3)]
+
+
+def seat_post(g, x, y):
+    """A support post with a blind pocket, joined directly to the case floor."""
+    h, depth = g["height"], g["depth"]
+    return (Pos(x, y, h/2)*Cylinder(g["post_radius"], h)
+            - Pos(x, y, h-depth/2+.5)*Cylinder(g["pocket"], depth+1))
 
 
 def seat_coupon(g, diameter, s):
-    """Match ring height, pocket depth and upward-facing print orientation."""
+    """Match post height, pocket depth and upward-facing print orientation."""
     radius = number(diameter, "coupon seat diameter", True) / 2
     height, depth = g["height"], g["depth"]
     width = 8

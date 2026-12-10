@@ -3,7 +3,7 @@ from math import hypot, sqrt, pi
 
 from scripts.layout import ROOT, read_yaml
 from scripts.candidate import default_shape
-from scripts.orbit_support import geometry, ring, seat_coupon, coupon_diameters, seat_name
+from scripts.orbit_support import geometry, seats, seat_post, seat_coupon, coupon_diameters, seat_name
 from scripts.plate import settings
 
 
@@ -17,15 +17,16 @@ class OrbitSupportTests(unittest.TestCase):
         self.assertAlmostEqual(g["depth"], 1.1)
         self.assertGreater(g["contact_r"]-g["pocket"]-g["opening"], 1)
         self.assertGreater(g["opening"]-sqrt(20**2-(g["ball_center_z"]-g["height"])**2), .79)
-        shape = ring(g, settings(design))
-        self.assertTrue(shape.is_valid)
-        self.assertTrue(shape.is_manifold)
-        self.assertAlmostEqual(shape.bounding_box().size.X, 45)
-        self.assertAlmostEqual(shape.bounding_box().size.Z, g["height"])
+        for x,y in seats(g):
+            shape = seat_post(g,x,y)
+            self.assertTrue(shape.is_valid and shape.is_manifold)
+            self.assertAlmostEqual(shape.bounding_box().size.X, 2*g["post_radius"])
+            self.assertAlmostEqual(shape.bounding_box().size.Z, g["height"])
+            self.assertAlmostEqual(shape.volume, pi*(g["post_radius"]**2*g["height"]-g["pocket"]**2*g["depth"]))
 
     def test_reject_thin_wall(self):
         data = read_yaml(ROOT/"design/orbit40-test.yaml")
-        data["outer_diameter_mm"] = 27
+        data["min_web_mm"] = 5
         with self.assertRaises(ValueError):
             geometry(data, default_shape(ROOT/"design")["dimensions"])
 

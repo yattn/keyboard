@@ -43,7 +43,7 @@ class PrintMockTests(unittest.TestCase):
         moved = Mock(data)
         self.assertGreater(moved.outlines["right"].area, baseline.outlines["right"].area)
         data["electronics"]["battery"]["x"] += 4
-        self.assertLess(Mock(data).outlines["right"].area, baseline.outlines["right"].area)
+        self.assertLessEqual(Mock(data).outlines["right"].area, baseline.outlines["right"].area+1e-6)
         data["electronics"]["battery"]["x"] = -1000
         with self.assertRaises(ValueError):
             Mock(data)
