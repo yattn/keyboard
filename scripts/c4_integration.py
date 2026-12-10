@@ -1,4 +1,4 @@
-"""C4 enclosure clearance CAD; not release-ready manufacturing geometry."""
+"""C4 mechanical fit-test CAD."""
 import argparse
 import json
 from dataclasses import replace
@@ -83,7 +83,7 @@ def socket_envelopes(p, pcb_bottom, e):
 
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
                 bottom, deck, wall_shape, cavity, outside, web, trial, sphere=None, unit=None):
-    """Nominal envelope checks, not actual PCB or assembly release geometry."""
+    """Check component envelopes and cut access openings."""
     def placement(kind):
         x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
         if side == "left":
@@ -189,8 +189,7 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     empty(lid, battery, "battery meets trial lid")
     empty(removal, revised_deck, "battery removal meets plate")
     revised = bottom-access
-    # Two pairs of short ribs locate the inert AA cylinder laterally. They
-    # do not pretend to retain its ends or electrically insulate terminals.
+    # Two pairs of ribs locate the AA dummy cell laterally.
     cradle_added = 0
     for x in (-cell_length/4,cell_length/4):
         for y in (-(hl+web)/2,(hl+web)/2):
@@ -225,8 +224,7 @@ def trial_fastening(side, axis, keys, trial, bottom, deck, refs, outside, floor,
     depth = trial["screw_pilot_depth_mm"]
     clearance = trial["screw_clearance_mm"]
     head_diameter = trial["screw_head_diameter_mm"]
-    # The post supports the head through the deck and keeps a full web
-    # around the screw shank. Strength is a physical-test condition.
+    # The post supports the screw head through the deck and preserves the web.
     diameter = max(head_diameter, clearance+2*s.web)
     board_clearance = diameter+2*trial["pcb_boss_radial_clearance_mm"]
     if not 0 < pilot < clearance < head_diameter <= diameter < board_clearance or not 0 < depth < height-s.thickness-floor:
@@ -279,7 +277,7 @@ def fit_board(pcb, keys, pins, trial, pcb_bottom, pcb_top, s):
 
 
 def trial_controls(side, axis, trial, bottom, deck, refs, outside, cavity, floor, pcb_bottom, pcb_top, s, sphere=None):
-    """Check the provisional switch and FPC entry, not electrical footprints."""
+    """Check the switch opening and FPC entry envelopes."""
     x = trial["power_switch_x_mm"]
     if side == "left":
         x = axis-x
@@ -346,7 +344,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     sphere = Pos(ball.x, -ball.y, g["ball_center_z"])*Sphere(diameter/2)
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
     deck_z = h-s.thickness
-    # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
     electrical = read_yaml(design/"electronics.yaml")
     e = {**electrical["c4_placement"], **electronics_placement(data)}
     case = read_yaml(design/"case.yaml")
@@ -360,8 +357,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         raise ValueError(f"{rows}x{columns} matrix capacity exceeded")
     pcb_top = h-e["pcb_top_below_plate_mm"]
     pcb_bottom = pcb_top-e["pcb_thickness_mm"]
-    # Reserve the actual section plus 0.5mm trial clearance, not an old
-    # fixed rectangular sensor keepout. The deck allows upward ball removal.
+    # Clearance follows the actual section. The deck allows upward ball removal.
     def section_bounds(lo,hi):
         section = unit & Pos(ball.x,-ball.y,(lo+hi)/2)*Box(100,100,hi-lo)
         if section is None or section.volume <= 1e-6:
@@ -415,8 +411,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         outside = prism(outer, 0, deck_z)
         cavity = prism(inner, floor, deck_z-floor+1)
         pcb = prism(pcb_outline, pcb_bottom, pcb_top-pcb_bottom)
-        # Only the cell removal envelope is reserved; real terminal lands
-        # belong to the later electrical design.
+        # Reserve the upward cell removal envelope.
         p = e["battery"]
         bx, angle = (p["x"], p["angle"]) if side == "right" else (axis-p["x"], -p["angle"])
         pose = Pos(bx, -p["y"], 0)*Rot(Z=-angle)

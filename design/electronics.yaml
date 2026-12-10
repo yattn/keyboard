@@ -1,22 +1,20 @@
-# 採用部品・電気要件はSPEC.md。ここには現行生成で参照する値のみを置く。
-# 片側のスイッチ数の検査に使う暫定マトリクス。実ピン割り当ては未確定。
+# 片側のスイッチ数を検査するマトリクス候補。
 matrix_candidate: {rows: 4, columns: 6}
 
-# 寸法包絡のみ。現物寸法・実装方法は未確定。
-# 配置・回転・コンスルー間隔は design/keyboard-shape.json の electronics が正本。
+# 試作包絡。配置は design/keyboard-shape.json の electronics を参照。
 c4_placement:
   pcb_thickness_mm: 1.6
   pcb_top_below_plate_mm: 5
   # AA/LR6 reference maximum length and diameter. Trial with inert dummy cell.
   battery_cell_mm: [50.5, 14.5]
-  battery_insulation_space_mm: 0.5 # dimensional reserve, not a verified insulating system
+  battery_insulation_space_mm: 0.5 # space for insulation
   battery_opening_mm: [53, 15.5]  # upward removal envelope, provisional clearances
-  battery_hatch_mm: [57, 17] # stock holder footprint reused only as a contact/access space
+  battery_hatch_mm: [57, 17] # access to cell ends
   bmp_board_mm: [17.78, 33, 1.6]
   bmp_top_protrusion_mm: 0.5
   bmp_bottom_protrusion_mm: 3
   usb_receptacle_mm: [9.2, 6.3, 3.2]
-  usb_access_mm: [13, 35, 8]  # 仮プラグ包絡。実プラグ未測定のため既存の挿入検査長を維持
+  usb_access_mm: [13, 35, 8]  # 仮プラグ挿入包絡
   socket_height_mm: 1.95
   peg_projection_mm: 3
   top_pin_projection_mm: 1.4
