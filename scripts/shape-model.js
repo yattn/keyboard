@@ -4,22 +4,21 @@
 
 const designer = typeof module === "undefined" ? root.DesignerModel : require("./designer-model.js");
 const spec = {
-  height: [12, 50, 28, "ケース高さ"],
-  side: [1, 20, 4, "左右の余白"],
-  front: [1, 25, 4, "手前の余白"],
-  back: [1, 25, 4, "奥の余白"],
-  key: [6, 20, 12, "キートップ高さ"],
-  exposure: [4, 55, 16, "ボール露出"],
-  gap: [5, 200, 35, "左右ケースの間隔"],
+  height: [12, 50, "ケース高さ"],
+  side: [1, 20, "左右の余白"],
+  front: [1, 25, "手前の余白"],
+  back: [1, 25, "奥の余白"],
+  key: [6, 20, "キートップ高さ"],
+  exposure: [4, 55, "ボール露出"],
+  gap: [5, 200, "左右ケースの間隔"],
 };
-const defaults = Object.fromEntries(Object.entries(spec).map(([key, [, , value]]) => [key, value]));
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
 function dimensions(input) {
   const out = {};
-  for (const [key, [min, max, value, label]] of Object.entries(spec)) {
-    const n = input?.[key] ?? value;
+  for (const [key, [min, max, label]] of Object.entries(spec)) {
+    const n = input?.[key];
     if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
     out[key] = n;
   }
@@ -323,7 +322,7 @@ function ballOpening(model, lower, upper) {
   return Math.min(ball.width / 2, opening);
 }
 
-const api = { spec, defaults,
+const api = { spec,
   clamp, radians, dimensions, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;

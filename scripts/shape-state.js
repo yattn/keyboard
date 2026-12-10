@@ -16,7 +16,6 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     const full=raw?.version===1;
     if(full&&(!raw.candidate||!raw.dimensions||typeof raw.dimensions!=="object"||Array.isArray(raw.dimensions)))
       throw Error("寸法JSONの形式が違います");
-    if(full&&Object.keys(S.spec).some(k=>!Object.hasOwn(raw.dimensions,k)||raw.dimensions[k]===null))throw Error("寸法項目が不足しています");
     const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible);
     M.repairLegacyThumbPairs(candidate.parts);
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},

@@ -7,8 +7,7 @@ matrix_candidate: {rows: 4, columns: 6}
 c4_placement:
   pcb_thickness_mm: 1.6
   pcb_top_below_plate_mm: 5
-  battery_holder_candidate: torabo-tsuki LP M stock holder
-  # Body outline from the reference PCB; loaded height is a provisional envelope.
+  # torabo-tsuki LP M stock holder: reference PCB outline; loaded height is provisional.
   battery_holder_mm: [57, 17, 16.5]
   battery_bay_mm: [67, 19.4]  # terminal lands plus mounting clearance
   battery_pad_pitch_mm: 61

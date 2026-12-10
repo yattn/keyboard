@@ -36,7 +36,7 @@ function createStudioView(boot, edit) {
     parent.append(row);
   }
 
-  for (const [key, [lo, hi, , label]] of Object.entries(S.spec)) {
+  for (const [key, [lo, hi, label]] of Object.entries(S.spec)) {
     const input = document.createElement("input");
     input.type = "number"; input.min = lo; input.max = hi; input.step = ".1";
     input.dataset.studioDimension = key;
@@ -188,16 +188,15 @@ function createStudioView(boot, edit) {
     $("studio-preview-controls").hidden=mode!=="3d";
     $("studio-info").textContent=mode==="2d"?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。印刷は全キーを出力します。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
-    const matching = Boolean(outlines);
+    const cadMatches = Boolean(outlines && boot.cad_meshes) && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key]);
     model = {...edit.preview()};
     const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));
     const sectionInput=$("studio-section");
     if(showBoxes||!visibleLayer("ref-ball")||!model.ball)sectionInput.checked=false;
     sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ball;
-    $("studio-download-panel").hidden=!boot.cad_meshes||!matching||!Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key]);
+    $("studio-download-panel").hidden=!cadMatches;
     updateMetrics(draft);
     if (mode === "2d") return;
-    const cadMatches = matching && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key]);
 
     $("studio-info").textContent = mode === "cad"
       ? "登録CADは読取専用。設計変更後は再生成が必要です。"
