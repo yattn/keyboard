@@ -93,7 +93,7 @@ class CandidateTests(unittest.TestCase):
         data = default_shape(self.design)
         expected = electronics_placement(data)
         self.assertEqual(expected["battery"], {"x": -47.5, "y": 40, "angle": 90})
-        self.assertEqual(expected["controller"], {"x": -28, "y": 32.5, "angle": 0, "header_gap": 2.5})
+        self.assertEqual(expected["controller"], {"x": -28, "y": 3, "angle": 0, "header_gap": 2.5})
         del data["electronics"]
         self.assertEqual(electronics_placement(data), expected)
         data["electronics"] = copy.deepcopy(expected)

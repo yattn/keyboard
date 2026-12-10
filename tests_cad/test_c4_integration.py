@@ -45,6 +45,9 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(report[side]["outer_area_mm2"], 17793.757379, places=3)
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
+            # The registered USB connector faces the straight rear edge.
+            recess = default_shape(ROOT/"design")["electronics"]["controller"]["y"] - min(y)
+            self.assertAlmostEqual(recess, 3.843175625, places=5)
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
             # Long straight runs, not the tessellation of rounded corners.
@@ -132,7 +135,7 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-hatch"].center().X, x, places=5)
             pins = shapes[f"c4-{side}-ref-top-pins"].solids()
             self.assertAlmostEqual(sum(p.center().Y for p in pins)/26,
-                                   -(32.7+16.52), delta=.001)
+                                   -(data["electronics"]["controller"]["y"]+16.52), delta=.001)
         switches = shapes["c4-left-ref-switches"].solids()
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))
