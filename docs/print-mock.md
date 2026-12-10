@@ -1,6 +1,6 @@
 # 配列確認用の薄肉モック
 
-電子部品を含まない、手の位置・高さ確認用ケース。統合筐体の印刷は [機構試作](c4-integration.md) を参照。
+電子部品を含まない、手の位置・高さ確認用ケース。統合筐体の印刷は [機構試作](https://github.com/yattn/keyboard/blob/main/docs/c4-integration.md) を参照。
 
 ## 生成
 
@@ -11,7 +11,7 @@ mise run mock:env
 mise run mock
 ```
 
-出力は `generated/print-mock/`。別案は `generated/keyboard-shape.json` に置いて `mise run mock:custom`。薄壁版は `mise run mock:fast`。
+出力は `generated/print-mock/`。再生成する場合は出力先を空にする。別案は `generated/keyboard-shape.json` に置いて `mise run mock:custom`。薄壁版は `mise run mock:fast`。
 
 ## 印刷
 

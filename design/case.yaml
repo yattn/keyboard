@@ -1,9 +1,9 @@
-# A1 miniの造形範囲。固定構造などの設計要求はSPEC.mdで管理する。
+# A1 miniの造形範囲。
 printer_build_volume_mm: [180, 180, 180]
 # 共通JSONの座標系。鏡映は x -> mirror_axis_mm - x。物理的な左右間隔とは別。
 mirror_axis_mm: 95.25
 
-# 配列試作専用。完成機プレートの仕様ではない。
+# MXプレートと公差試験片。
 prototype_plate:
   thickness_mm: 1.5
   switch_cutout_mm: 14.0  # テスト片の初回評価に基づく暫定値
@@ -13,9 +13,9 @@ prototype_plate:
   marker_width_mm: 1
   marker_depth_mm: 0.3
 
-# PCB製作前の機構試作。ネジと印刷公差は現物確認で決める。
+# 機構試作寸法。
 mechanical_trial:
-  wall_mm: 2 # 初回試作用の公称側壁厚。強度の下限ではない
+  wall_mm: 2
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
   fastener_xy_mm: [[-22, 8], [92, 4.5], [-7, 105], [85, 97]] # 右側、左は鏡映
   screw_clearance_mm: 2.2
@@ -32,7 +32,7 @@ mechanical_trial:
   power_switch_x_mm: 18.5
   power_switch_body_y_mm: 1.35 # rear face, y increases toward the user
   power_switch_body_mm: [9.5, 3.9, 3.7]
-  power_switch_access_mm: [7, 4.5] # provisional fingernail access, not verified ergonomics
+  power_switch_access_mm: [7, 4.5] # fingernail access envelope
   # Right-only GT-F0501SR10-06S1101, top-side, cable toward sensor window.
   fpc_connector_xy_mm: [52, 76]
   fpc_connector_service_mm: [5.2, 3.8, 3] # body and provisional latch-opening clearance

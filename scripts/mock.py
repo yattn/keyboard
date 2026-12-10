@@ -124,8 +124,7 @@ class Mock:
         # bounds all radii above the lip; the cone must be outside that tangent.
         require(slope >= (self.ball_z-self.seat_z)/self.seat and slope <= 1,
                 "ball cone would intersect sphere or exceed 45 degree print slope")
-        # For CAD-compatible C4 margins use exactly the production clearance footprint.
-        # Other exploratory mock dimensions retain the original generic envelope.
+        # Use the integrated CAD outline when its margin constraints are met.
         if d["side"] == d["front"] == d["back"] and d["side"] > (case["mechanical_trial"]["wall_mm"]+case["mechanical_trial"]["pcb_edge_clearance_mm"]):
             parts, _ = validate_shape(data, design)
             e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}

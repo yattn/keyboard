@@ -1,4 +1,4 @@
-# 40mm球の一体型支持部・センサー保持部と支持球の公差試験片。実測前の寸法は暫定。
+# 40mm球支持・センサー保持部の試作寸法。
 ball_diameter_mm: 40
 support_ball_diameter_mm: 3
 support_seat_diameter_mm: 3.2
@@ -9,8 +9,6 @@ support_center_above_rim_mm: 0.4
 sphere_clearance_at_rim_mm: 0.8
 min_web_mm: 1
 
-# 低背化試作。58.5°は短縮した保持部の床・上面離隔から選んだ候補。
-# 光学距離ではなくホルダー天面と球面の仮の距離。
-sensor_tilt_deg: 58.5
-sensor_roof_gap_mm: 2
+sensor_tilt_deg: 58.5 # 床・上面の離隔を確保
+sensor_roof_gap_mm: 2 # 保持部天面と球面の距離（光学距離ではない）
 sensor_case_floor_mm: 1.2

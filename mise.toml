@@ -36,7 +36,7 @@ description = "試作案JSONを検証"
 run = "sh scripts/run-container.sh python -m scripts.candidate validate"
 
 [tasks."cad:trial"]
-description = "試作案JSONからSTL/STEPを生成（正式設計は変更しない）"
+description = "試作案JSONから配列プレートを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/keyboard-shape.json"
 
 [tasks."cad:orbit-support"]
@@ -60,7 +60,7 @@ description = "側壁0.9mmの実験用STLを生成（標準案は維持）"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh python -m scripts.mock --profile fast"
 
 [tasks."cad:c4-integration"]
-description = "C4筐体の収容確認用CADを生成（製造用ではない）"
+description = "C4の機構試作CADを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"
 
 [tasks.pages]
