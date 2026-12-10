@@ -101,7 +101,7 @@ class C4IntegrationTests(unittest.TestCase):
                 land = Pos(x+.9, -y, 14.2)*Box(.15, .15, 1.6)
                 self.assertAlmostEqual(volume_intersection(pcb, land), land.volume)
         fpc = shapes["c4-right-ref-fpc-entry"]
-        for kind in ("bottom","plate","ref-pcb","ref-switches","ref-top-pins"):
+        for kind in ("bottom","plate","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):
