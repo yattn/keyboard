@@ -1,6 +1,6 @@
 # 筐体の設計と印刷
 
-[標準JSON](../design/keyboard-shape.json) と [case.yaml](../design/case.yaml)、[electronics.yaml](../design/electronics.yaml) を寸法の正本とする。現在の出力は無通電の機構試作用。
+[標準JSON](../design/keyboard-shape.json) と [case.yaml](../design/case.yaml)、[electronics.yaml](../design/electronics.yaml) を寸法の正本とする。現在の出力は無通電の機構試作用。M2ネジを使う現行試作は [SPEC.md](../SPEC.md) の REQ-027 に未適合のため、最終筐体の組立構造には使用しない。
 
 ## 印刷と組立
 
