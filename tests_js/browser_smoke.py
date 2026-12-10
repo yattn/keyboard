@@ -10,7 +10,7 @@ try {
   function check(ok, name) { if (!ok) throw Error(name); }
   check(document.querySelectorAll("#parts button").length === 44, "initial parts");
   check($("props").hidden && !$("selectionHint").hidden, "empty inspector");
-  check(base.name==="Prototype C4 - standard 1.5U PALM"&&part("R_BALL").diameter===40,"default C");
+  check(base.name==="キーボード設計"&&part("R_BALL").diameter===40,"default C");
   check(M.counterpart(data.parts,part("L_T2")).id==="R_T0","inner thumb pair");
   check(M.counterpart(data.parts,part("L_T1")).id==="R_T1","middle thumb pair");
   check(!M.counterpart(data.parts,part("L_T0"))&&!M.counterpart(data.parts,part("R_BALL")),"independent thumb and ball");

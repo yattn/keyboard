@@ -39,19 +39,10 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(by_id["L_T1"]["pair"], by_id["R_T1"]["pair"])
         self.assertNotEqual(by_id["L_T1"]["pair"], by_id["L_T2"]["pair"])
 
-    def test_orbit_trials_and_compatibility(self):
-        a = json.loads((ROOT / "trials/ergonomic-A.json").read_text(encoding="utf-8"))
-        b = json.loads((ROOT / "trials/orbit40-B.json").read_text(encoding="utf-8"))
-        self.assertEqual(a["revision"], revision(self.design))
+    def test_revision_compatibility(self):
         self.assertIn("a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f", compatible_revisions(self.design))
-        self.assertIn("30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215", compatible_revisions(self.design))
-        legacy = dict(b, revision="30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215")
-        self.assertEqual(validate_candidate(legacy, self.design), validate_candidate(b, self.design))
-        self.assertEqual(b["revision"], revision(self.design))
-        self.assertEqual(validate_candidate(a, self.design)[1], 34)
-        self.assertEqual(validate_candidate(b, self.design)[1], 40)
-        self.assertEqual([p for p in a["parts"] if p["kind"] != "ball"],
-                         [p for p in b["parts"] if p["kind"] != "ball"])
+        legacy = dict(self.data, revision="30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215")
+        self.assertEqual(validate_candidate(legacy, self.design), validate_candidate(self.data, self.design))
 
     def test_default_c4(self):
         raw = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
@@ -65,10 +56,6 @@ class CandidateTests(unittest.TestCase):
         self.assertNotIn("palm_caps", raw)
         self.assertEqual(d["height"] + d["exposure"] - diameter, 5)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
-        c3 = json.loads((ROOT / "trials/fan-C3.json").read_text(encoding="utf-8"))
-        validate_candidate(c3["candidate"], self.design)
-        self.assertEqual([p for p in raw["candidate"]["parts"] if p["kind"] != "palm"],
-                         [p for p in c3["candidate"]["parts"] if p["kind"] != "palm"])
         palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
         self.assertEqual([(p["x"], p["y"], p["width"], p["height"], p["angle"]) for p in palms],
                          [(8, 83.5, 27.525, 18, 0), (87.25, 83.5, 27.525, 18, 0)])
@@ -120,7 +107,7 @@ class CandidateTests(unittest.TestCase):
             validate_shape(data, self.design)
 
     def test_common_shape_input(self):
-        path = ROOT / 'trials/balanced-C.json'
+        path = ROOT / 'trials/fan-C4.json'
         raw = json.loads(path.read_text())
         self.assertEqual(load_candidate(path, self.design), validate_candidate(raw['candidate'], self.design))
         with tempfile.TemporaryDirectory() as tmp:
@@ -171,4 +158,6 @@ class CandidateTests(unittest.TestCase):
             self.assertNotIn("__MODEL_JS__", s)
             self.assertNotIn("__UI_JS__", s)
             self.assertIn("application/json", s)
-            self.assertIn("Prototype C4 - standard 1.5U PALM", s)
+            self.assertIn(json.dumps("キーボード設計", ensure_ascii=True), s)
+            self.assertNotIn('id="studio-trial"', s)
+            self.assertNotIn('"trials":', s)

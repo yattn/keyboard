@@ -29,6 +29,7 @@ class PrintMockTests(unittest.TestCase):
                 mesh = trimesh.load_mesh(out/(name+".stl"))
                 self.assertTrue(mesh.is_watertight and mesh.is_winding_consistent)
                 self.assertTrue(np.all(mesh.extents <= 180.001))
+                np.testing.assert_allclose(mesh.extents, [166.286, 116.743, 20], atol=.002)
                 self.assertAlmostEqual(mesh.bounds[0, 2], 0, places=6)
             self.assertEqual(report["parts"]["shell-left"]["size_mm"], report["parts"]["shell-right"]["size_mm"])
             with self.assertRaisesRegex(ValueError, "empty"):
@@ -76,15 +77,6 @@ class PrintMockTests(unittest.TestCase):
             self.assertLess(b["total_volume_mm3"], a["total_volume_mm3"])
         with self.assertRaisesRegex(ValueError, "profile"):
             Mock(self.data, profile="unknown")
-
-    def test_previous_c3(self):
-        data = json.loads((ROOT/"trials/fan-C3.json").read_text())
-        model = Mock(data)
-        for side in ("left", "right"):
-            mesh = model.shell(side)
-            self.assertTrue(mesh.is_watertight)
-            np.testing.assert_allclose(mesh.extents, [166.286, 116.743, 20], atol=.002)
-        self.assertTrue(all(p["cap"] == "1.5U" for p in model.parts if p["kind"] == "palm"))
 
     def test_reject_bad_geometry(self):
         data = copy.deepcopy(self.data)

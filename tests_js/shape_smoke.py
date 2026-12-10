@@ -17,11 +17,10 @@ try{
  const check=(ok,label)=>{if(!ok)throw Error(label)};
  const view=name=>document.querySelector('[data-studio-view="'+name+'"]').click();
  const field=(key,n)=>{const el=document.querySelector('[data-studio-dimension="'+key+'"]');el.value=n;el.dispatchEvent(new Event("change"))};
- const trial=id=>{$("studio-trial").value=id;$("studio-trial").dispatchEvent(new Event("change"))};
  view("3d");
  const gpu=Boolean(studio.viewer);
  check(gpu===__EXPECT_WEBGL__,"renderer");
- check(data.name==="Prototype C4 - standard 1.5U PALM"&&data.parts.length===44&&studio.model.ball.diameter===40,"trial C4");
+ check(data.name==="キーボード設計"&&data.parts.length===44&&studio.model.ball.diameter===40,"trial C4");
  check(dimensions.height===20&&studio.model.ballBottom===5,"default dimensions");
  const original=JSON.stringify(data.parts);
  const symmetry=()=>{const [l,r]=studio.model.halves;check(Math.abs(l.width-r.width)<1e-8&&Math.abs(l.depth-r.depth)<1e-8,"symmetric dimensions")};
@@ -47,9 +46,10 @@ try{
   $("studio-section").click();check(viewer.halves[0].side==="right"&&viewer.renderer.clippingPlanes.length===1,"section");
   $("studio-section").click();check(viewer.halves[0].side==="left"&&viewer.renderer.clippingPlanes.length===0,"return from section");
  }else{check($("studio-canvas").hidden&&$("studio-status").textContent.includes("WebGL"),"fallback");view("2d");check(!$("stage").hidden,"2D fallback usable")}
- trial("A");check(studio.model.ball.diameter===34&&standardPalms(),"trial A standard PALM");symmetry();
- trial("B");check(data.name===boot.trials.B.name,"trial B");symmetry();
- trial("C");check(dimensions.height===20,"restore C4");
+ check(! $("studio-trial")&&!Object.hasOwn(boot,"trials"),"no obsolete built-in layouts");
+ const confirmBefore=window.confirm;
+ try{window.confirm=()=>true;$("reset").click()}finally{window.confirm=confirmBefore}
+ check(dimensions.height===20&&JSON.stringify(data.parts)===original,"restore registered design");
  field("height",26);$("studio-reset-dimensions").click();check(dimensions.height===20,"dimensions reset");
  const saved=snapshot();
  const legacy=structuredClone(saved);

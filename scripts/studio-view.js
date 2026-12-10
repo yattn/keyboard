@@ -61,7 +61,6 @@ function createStudioView(boot, edit) {
     input.parentElement.append(slider);
     inputs.set(key, {input,slider});
   }
-  $("studio-trial").addEventListener("change",e=>{if(e.target.value)edit.trial(e.target.value);e.target.value=""});
   $("studio-reset-dimensions").addEventListener("click",()=>{edit.resetDimensions();refresh(true)});
 
   const electronicsFields = $("electronics-fields");
@@ -214,7 +213,7 @@ function createStudioView(boot, edit) {
     if (mode === "cad" && !cadMatches) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
-      status.textContent = "現在の案に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
+      status.textContent = "編集中の設計に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
       return;
     }
     if (mode === "cad" && !viewer.cad) {
