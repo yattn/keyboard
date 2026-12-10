@@ -15,12 +15,13 @@ function createStudioView(boot, edit) {
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "電池交換口（仮）",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
-    "ref-top-pins": "端子", "ref-ball": "球"
+    "ref-top-pins": "端子", "ref-ball": "球",
+    "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
   const layers = new Set(["plate", "bottom", "lid", "ref-caps", "ref-ball"]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["lid","fit-board","ref-pcb","ref-sockets","ref-switches","ref-top-pins"]);
+  const cadOnly = new Set(["lid","fit-board","ref-pcb","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
