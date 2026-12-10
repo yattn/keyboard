@@ -75,11 +75,13 @@ jobs:
             test -s "generated/c4-integration/$part.step"
           done
           for side in left right; do
-            for kind in pcb battery bmp sockets usb-access hatch switches caps top-pins; do
+            for kind in pcb battery bmp sockets usb-access hatch switches caps top-pins power-switch; do
               test -s "generated/c4-integration/c4-$side-ref-$kind.stl"
               test -s "generated/c4-integration/c4-$side-ref-$kind.step"
             done
           done
+          test -s generated/c4-integration/c4-right-ref-fpc-entry.stl
+          test -s generated/c4-integration/c4-right-ref-fpc-entry.step
           test -s generated/c4-integration/c4-right-ref-ball.stl
           test -s generated/c4-integration/c4-right-ref-ball.step
           test -s generated/c4-integration/c4-clearance-assembly.step

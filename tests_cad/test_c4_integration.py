@@ -24,8 +24,8 @@ class C4IntegrationTests(unittest.TestCase):
                  for kind in ("plate","bottom","lid","fit-board")}
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
-                             "hatch", "switches", "caps", "top-pins")}
-        self.assertEqual(set(shapes), parts | refs | {"c4-right-ref-ball"})
+                             "hatch", "switches", "caps", "top-pins", "power-switch")}
+        self.assertEqual(set(shapes), parts | refs | {"c4-right-ref-ball", "c4-right-ref-fpc-entry"})
         self.assertEqual(report["left"]["switch_count"], 22)
         self.assertEqual(report["right"]["switch_count"], 21)
         self.assertEqual(report["ball_center_z_mm"], 25)
@@ -41,6 +41,12 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(report[side]["size_mm"][0], 150.574, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
+            switch = shapes[f"c4-{side}-ref-power-switch"]
+            self.assertAlmostEqual(volume_intersection(switch, shapes[f"c4-{side}-bottom"]), 0)
+            x = report["mechanical_trial"]["power_switch_x_mm"]
+            x = x if side == "right" else 95.25-x
+            opening = Pos(x, 0, 11)*Box(6, 2, 3)
+            self.assertAlmostEqual(volume_intersection(opening, shapes[f"c4-{side}-bottom"]), 0)
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
@@ -94,6 +100,9 @@ class C4IntegrationTests(unittest.TestCase):
                 self.assertAlmostEqual(volume_intersection(pcb, slot), 0)
                 land = Pos(x+.9, -y, 14.2)*Box(.15, .15, 1.6)
                 self.assertAlmostEqual(volume_intersection(pcb, land), land.volume)
+        fpc = shapes["c4-right-ref-fpc-entry"]
+        for kind in ("bottom","plate","ref-pcb","ref-switches","ref-top-pins"):
+            self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):
             p = next(p for p in default_shape(ROOT/"design")["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")

@@ -24,6 +24,8 @@ PARTS = {
     "ref-caps": ("#f2f2f2", "#f2f2f2"),
     "ref-top-pins": ("#ffb15a", "#ffb15a"),
     "ref-ball": ("#ff8b00", "#ff8b00"),
+    "ref-power-switch": ("#ff6060", "#ff6060"),
+    "ref-fpc-entry": ("#00ed8a", "#00ed8a"),
 }
 
 
@@ -37,7 +39,7 @@ def stage(integration, output):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
         for key, colors in PARTS.items():
-            if side == "left" and key == "ref-ball":
+            if side == "left" and key in ("ref-ball", "ref-fpc-entry"):
                 continue
             filename = f"c4-{side}-{key}.stl"
             data = (integration/filename).read_bytes()

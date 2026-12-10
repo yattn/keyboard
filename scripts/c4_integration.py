@@ -254,6 +254,51 @@ def fit_board(pcb, keys, pins, trial, pcb_bottom, pcb_top, s):
     return check_solid(board,board.volume,s)
 
 
+def trial_controls(side, axis, trial, bottom, deck, refs, pcb_bottom, pcb_top, s):
+    """Check the provisional switch and FPC entry, not electrical footprints."""
+    x = trial["power_switch_x_mm"]
+    if side == "left":
+        x = axis-x
+    y = trial["power_switch_body_y_mm"]
+    w, depth, height = trial["power_switch_body_mm"]
+    body = box_at(x, y+depth/2, w, depth, pcb_bottom-height, pcb_bottom)
+    # Three terminal lands, dimensions/offsets from the reference switch footprint.
+    for dx in (-2.5, 0, 2.5):
+        pad = box_at(x+dx, y+5.13, 1.2, 2.7, pcb_bottom, pcb_top)
+        if (pad-refs["pcb"]).volume > 1e-6:
+            raise ValueError("power switch pad outside PCB envelope")
+    leads = box_at(x, y+5.13, 6.6, 2.7, pcb_bottom-.3, pcb_bottom)
+    aw, ah = trial["power_switch_access_mm"]
+    access = box_at(x, y-5, aw, 10, pcb_bottom-.1-ah, pcb_bottom-.1)
+    actuator = box_at(x, y-1.1, 3.9, 2.2, pcb_bottom-height, pcb_bottom-height+1.7)
+    obstacles = [refs[k] for k in ("battery","bmp","sockets","usb-access","switches","top-pins","pcb")]
+    for item in (body, leads, actuator, access):
+        for obstacle in obstacles:
+            empty(item, obstacle, "power switch clearance obstructed")
+        empty(item, deck, "power switch meets plate")
+    if volume_intersection(bottom, access) <= 1e-6:
+        raise ValueError("power switch access does not reach wall")
+    bottom -= access
+    for item in (body, leads, actuator, access):
+        empty(item, bottom, "power switch meets case")
+    check_solid(bottom, bottom.volume, s)
+    refs["power-switch"] = Compound(children=[body, leads, actuator])
+    if side == "right":
+        x, y = trial["fpc_connector_xy_mm"]
+        w, depth, height = trial["fpc_connector_service_mm"]
+        service = box_at(x, y, w, depth, pcb_top, pcb_top+height)
+        mount = box_at(x, y, w, depth, pcb_bottom, pcb_top)
+        if (mount-refs["pcb"]).volume > 1e-6:
+            raise ValueError("FPC connector outside PCB envelope")
+        # Only the straight entry to the existing sensor-side window is reserved.
+        entry = box_at(x, y+depth/2+2, 4.1, 4, pcb_top, pcb_top+height)
+        for item in (service, entry):
+            for obstacle in [bottom, deck, *obstacles]:
+                empty(item, obstacle, "FPC connector or entry obstructed")
+        refs["fpc-entry"] = Compound(children=[service, entry])
+    return bottom
+
+
 def models(design=ROOT/"design", include_references=False, shape=None):
     data = default_shape(design) if shape is None else shape
     parts, diameter = validate_shape(data, design)
@@ -298,7 +343,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
 
     result = {}
     usb_accesses = {}
-    report = {"status": "clearance CAD only; do not print for assembly",
+    report = {"status": "non-electrical mechanical fit trial; not release-ready",
               "case_height_mm": h, "floor_mm": floor, "nominal_wall_mm": wall,
               "plate_mm": s.thickness, "ball_center_z_mm": g["ball_center_z"],
               "sensor_tilt_deg": orbit["sensor_tilt_deg"],
@@ -401,6 +446,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         empty(deck, bottom, "top and bottom overlap")
         bottom, deck = trial_fastening(side, axis, keys, trial, bottom, deck, references, outside, floor, pcb_bottom, pcb_top, h, d["key"], s,
                                        unit if side == "right" else None, sphere if side == "right" else None)
+        bottom = trial_controls(side, axis, trial, bottom, deck, references, pcb_bottom, pcb_top, s)
         result[f"c4-{side}-lid"] = check_solid(references.pop("lid"), (bw+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"]))*(bl+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"]))*trial["lid_thickness_mm"], s)
         if include_references:
             result[f"c4-{side}-fit-board"] = fit_board(references["pcb"], keys, references["top-pins"], trial, pcb_bottom, pcb_top, s)
