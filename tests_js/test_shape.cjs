@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const S = require("../scripts/shape-model.js");
 const Designer = require("../scripts/designer-model.js");
-const { candidate: { parts } } = require("../trials/fan-C4.json");
+const { candidate: { parts }, dimensions } = require("../design/keyboard-shape.json");
 const axis = 95.25; // same mirror coordinate as the standard design
 const layout = (parts, dims) => S.layout(parts, dims, axis);
 
@@ -10,8 +10,8 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " ≠ " + b);
 
 test("rounded outlines keep the part footprints and the requested outside dimensions", () => {
   const before = JSON.stringify(parts);
-  const model = layout(parts, S.defaults);
-  const expanded = layout(parts, { ...S.defaults, side: 8, front: 10 });
+  const model = layout(parts, dimensions);
+  const expanded = layout(parts, { ...dimensions, side: 8, front: 10 });
   for (const [i, half] of model.halves.entries()) {
     const vertices = half.members.flatMap(p => p.kind === "ball"
       ? S.circle(p.x, p.y, p.width / 2) : Designer.corners(p));
@@ -30,12 +30,15 @@ test("rounded outlines keep the part footprints and the requested outside dimens
 });
 
 test("dimension validation rejects invalid numbers", () => {
-  assert.throws(() => S.dimensions({ height: Infinity }));
-  assert.throws(() => S.dimensions({ height: "28" }));
+  assert.throws(() => S.dimensions({ ...dimensions, height: Infinity }));
+  assert.throws(() => S.dimensions({ ...dimensions, height: "28" }));
+  const { exposure, ...incomplete } = dimensions;
+  assert.throws(() => S.dimensions(incomplete));
+  assert.throws(() => S.dimensions({ ...dimensions, exposure: null }));
 });
 
 test("ball clearance and the opening through the plate use the full sphere", () => {
-  const m = layout(parts, S.defaults);
+  const m = layout(parts, { ...dimensions, height: 28, exposure: 16 });
   assert.equal(m.exposure, 16);
   assert.equal(m.ballBottom, 4);
   assert.equal(m.ballAboveKeys, 4);
@@ -43,23 +46,23 @@ test("ball clearance and the opening through the plate use the full sphere", () 
   const center = m.ballBottom + r;
   close(S.ballOpening(m, m.d.height - 1.6, m.d.height),
     Math.sqrt(r ** 2 - (m.d.height - 1.6 - center) ** 2) + .45);
-  assert.equal(layout(parts, { ...S.defaults, exposure: 55 }).exposure, 40);
-  assert.equal(layout(parts, { ...S.defaults, height: 12, exposure: 4 }).ballBottom, -24);
-  assert.equal(layout(parts.filter(p => p.kind !== "ball"), S.defaults).ballBottom, null);
+  assert.equal(layout(parts, { ...dimensions, exposure: 55 }).exposure, 40);
+  assert.equal(layout(parts, { ...dimensions, height: 12, exposure: 4 }).ballBottom, -24);
+  assert.equal(layout(parts.filter(p => p.kind !== "ball"), dimensions).ballBottom, null);
 });
 
 test("a one-sided layout fits from its own outline", () => {
   const rightOnly = parts.filter(part => part.side === "right");
-  const model = layout(rightOnly, S.defaults);
+  const model = layout(rightOnly, dimensions);
   assert.equal(model.halves.length, 1);
   assert.equal(model.halves[0].side, "right");
   assert.equal(model.halves[0].x0 + model.halves[0].dx, 0);
-  assert.equal(model.ballBottom, 4);
+  assert.equal(model.ballBottom, 5);
 });
 
 
 test("standard design preview uses the agreed geometry and dimensions", () => {
-  const c = require("../trials/fan-C4.json");
+  const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.height, 20);
   assert.equal(m.exposure, 25);
@@ -72,7 +75,7 @@ test("standard design preview uses the agreed geometry and dimensions", () => {
 
 
 test("case outlines are exact mirrors even for asymmetric part placement", () => {
-  const c = require("../trials/fan-C4.json");
+  const c = require("../design/keyboard-shape.json");
   // Deliberately extend the left-only key and right ball in different directions.
   const asymmetric = c.candidate.parts.map(p => p.id === "L_T0"
     ? { ...p, y: p.y + 35 } : p.id === "R_BALL"
@@ -109,7 +112,7 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
 });
 
 test("C4 PALM uses the common keytop and catalog 1.5U footprint", () => {
-  const c = require("../trials/fan-C4.json");
+  const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.key, 12);
   assert.equal(m.ballBottom, 5);

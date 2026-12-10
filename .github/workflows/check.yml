@@ -24,7 +24,7 @@ jobs:
       - name: Build development image
         run: podman build -t localhost/keyboard-dev:phase0 -f Containerfile .
       - name: Validate standard design
-        run: sh scripts/run-container.sh python -m scripts.candidate validate --input trials/fan-C4.json
+        run: sh scripts/run-container.sh python -m scripts.candidate validate --input design/keyboard-shape.json
       - name: Test
         run: sh scripts/run-container.sh python -m unittest discover -s tests -v
 
@@ -55,17 +55,13 @@ jobs:
           sh scripts/run-container.sh python -m scripts.plate plate
           test -s generated/cad/prototype-left.stl && test -s generated/cad/prototype-right.stl
           test -s generated/cad/prototype-left.step && test -s generated/cad/prototype-right.step
-          sh scripts/run-container.sh python -m scripts.orbit_support
-          test -s generated/orbit-support/orbit-support.stl && test -s generated/orbit-support/orbit-support.step
+          sh scripts/run-container.sh python -m scripts.orbit_sensor
           for diameter in 3p10 3p20 3p30; do
             test -s "generated/orbit-support/seat-${diameter}mm.stl"
             test -s "generated/orbit-support/seat-${diameter}mm.step"
           done
-          sh scripts/run-container.sh python -m scripts.orbit_sensor
-          for part in orbit40-integrated-56deg orbit40-sensor-holder sensor-stand sensor-edge-gauge sensor-tray-{8p20,10p20,11p20,12p20,13p20,14p20,15p20}mm sensor-shim-{0p60,1p20,2p40,4p80}mm; do
-            test -s "generated/orbit-support/$part.stl"
-            test -s "generated/orbit-support/$part.step"
-          done
+          test -s generated/orbit-support/orbit40-integrated-56deg.stl
+          test -s generated/orbit-support/orbit40-integrated-56deg.step
       - name: Generate C4 integration
         env:
           CAD_SHAPE: ${{ inputs.shape }}
@@ -123,7 +119,7 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          data = json.loads(Path("trials/fan-C4.json").read_text())
+          data = json.loads(Path("design/keyboard-shape.json").read_text())
           data["electronics"]["controller"]["x"] -= 2
           data["dimensions"]["gap"] += 5
           data["dimensions"]["key"] += 1

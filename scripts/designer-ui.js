@@ -10,7 +10,6 @@ const guideColors={"小指":"#ff3030","薬指":"#ff9a00","中指":"#ffe500","人
 const project=ShapeState.create(boot),storageKey=project.key;
 const loaded=project.open();
 let dimensions=loaded.draft.dimensions,electronics=loaded.draft.electronics;
-const compatible=boot.compatible_revisions||[];
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,guideIndex=null,drag=null,tool=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
 let storageOK=true,profiles=Object.create(null),studio;

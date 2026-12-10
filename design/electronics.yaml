@@ -1,27 +1,13 @@
-# 採用部品と電気仕様。回路・ピン割り当ては未検証。
-controller: BMP Boost
-controller_count: 2
-sensor: PAW3222
-sensor_module: 14mm small mouse sensor module
-sensor_count: 1
-firmware: ZMK
-central: right
-split_transport: BLE
-host_transports: [BLE, USB]
-battery:
-  cells_per_side: 1
-  chemistry_candidates: [NiMH, alkaline]
-  size: AA
+# 採用部品・電気要件はSPEC.md。ここには現行生成で参照する値のみを置く。
+# 片側のスイッチ数の検査に使う暫定マトリクス。実ピン割り当ては未確定。
 matrix_candidate: {rows: 4, columns: 6}
-pin_assignment: null
 
 # 寸法包絡のみ。現物寸法・実装方法は未確定。
-# 配置・回転・コンスルー間隔は trials/fan-C4.json の electronics が正本。
+# 配置・回転・コンスルー間隔は design/keyboard-shape.json の electronics が正本。
 c4_placement:
   pcb_thickness_mm: 1.6
   pcb_top_below_plate_mm: 5
-  battery_holder_candidate: torabo-tsuki LP M stock holder
-  # Body outline from the reference PCB; loaded height is a provisional envelope.
+  # torabo-tsuki LP M stock holder: reference PCB outline; loaded height is provisional.
   battery_holder_mm: [57, 17, 16.5]
   battery_bay_mm: [67, 19.4]  # terminal lands plus mounting clearance
   battery_pad_pitch_mm: 61

@@ -4,7 +4,7 @@
 const M=typeof module==="undefined"?root.DesignerModel:require("./designer-model.js");
 const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
 function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
-  const base=boot.initial, cat=boot.catalog, compatible=boot.compatible_revisions||boot.compatible||[];
+  const base=boot.initial, cat=boot.catalog, compatible=boot.compatible_revisions||[];
   const key="keyboard-project-v1:"+base.revision;
   function shape(candidate, dimensions, electronics=boot.default_electronics) {
     const result={version:1,candidate,dimensions};
@@ -16,16 +16,15 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     const full=raw?.version===1;
     if(full&&(!raw.candidate||!raw.dimensions||typeof raw.dimensions!=="object"||Array.isArray(raw.dimensions)))
       throw Error("寸法JSONの形式が違います");
-    if(full&&Object.keys(S.spec).some(k=>!Object.hasOwn(raw.dimensions,k)||raw.dimensions[k]===null))throw Error("寸法項目が不足しています");
     const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible);
     M.repairLegacyThumbPairs(candidate.parts);
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},
-      full?(Object.hasOwn(raw,"electronics")?raw.electronics:(boot.standard_shape?.electronics??defaults.electronics)):fallback.electronics);
+      full?(Object.hasOwn(raw,"electronics")?raw.electronics:(boot.standard_electronics??defaults.electronics)):fallback.electronics);
   }
-  function readVariants(raw, fallback, strict=false) {
+  function readVariants(raw, fallback) {
     const result=Object.create(null);
     for(const [name,value] of Object.entries(raw||{})) {
-      try {result[name]=read(value,fallback)} catch(error) { if(strict)throw error; /* old invalid variants remain in their original storage */ }
+      try {result[name]=read(value,fallback)} catch { /* old invalid variants remain in their original storage */ }
     }
     return result;
   }

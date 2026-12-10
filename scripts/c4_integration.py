@@ -195,13 +195,15 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
     deck_z = h-s.thickness
     # Trial dimensions: PCB top 5 mm below deck top, board thickness 1.6 mm.
-    e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
+    electrical = read_yaml(design/"electronics.yaml")
+    e = {**electrical["c4_placement"], **electronics_placement(data)}
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
-    if any(sum(p.side == side and p.kind != "ball" for p in parts) > 24 for side in ("left", "right")):
-        raise ValueError("4x6 matrix capacity exceeded")
+    rows, columns = (electrical["matrix_candidate"][key] for key in ("rows", "columns"))
+    if any(sum(p.side == side and p.kind != "ball" for p in parts) > rows*columns for side in ("left", "right")):
+        raise ValueError(f"{rows}x{columns} matrix capacity exceeded")
     pcb_top = h-e["pcb_top_below_plate_mm"]
     pcb_bottom = pcb_top-e["pcb_thickness_mm"]
     # Conservative windows derived from the actual 56-degree STEP sections.

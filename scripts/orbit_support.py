@@ -1,12 +1,10 @@
-"""Open, horizontal-only three-point support test ring, not a finished holder."""
-import argparse
+"""Three-point support geometry and bearing-seat coupons for the integrated holder."""
 from math import cos, sin, radians, sqrt, pi
-from pathlib import Path
 
 from build123d import Box, Cylinder, Pos
 
-from scripts.layout import ROOT, number, read_yaml
-from scripts.plate import check_solid, save, settings
+from scripts.layout import number
+from scripts.plate import check_solid
 
 
 def geometry(data):
@@ -87,21 +85,3 @@ def coupon_diameters(data, g):
 def seat_name(diameter):
     return f"seat-{diameter:.2f}mm".replace(".", "p")
 
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--design", type=Path, default=ROOT/"design")
-    p.add_argument("--output", type=Path, default=ROOT/"generated/orbit-support")
-    args = p.parse_args()
-    data = read_yaml(args.design/"orbit40-test.yaml")
-    g = geometry(data)
-    s = settings(args.design)
-    coupons = [(v, seat_coupon(g, v, s)) for v in coupon_diameters(data, g)]
-    print("Provisional ring dimensions:", g)
-    save(ring(g, s), args.output/"orbit-support")
-    for diameter, shape in coupons:
-        save(shape, args.output/seat_name(diameter))
-
-
-if __name__ == "__main__":
-    main()

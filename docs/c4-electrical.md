@@ -57,7 +57,7 @@ BMP Boostと単3電池は完全内蔵する。アンテナ自体の配置条件�
 - [BMP Boost v0.2](https://github.com/sekigon-gonnoc/zmk-component-bmp-boost/tree/v0.2/boards/arm/bmp_boost)：bmp_boost.dts、arduino_pro_micro_pins.dtsi。
 - [センサーモジュール公開仕様](https://github.com/sekigon-gonnoc/small-mouse-sensor-module/tree/7a3d1370efae4d07156033c25821c8bd5a35f769)：READMEのFPC信号表。
 
-参考機のZMK v0.3・BMP Boost v0.2・PAW3222 torabo-tsuki ブランチは候補。依存の固定とビルド、回路図の完全照合、電気的成立性は未検証。現物の基板リビジョン、電池経路、アンテナ、技適確認も未完。design/electronics.yamlのpin_assignmentは確定するまでnullを維持する。
+参考機のZMK v0.3・BMP Boost v0.2・PAW3222 torabo-tsuki ブランチは候補。依存の固定とビルド、回路図の完全照合、電気的成立性は未検証。現物の基板リビジョン、電池経路、アンテナ、技適確認も未完。実ピン割り当ては未確定であり、確定前のピン定義は生成入力に置かない。
 
 
 ## 実装寸法の参考資料
@@ -81,6 +81,6 @@ BMP Boostは17.78×33mm、13接点×2列、ピッチ2.54mm、列間隔15.24mm。
 
 ### 現在の収容候補
 
-配置の正本は `trials/fan-C4.json`、仮寸法の正本は `design/electronics.yaml`。電池中心から61mm間隔の両端子を同一PCBで支持する。仮包絡は57×17×16.5mm（装着高さ未測定）、セル交換口は53×15.5mm。左右統合CADで仮包絡の干渉を検査する。参考機は上側から電池にアクセスするため、底面開口があることだけで電池交換可能とは判断しない。実物の開口方向と端子を確認する。端子周辺の銅箔、固定、配線、操作性は未検証。詳細は [C4統合設計](c4-integration.md)。
+配置の正本は `design/keyboard-shape.json`、仮寸法の正本は `design/electronics.yaml`。電池中心から61mm間隔の両端子を同一PCBで支持する。仮包絡は57×17×16.5mm（装着高さ未測定）、セル交換口は53×15.5mm。左右統合CADで仮包絡の干渉を検査する。参考機は上側から電池にアクセスするため、底面開口があることだけで電池交換可能とは判断しない。実物の開口方向と端子を確認する。端子周辺の銅箔、固定、配線、操作性は未検証。詳細は [C4統合設計](c4-integration.md)。
 
 元の設計データはMIT、KiCadライブラリはCC BY-SA 4.0と例外規定。実データのコピー・改変時は[ライセンス](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/LICENSE)に従い、出典と必要な著作権表示を維持する。

@@ -63,8 +63,8 @@ try {
   window.print=()=>{printing=true};
   $("print").click();
   check(printing && $("printArea").querySelectorAll(".print-page svg").length===2,"two print pages");
-  const legacy=M.clone(base);legacy.revision=compatible[0];
-  const updated=M.upgradeRevision(legacy,base,cat,compatible);
+  const legacy=M.clone(base);legacy.revision=boot.compatible_revisions[0];
+  const updated=M.upgradeRevision(legacy,base,cat,boot.compatible_revisions);
   check(updated.revision===base.revision&&JSON.stringify(updated.parts)===JSON.stringify(legacy.parts),"legacy revision");
   document.body.dataset.smoke="PASS";
 } catch(e) { document.body.dataset.smoke="FAIL "+e.message; }

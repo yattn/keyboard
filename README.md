@@ -47,7 +47,7 @@ mise run env
 mise run calibrate
 ```
 
-`generated/calibration.html` をFirefoxで開く。自由配置、左右連動、実寸校正、紙上試作に対応する。2D・3D共通の `keyboard-shape.json` を `generated/` に保存する。旧 `generated/layout-candidate.json` は新しいファイルがない場合に使用する。
+`generated/calibration.html` をFirefoxで開く。自由配置、左右連動、実寸校正、紙上試作に対応する。2D・3D共通の `keyboard-shape.json` を `generated/` に保存する。
 
 ```sh
 mise run calibrate:validate
@@ -64,19 +64,9 @@ mise run cad:trial
 
 ローカルでも `mise run env` のあと、`mise run calibrate` で `generated/calibration.html` を生成する。詳しくは [3D形状調整](docs/shape-preview.md)を参照。
 
-## 標準設計（暫定）
+## 標準設計と配列試作CAD
 
-[標準設計の寸法JSON](trials/fan-C4.json) を2D・3Dエディターの初期設定とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。PALMは左右とも既製1.5U（カタログ仮外形27.525×18mm）、通常キーと同じ上面高さ。旧保存案は位置・角度を保ったまま1.5Uへ移行し、専用高さ・傾斜設定は取り除く。「登録時の設計に戻す」でページ登録時の配列・寸法・電子部品配置へ戻す。公開版の登録設計は標準設計。
-
-```sh
-mise run cad:plate
-```
-
-出力は `generated/cad/`。配列プレートのみで、20mmの完成筐体・球保持機構・基板は含まない。[標準設計の評価項目](docs/trial-fan-c4.md)を参照。
-
-球支持とセンサーの独立試験片は `mise run cad:orbit-support`、`mise run cad:orbit-sensor` で生成する。[評価手順](docs/orbit40-support.md)を参照。
-
-## 配列試作用CAD
+[標準設計の寸法JSON](design/keyboard-shape.json) を2D・3Dエディターの初期設定とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。PALMは左右とも既製1.5U（カタログ仮外形27.525×18mm）、通常キーと同じ上面高さ。旧保存案は位置・角度を保ったまま1.5Uへ移行し、専用高さ・傾斜設定は取り除く。「登録時の設計に戻す」でページ登録時の配列・寸法・電子部品配置へ戻す。公開版の登録設計は標準設計。
 
 ```sh
 mise run env
@@ -88,7 +78,8 @@ mise run cad:plate
 
 `generated/cad/` にSTLとSTEPを出力する。先にテスト片を印刷し、実際のスイッチで角穴寸法を確認してから、左右の試作プレートを印刷する。
 
-- [試作手順・注意事項](docs/prototype-plate.md)
+- [配列・PALMの評価手順](docs/prototype-plate.md)
+- 球支持・センサー保持部と支持球の公差試験片は `mise run cad:orbit-support` で生成する。[評価手順](docs/orbit40-support.md)
 
 ## 参考
 
@@ -111,6 +102,6 @@ mise run cad:plate
 
 ローカルでは `mise run cad:c4-integration` で生成し、`mise run pages` でPagesと同じ構成にまとめる。暫定寸法は [統合設計と未確定事項](docs/c4-integration.md) を参照。
 
-共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。公開版の統合エディターでは「電子部品を編集（内部表示）」を有効にすると2Dでドラッグ、2D/3Dで座標・回転・コンスルー間隔を数値編集できる。部品配置から外枠と必要なPCB包絡を再計算する。造形範囲・壁厚・部品干渉などの条件を満たさなければCAD生成を停止する。編集中の表示は寸法包絡によるプレビューで、製造可能性を保証しない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。
+共通JSONの `electronics` で電池・BMP Boostの右側座標・回転角度とコンスルー間隔を変更できる。左右対称の開口と部品包絡はCAD生成で追従する。公開版の統合エディターでは「電子部品を編集（内部表示）」を有効にすると2D・3Dでドラッグ移動、座標・回転・コンスルー間隔を数値編集できる。部品配置から外枠と必要なPCB包絡を再計算する。造形範囲・壁厚・部品干渉などの条件を満たさなければCAD生成を停止する。編集中の表示は寸法包絡によるプレビューで、製造可能性を保証しない。詳しくは [C4統合設計](docs/c4-integration.md) を参照。
 
 左右ケース間隔は共通の `dimensions.gap` で編集する（旧 `candidate.view.gap` は読み込み時に除去する）。標準C4と変更済みJSONのCAD生成・統合エディター読込をCIで検証する。

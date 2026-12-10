@@ -1,9 +1,9 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
-const c=require("../trials/fan-C4.json");
+const c=require("../design/keyboard-shape.json");
 const boot={initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
-  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible:[]};
+  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible_revisions:[]};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("common shape preserves settings, old layout and stale writes",()=>{
  const mem=storage(),a=P.create(boot,mem);
@@ -33,7 +33,7 @@ test("divergent old states are preserved as named backups",()=>{
 test("legacy flat shape, invalid draft and revision migration",()=>{
  const legacy=structuredClone(c);legacy.palm_caps={left:"D",right:"D"};legacy.dimensions.palm=7;
  const old=structuredClone(c.candidate);old.revision="old";
- const mem=storage(),a=P.create({...boot,compatible:["old"]},mem);
+ const mem=storage(),a=P.create({...boot,compatible_revisions:["old"]},mem);
  a.open();
  assert.ok(!Object.hasOwn(a.read(legacy),"palm_caps")&&!Object.hasOwn(a.read(legacy).dimensions,"palm"));
  assert.equal(a.read(old).candidate.revision,c.candidate.revision);
@@ -53,7 +53,7 @@ test("legacy flat shape, invalid draft and revision migration",()=>{
 
 test("electronics placement survives shared draft and rejects stale CAD",()=>{
  const S=require("../scripts/shape-model.js");
- const c4=require("../trials/fan-C4.json");
+ const c4=require("../design/keyboard-shape.json");
  const b={...boot,initial:c4.candidate,default_dimensions:c4.dimensions,
   default_electronics:c4.electronics,
   cad_outlines:{left:[[0,0]],right:[[1,0]]}};
@@ -72,8 +72,17 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));
 });
 
+test("legacy shape without electronics uses the standard placement even on edited CAD pages",()=>{
+ const edited=structuredClone(c.electronics);edited.controller.x-=2;
+ const a=P.create({...boot,default_electronics:edited,standard_electronics:c.electronics},storage());
+ const legacy=structuredClone(c);delete legacy.electronics;
+ assert.deepEqual(a.open().draft.electronics,edited);
+ assert.deepEqual(a.read(legacy).electronics,c.electronics);
+ assert.deepEqual(a.read(legacy.candidate).electronics,edited);
+});
+
 test("electronics movement mirrors both sides and box geometry follows rotation",()=>{
- const S=require("../scripts/shape-model.js"), c4=require("../trials/fan-C4.json");
+ const S=require("../scripts/shape-model.js"), c4=require("../design/keyboard-shape.json");
  // Small synthetic envelope dimensions: test transforms, not part datasheet.
  const spec={battery_holder_mm:[50,13,11],battery_opening_mm:[52,15],bmp_board_mm:[18,34,1.6],
   pcb_top_below_plate_mm:5,pcb_thickness_mm:1.6,bmp_top_protrusion_mm:.5,bmp_bottom_protrusion_mm:3,
@@ -96,7 +105,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
 });
 
 test("legacy PALM migration preserves coordinates and drops obsolete cap settings",()=>{
- const old=structuredClone(c), b={...boot,compatible:["old"]};
+ const old=structuredClone(c), b={...boot,compatible_revisions:["old"]};
  old.candidate.revision="old";old.palm_caps={left:"D",right:"D"};old.dimensions.palm=7;
  for(const p of old.candidate.parts.filter(p=>p.kind==="palm"))Object.assign(p,{cap:null,width:36,height:18.5});
  const mem=storage(),p=P.create(b,mem);const restored=p.read(old);
@@ -109,7 +118,7 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 });
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
- const S=require("../scripts/shape-model.js"), c=require("../trials/fan-C4.json");
+ const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
  const b={mirror_axis:95.25,electronics_spec:{battery_bay_mm:[67,19.4],battery_holder_mm:[57,17,16.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});

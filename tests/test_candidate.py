@@ -45,7 +45,7 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(validate_candidate(legacy, self.design), validate_candidate(self.data, self.design))
 
     def test_default_c4(self):
-        raw = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
+        raw = json.loads((ROOT / "design/keyboard-shape.json").read_text(encoding="utf-8"))
         self.assertEqual(default_shape(self.design), raw)
         parts, diameter = validate_candidate(raw["candidate"], self.design)
         self.assertEqual((len(parts), diameter), (44, 40))
@@ -107,7 +107,7 @@ class CandidateTests(unittest.TestCase):
             validate_shape(data, self.design)
 
     def test_common_shape_input(self):
-        path = ROOT / 'trials/fan-C4.json'
+        path = ROOT / 'design/keyboard-shape.json'
         raw = json.loads(path.read_text())
         self.assertEqual(load_candidate(path, self.design), validate_candidate(raw['candidate'], self.design))
         with tempfile.TemporaryDirectory() as tmp:
@@ -161,3 +161,5 @@ class CandidateTests(unittest.TestCase):
             self.assertIn(json.dumps("キーボード設計", ensure_ascii=True), s)
             self.assertNotIn('id="studio-trial"', s)
             self.assertNotIn('"trials":', s)
+            self.assertNotIn('"standard_shape":', s)
+            self.assertIn('"matrix_candidate": {"rows": 4, "columns": 6}', s)
