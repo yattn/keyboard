@@ -7,6 +7,7 @@ from shapely.geometry import Polygon
 
 from scripts.candidate import electronics_placement, validate_shape
 from scripts.case_outline import case_plan, mirror
+from math import cos, pi
 from scripts.layout import ROOT, read_yaml
 
 def same(actual, expected, label):
@@ -35,7 +36,7 @@ def main(path):
         assert item["valid"], f"{name}: CAD unexpectedly accepted invalid placement"
         assert not item["warnings"], f"{name}: unexpected editor warning {item['warnings']}"
         assert plan["outer"].symmetric_difference(plan["outer"].convex_hull).area < 1e-6
-        assert plan["minimum_wall_mm"] >= 1.9752
+        assert plan["minimum_wall_mm"] >= case["mechanical_trial"]["wall_mm"]*cos(pi/20)-1e-4
         assert {h["side"] for h in item["halves"]} == {"left", "right"}
         for half in item["halves"]:
             for region in ("outer", "inner"):

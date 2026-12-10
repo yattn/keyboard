@@ -1,4 +1,4 @@
-# 40mm球の56°一体型保持部と支持球の公差試験片。実測前の寸法は暫定。
+# 40mm球の一体型支持部・センサー保持部と支持球の公差試験片。実測前の寸法は暫定。
 ball_diameter_mm: 40
 support_ball_diameter_mm: 3
 support_seat_diameter_mm: 3.2

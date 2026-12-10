@@ -85,14 +85,16 @@ def support_profile(polygon):
     return orient(result, 1)
 
 
-def case_plan(parts, axis, d, e, case, wall=2):
+def case_plan(parts, axis, d, e, case):
     """Recalculate the case from the actual editable part footprints."""
+    wall = case["mechanical_trial"]["wall_mm"]
+    pcb_gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
     margin = d["side"]
-    if not d["front"] == d["back"] == margin or margin <= wall+.5:
-        raise ValueError("C4 requires equal margins above 2.5 mm")
+    if not 0 < wall or not 0 < pcb_gap or not d["front"] == d["back"] == margin or margin <= wall+pcb_gap:
+        raise ValueError("C4 requires equal margins greater than wall and PCB clearance")
     base = envelope(parts, axis, margin)
     inner = envelope(parts, axis, margin-wall)
-    pcb = envelope(parts, axis, margin-wall-.5)
+    pcb = envelope(parts, axis, margin-wall-pcb_gap)
     bw, bl = e["battery_hatch_mm"]
     # Preserve plate web around the lid; the outer wall supplies part of it.
     margin = max(0, case["mechanical_trial"]["lid_recess_margin_mm"]
@@ -105,7 +107,7 @@ def case_plan(parts, axis, d, e, case, wall=2):
     for region in regions:
         if inner.intersection(region).area <= 1e-6:
             raise ValueError("electronic extension disconnected from case")
-    pcb = extend_region(pcb, controller.buffer(-.5, join_style=2))
+    pcb = extend_region(pcb, controller.buffer(-pcb_gap, join_style=2))
     inner = support_profile(MultiPoint([*inner.exterior.coords[:-1],
         *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull)
     outer = round_offset(inner, wall)

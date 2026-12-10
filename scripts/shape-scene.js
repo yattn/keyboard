@@ -104,7 +104,7 @@ const ShapeView = (() => {
     const floor=model.electronicsFloor;
     if(show("bottom")){
       group.add(extrude(half.outline,floor,0,mat.floor));
-      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(2)));
+      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(model.caseWall)));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
@@ -113,12 +113,6 @@ const ShapeView = (() => {
     if(show("plate"))group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
 
     if (ball) {
-      const bezelTop = d.height + 1.3;
-      const opening = S.ballOpening(model, d.height, bezelTop);
-      if (show("plate") && ball.width / 2 - opening > .25) {
-        group.add(extrude(S.circle(ball.x, ball.y, ball.width / 2), 1.3, d.height, mat.bezel,
-          S.circle(ball.x, ball.y, opening)));
-      }
       if (section) {
         const strip = (left, right, bottom, top) => {
           const plane = new T.Mesh(new T.PlaneGeometry(right - left, top - bottom), mat.cut);
@@ -129,7 +123,7 @@ const ShapeView = (() => {
         const [baseL, baseR] = span(half.outline);
         if(show("bottom"))strip(baseL, baseR, 0, floor);
         const [wallL, wallR] = span(half.outline);
-        const [innerL, innerR] = span(half.innerOutline||border(2));
+        const [innerL, innerR] = span(half.innerOutline||border(model.caseWall));
         if(show("bottom")){
           strip(wallL, innerL, floor, plateBase);
           strip(innerR, wallR, floor, plateBase);
@@ -138,10 +132,6 @@ const ShapeView = (() => {
         if(show("plate")){
           strip(deckL, ball.x - holeRadius, plateBase, d.height);
           strip(ball.x + holeRadius, deckR, plateBase, d.height);
-        }
-        if (show("plate") && ball.width / 2 - opening > .25) {
-          strip(ball.x - ball.width / 2, ball.x - opening, d.height, bezelTop);
-          strip(ball.x + opening, ball.x + ball.width / 2, d.height, bezelTop);
         }
       }
     }

@@ -332,11 +332,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     g = geometry(orbit, d)
     h = d["height"]
     floor = orbit["sensor_case_floor_mm"]
-    wall = 2
-    if d["front"] != d["side"] or d["back"] != d["side"]:
-        raise ValueError("this C4 clearance design requires equal margins")
-    if d["side"] <= wall+.5 or diameter != orbit["ball_diameter_mm"]:
-        raise ValueError("C4 requires a 40 mm ball and room for the case wall and PCB")
+    if diameter != orbit["ball_diameter_mm"]:
+        raise ValueError("C4 requires a 40 mm ball")
     ball = next(p for p in parts if p.kind == "ball")
     sphere = Pos(ball.x, -ball.y, g["ball_center_z"])*Sphere(diameter/2)
     unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
@@ -347,6 +344,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
     trial = case["mechanical_trial"]
+    wall = trial["wall_mm"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     rows, columns = (electrical["matrix_candidate"][key] for key in ("rows", "columns"))
@@ -388,10 +386,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "final_fit_verified": False,
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
-                             "cell access direction and actual holder extraction",
+                             "dummy-cell fit, terminal retention and insulation",
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
-    plan = case_plan(parts, axis, d, e, case, wall)
+    plan = case_plan(parts, axis, d, e, case)
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]
     for side in ("left", "right"):
         def polygon(name):

@@ -1,5 +1,5 @@
 import unittest
-from math import cos, radians, hypot
+from math import cos, radians, hypot, pi
 
 from build123d import Box, Pos, Rot
 
@@ -87,7 +87,7 @@ class C4IntegrationTests(unittest.TestCase):
             floor = Pos(center.X, center.Y, .6)*Box(17,57,1.2)
             self.assertAlmostEqual(volume_intersection(floor, shapes[f"c4-{side}-bottom"]), floor.volume)
             self.assertAlmostEqual(report[side]["outer_area_mm2"], plan["outer"].area, places=3)
-            self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
+            self.assertGreaterEqual(report["minimum_wall_mm"], case["mechanical_trial"]["wall_mm"]*cos(pi/20)-1e-4)
             x, y = zip(*report[side]["outer_xy_mm"])
             # The registered connector faces forward; evaluate along its insertion axis.
             c = default_shape(ROOT/"design")["electronics"]["controller"]

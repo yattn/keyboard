@@ -15,6 +15,8 @@ prototype_plate:
 
 # PCB製作前の機構試作。ネジと印刷公差は現物確認で決める。
 mechanical_trial:
+  wall_mm: 2 # 初回試作用の公称側壁厚。強度の下限ではない
+  pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
   fastener_xy_mm: [[-22, 8], [92, 4.5], [-7, 105], [85, 97]] # 右側、左は鏡映
   boss_diameter_mm: 6
   screw_clearance_mm: 2.2

@@ -228,10 +228,11 @@ function previewModel(boot,candidate,dims,electronics){
   const warnings=[];
   const raw=layout(candidate.parts,dims,boot.mirror_axis);
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
+  const wall=boot.case_wall, pcbGap=boot.pcb_edge_clearance, minimumMargin=wall+pcbGap;
   if(orbit){
     if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
     if(raw.ball&&raw.ballBottom<=orbit.sensor_case_floor_mm)warnings.push("球がケース底面に干渉");
-    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=2.5)warnings.push("C4 CADは同じ余白（2.5mm超）が必要");
+    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=minimumMargin)warnings.push(`C4 CADは同じ余白（${minimumMargin}mm超）が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
     const {rows,columns}=boot.matrix_candidate;
     if(raw.halves.some(h=>h.members.filter(designer.keys).length>rows*columns))warnings.push(`片側${rows}×${columns}マトリクスの容量を超過`);
@@ -243,14 +244,14 @@ function previewModel(boot,candidate,dims,electronics){
     const base=envelope(points,dims);
     let right=base;
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
-    let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
-    let pcb=inner?inset(2.5):null;
+    let inner=dims.side>minimumMargin&&dims.front>minimumMargin&&dims.back>minimumMargin?inset(wall):null;
+    let pcb=inner?inset(minimumMargin):null;
     if(inner&&pcb){
       const margin=Math.max(0,boot.battery_lid_margin);
-      const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,.5).slice(1);
+      const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,pcbGap).slice(1);
       const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
       const profile=connected&&supportProfile([...inner,...regions.flat()]);
-      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
+      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,wall,20)));
       const volume=boot.build_volume||[180,180,180];
       if(!designed||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
         base.some(p=>!inside(p,designed))||[...pcb,...pcbRegions.flat()].some(p=>!inside(p,profile)))
@@ -272,8 +273,9 @@ function previewModel(boot,candidate,dims,electronics){
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
   for(const h of model.halves)h.innerOutline=innerOutlines?.[h.side];
-  model.warnings=warnings;model.electronicsFloor=boot.electronics_floor??1.2;
-  model.plateThickness=boot.plate_thickness??1.5;
+  model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
+  model.plateThickness=boot.plate_thickness;
+  model.caseWall=wall;
   return model;
 }
 
