@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const S = require("../scripts/shape-model.js");
 const html = fs.readFileSync("generated/pages/index.html", "utf8");
 const boot = JSON.parse(html.match(/<script id="design-data" type="application\/json">([^]*?)<\/script>/)[1]);
-const standard = boot.standard_shape;
+const standard = require("../trials/fan-C4.json");
 const cases = [
   [
     "standard",

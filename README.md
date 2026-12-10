@@ -47,7 +47,7 @@ mise run env
 mise run calibrate
 ```
 
-`generated/calibration.html` をFirefoxで開く。自由配置、左右連動、実寸校正、紙上試作に対応する。2D・3D共通の `keyboard-shape.json` を `generated/` に保存する。旧 `generated/layout-candidate.json` は新しいファイルがない場合に使用する。
+`generated/calibration.html` をFirefoxで開く。自由配置、左右連動、実寸校正、紙上試作に対応する。2D・3D共通の `keyboard-shape.json` を `generated/` に保存する。
 
 ```sh
 mise run calibrate:validate
@@ -74,7 +74,7 @@ mise run cad:plate
 
 出力は `generated/cad/`。配列プレートのみで、20mmの完成筐体・球保持機構・基板は含まない。[標準設計の評価項目](docs/trial-fan-c4.md)を参照。
 
-球支持とセンサーの独立試験片は `mise run cad:orbit-support`、`mise run cad:orbit-sensor` で生成する。[評価手順](docs/orbit40-support.md)を参照。
+球支持・センサー保持部と支持球の公差試験片は `mise run cad:orbit-support` で生成する。[評価手順](docs/orbit40-support.md)を参照。
 
 ## 配列試作用CAD
 

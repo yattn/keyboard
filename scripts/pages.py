@@ -10,18 +10,18 @@ from scripts.layout import ROOT
 
 
 PARTS = {
-    "plate": ("プレート", "#ff9a35", "#32baff"),
-    "bottom": ("底板", "#bc79f2", "#36e58f"),
-    "ref-pcb": ("PCB包絡", "#00bd64", "#00bd64"),
-    "ref-battery": ("単3ホルダー", "#f2ce00", "#f2ce00"),
-    "ref-bmp": ("BMP Boost包絡", "#009dff", "#009dff"),
-    "ref-sockets": ("MXソケット・ボス", "#d578ff", "#d578ff"),
-    "ref-usb-access": ("USB挿入包絡", "#40dcff", "#40dcff"),
-    "ref-hatch": ("電池蓋の包絡", "#ffb15a", "#ffb15a"),
-    "ref-switches": ("MX本体包絡", "#bcbfca", "#bcbfca"),
-    "ref-caps": ("キーキャップ包絡", "#f2f2f2", "#f2f2f2"),
-    "ref-top-pins": ("未切断端子の包絡", "#ffb15a", "#ffb15a"),
-    "ref-ball": ("40mm球", "#ff8b00", "#ff8b00"),
+"plate": ("#ff9a35", "#32baff"),
+"bottom": ("#bc79f2", "#36e58f"),
+"ref-pcb": ("#00bd64", "#00bd64"),
+"ref-battery": ("#f2ce00", "#f2ce00"),
+"ref-bmp": ("#009dff", "#009dff"),
+"ref-sockets": ("#d578ff", "#d578ff"),
+"ref-usb-access": ("#40dcff", "#40dcff"),
+"ref-hatch": ("#ffb15a", "#ffb15a"),
+"ref-switches": ("#bcbfca", "#bcbfca"),
+"ref-caps": ("#f2f2f2", "#f2f2f2"),
+"ref-top-pins": ("#ffb15a", "#ffb15a"),
+"ref-ball": ("#ff8b00", "#ff8b00"),
 }
 
 
@@ -34,7 +34,7 @@ def stage(integration, output):
     for index, side in enumerate(("left", "right")):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
-        for key, (_, *colors) in PARTS.items():
+        for key, colors in PARTS.items():
             if side == "left" and key == "ref-ball":
                 continue
             filename = f"c4-{side}-{key}.stl"

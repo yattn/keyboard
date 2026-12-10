@@ -21,7 +21,7 @@ class TestPages(SimpleHTTPRequestHandler):
 
 scripts = [
     ("2d", two, """
-const next=snapshot();next.candidate.name="C3 round trip";
+const next=snapshot();next.candidate.name="edited design";
 const rows=[
 [[1.1642,19.1554],[1.1642,38.4554],[1.1642,57.7554]],
 [[22.12,15.0772],[21.4465,34.3654],[20.7729,53.6537]],
@@ -44,11 +44,11 @@ const before=snapshot();
 try{importShape({...next,electronics:null});throw Error("invalid file accepted")}catch(e){if(e.message==="invalid file accepted")throw e}
 if(JSON.stringify(before)!==JSON.stringify(snapshot()))throw Error("invalid import modified state");
 change(()=>{data.parts[0].x+=.5});
-if(data.name!=="C3 round trip"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D import");
+if(data.name!=="edited design"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D import");
 $("saveVariant").click();
 """),
     ("3d", three, """
-if(data.name!=="C3 round trip"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D to 3D");
+if(data.name!=="edited design"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D to 3D");
 document.querySelector('[data-studio-view="3d"]').click();
 const height=document.querySelector('[data-studio-dimension="height"]');
 height.value=24;height.dispatchEvent(new Event("change"));
@@ -56,15 +56,15 @@ const angle=document.querySelector('[data-electronics-field="angle"]');angle.val
 if(!persist())throw Error("3D save");
 """),
     ("2d-return", two, """
-if(data.name!=="C3 round trip"||dimensions.height!==24||electronics.controller.angle!==5||data.parts.find(p=>p.id==="L_C5_R2").angle!==10||Math.abs(data.parts[0].x-1.6642)>1e-8)throw Error("3D to 2D");
+if(data.name!=="edited design"||dimensions.height!==24||electronics.controller.angle!==5||data.parts.find(p=>p.id==="L_C5_R2").angle!==10||Math.abs(data.parts[0].x-1.6642)>1e-8)throw Error("3D to 2D");
 let blob,filename;
 const url=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;
 URL.createObjectURL=b=>{blob=b;return url(b)};
 HTMLAnchorElement.prototype.click=function(){filename=this.download};
 try{$("save").click()}finally{URL.createObjectURL=url;HTMLAnchorElement.prototype.click=click}
 const saved=JSON.parse(await blob.text());
-if(filename!=="keyboard-shape.json"||saved.dimensions.height!==24||saved.electronics.controller.angle!==5||Object.hasOwn(saved,"palm_caps")||saved.candidate.name!=="C3 round trip")throw Error("common output");
-$("variants").value="v:C3 round trip";$("restoreVariant").click();
+if(filename!=="keyboard-shape.json"||saved.dimensions.height!==24||saved.electronics.controller.angle!==5||Object.hasOwn(saved,"palm_caps")||saved.candidate.name!=="edited design")throw Error("common output");
+$("variants").value="v:edited design";$("restoreVariant").click();
 if(dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("variant restore");
 $("undo").click();if(dimensions.height!==24||electronics.controller.angle!==5)throw Error("undo full shape");
 """),

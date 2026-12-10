@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
 const c=require("../trials/fan-C4.json");
 const boot={initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
-  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible:[]};
+  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible_revisions:[]};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("common shape preserves settings, old layout and stale writes",()=>{
  const mem=storage(),a=P.create(boot,mem);
@@ -33,7 +33,7 @@ test("divergent old states are preserved as named backups",()=>{
 test("legacy flat shape, invalid draft and revision migration",()=>{
  const legacy=structuredClone(c);legacy.palm_caps={left:"D",right:"D"};legacy.dimensions.palm=7;
  const old=structuredClone(c.candidate);old.revision="old";
- const mem=storage(),a=P.create({...boot,compatible:["old"]},mem);
+ const mem=storage(),a=P.create({...boot,compatible_revisions:["old"]},mem);
  a.open();
  assert.ok(!Object.hasOwn(a.read(legacy),"palm_caps")&&!Object.hasOwn(a.read(legacy).dimensions,"palm"));
  assert.equal(a.read(old).candidate.revision,c.candidate.revision);
@@ -96,7 +96,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
 });
 
 test("legacy PALM migration preserves coordinates and drops obsolete cap settings",()=>{
- const old=structuredClone(c), b={...boot,compatible:["old"]};
+ const old=structuredClone(c), b={...boot,compatible_revisions:["old"]};
  old.candidate.revision="old";old.palm_caps={left:"D",right:"D"};old.dimensions.palm=7;
  for(const p of old.candidate.parts.filter(p=>p.kind==="palm"))Object.assign(p,{cap:null,width:36,height:18.5});
  const mem=storage(),p=P.create(b,mem);const restored=p.read(old);

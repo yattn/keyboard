@@ -256,7 +256,7 @@ function previewModel(boot,candidate,dims,electronics){
         warnings.push("電池・マイコンの収容領域が許容外");
       else {right=designed;inner=profile;}
     }
-    // Match the nominal MX body check for the AA notch, including old saved AAA poses.
+    // Match the nominal MX body check for the AA notch.
     const [bw,bl]=e.battery_holder_mm;
     for(const side of ["left","right"]){
       const p=electronics.battery,angle=side==="left"?-p.angle:p.angle,t=radians(angle);
