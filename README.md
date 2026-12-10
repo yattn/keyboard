@@ -64,19 +64,9 @@ mise run cad:trial
 
 ローカルでも `mise run env` のあと、`mise run calibrate` で `generated/calibration.html` を生成する。詳しくは [3D形状調整](docs/shape-preview.md)を参照。
 
-## 標準設計（暫定）
+## 標準設計と配列試作CAD
 
-[標準設計の寸法JSON](trials/fan-C4.json) を2D・3Dエディターの初期設定とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。PALMは左右とも既製1.5U（カタログ仮外形27.525×18mm）、通常キーと同じ上面高さ。旧保存案は位置・角度を保ったまま1.5Uへ移行し、専用高さ・傾斜設定は取り除く。「登録時の設計に戻す」でページ登録時の配列・寸法・電子部品配置へ戻す。公開版の登録設計は標準設計。
-
-```sh
-mise run cad:plate
-```
-
-出力は `generated/cad/`。配列プレートのみで、20mmの完成筐体・球保持機構・基板は含まない。[標準設計の評価項目](docs/trial-fan-c4.md)を参照。
-
-球支持・センサー保持部と支持球の公差試験片は `mise run cad:orbit-support` で生成する。[評価手順](docs/orbit40-support.md)を参照。
-
-## 配列試作用CAD
+[標準設計の寸法JSON](design/keyboard-shape.json) を2D・3Dエディターの初期設定とする。ケース高さ20mm、球露出25mm、キー上面32mm、球底5mm。PALMは左右とも既製1.5U（カタログ仮外形27.525×18mm）、通常キーと同じ上面高さ。旧保存案は位置・角度を保ったまま1.5Uへ移行し、専用高さ・傾斜設定は取り除く。「登録時の設計に戻す」でページ登録時の配列・寸法・電子部品配置へ戻す。公開版の登録設計は標準設計。
 
 ```sh
 mise run env
@@ -88,7 +78,8 @@ mise run cad:plate
 
 `generated/cad/` にSTLとSTEPを出力する。先にテスト片を印刷し、実際のスイッチで角穴寸法を確認してから、左右の試作プレートを印刷する。
 
-- [試作手順・注意事項](docs/prototype-plate.md)
+- [配列・PALMの評価手順](docs/prototype-plate.md)
+- 球支持・センサー保持部と支持球の公差試験片は `mise run cad:orbit-support` で生成する。[評価手順](docs/orbit40-support.md)
 
 ## 参考
 

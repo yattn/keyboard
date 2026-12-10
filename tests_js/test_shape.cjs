@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const S = require("../scripts/shape-model.js");
 const Designer = require("../scripts/designer-model.js");
-const { candidate: { parts } } = require("../trials/fan-C4.json");
+const { candidate: { parts } } = require("../design/keyboard-shape.json");
 const axis = 95.25; // same mirror coordinate as the standard design
 const layout = (parts, dims) => S.layout(parts, dims, axis);
 
@@ -59,7 +59,7 @@ test("a one-sided layout fits from its own outline", () => {
 
 
 test("standard design preview uses the agreed geometry and dimensions", () => {
-  const c = require("../trials/fan-C4.json");
+  const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.height, 20);
   assert.equal(m.exposure, 25);
@@ -72,7 +72,7 @@ test("standard design preview uses the agreed geometry and dimensions", () => {
 
 
 test("case outlines are exact mirrors even for asymmetric part placement", () => {
-  const c = require("../trials/fan-C4.json");
+  const c = require("../design/keyboard-shape.json");
   // Deliberately extend the left-only key and right ball in different directions.
   const asymmetric = c.candidate.parts.map(p => p.id === "L_T0"
     ? { ...p, y: p.y + 35 } : p.id === "R_BALL"
@@ -109,7 +109,7 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
 });
 
 test("C4 PALM uses the common keytop and catalog 1.5U footprint", () => {
-  const c = require("../trials/fan-C4.json");
+  const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.key, 12);
   assert.equal(m.ballBottom, 5);

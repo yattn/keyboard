@@ -8,7 +8,7 @@
 
 ## キーと配列
 
-[標準設計](trials/fan-C4.json) を設計の基準とする。以下のキー数・寸法は暫定値で、実物評価後に正式配列を確定する。既存のユーザー保存案の読み込みは維持する。
+[標準設計](design/keyboard-shape.json) を設計の基準とする。以下のキー数・寸法は暫定値で、実物評価後に正式配列を確定する。既存のユーザー保存案の読み込みは維持する。
 
 | 項目 | 仕様 |
 |---|---|
@@ -79,7 +79,7 @@ BMP BoostとPAW3222の組み合わせはtorabo-tsuki LPの製作実績がある�
 
 | ファイル | 内容と役割 |
 |---|---|
-| trials/fan-C4.json | 標準配置、ケース寸法、電子部品位置。2D・3D・CADの共通入力 |
+| design/keyboard-shape.json | 標準配置、ケース寸法、電子部品位置。2D・3D・CADの共通入力 |
 | design/catalog.yaml | 市販キーキャップ・球の選択肢、保存形式の互換ID |
 | design/case.yaml | 造形範囲、MX試作寸法、左右鏡映の座標規約 |
 | design/electronics.yaml | 採用部品と収容確認用の包絡 |

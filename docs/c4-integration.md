@@ -1,6 +1,6 @@
 # C4統合設計：収容確認
 
-現段階は収容確認CADであり、製造・組み立て用の確定モデルではない。要件の正本は [SPEC.md](../SPEC.md)。標準の部品座標・寸法は [fan-C4.json](../trials/fan-C4.json)、部品の仮包絡は [electronics.yaml](../design/electronics.yaml) と [orbit40-test.yaml](../design/orbit40-test.yaml) を参照する。
+現段階は収容確認CADであり、製造・組み立て用の確定モデルではない。要件の正本は [SPEC.md](../SPEC.md)。標準の部品座標・寸法は [keyboard-shape.json](../design/keyboard-shape.json)、部品の仮包絡は [electronics.yaml](../design/electronics.yaml) と [orbit40-test.yaml](../design/orbit40-test.yaml) を参照する。
 
 ## 外枠・PCB
 

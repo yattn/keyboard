@@ -138,7 +138,7 @@ def main():
             save(coupon(size, s), args.output / f"mx-{label}mm")
     else:
         from scripts.candidate import load_candidate
-        parts, diameter = load_candidate(args.candidate or ROOT / "trials/fan-C4.json", args.design)
+        parts, diameter = load_candidate(args.candidate or ROOT / "design/keyboard-shape.json", args.design)
         models = [(side, plate(parts, diameter, side, s)) for side in ("left", "right")]
         for side, shape in models:
             save(shape, args.output / f"prototype-{side}")

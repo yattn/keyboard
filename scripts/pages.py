@@ -10,18 +10,18 @@ from scripts.layout import ROOT
 
 
 PARTS = {
-"plate": ("#ff9a35", "#32baff"),
-"bottom": ("#bc79f2", "#36e58f"),
-"ref-pcb": ("#00bd64", "#00bd64"),
-"ref-battery": ("#f2ce00", "#f2ce00"),
-"ref-bmp": ("#009dff", "#009dff"),
-"ref-sockets": ("#d578ff", "#d578ff"),
-"ref-usb-access": ("#40dcff", "#40dcff"),
-"ref-hatch": ("#ffb15a", "#ffb15a"),
-"ref-switches": ("#bcbfca", "#bcbfca"),
-"ref-caps": ("#f2f2f2", "#f2f2f2"),
-"ref-top-pins": ("#ffb15a", "#ffb15a"),
-"ref-ball": ("#ff8b00", "#ff8b00"),
+    "plate": ("#ff9a35", "#32baff"),
+    "bottom": ("#bc79f2", "#36e58f"),
+    "ref-pcb": ("#00bd64", "#00bd64"),
+    "ref-battery": ("#f2ce00", "#f2ce00"),
+    "ref-bmp": ("#009dff", "#009dff"),
+    "ref-sockets": ("#d578ff", "#d578ff"),
+    "ref-usb-access": ("#40dcff", "#40dcff"),
+    "ref-hatch": ("#ffb15a", "#ffb15a"),
+    "ref-switches": ("#bcbfca", "#bcbfca"),
+    "ref-caps": ("#f2f2f2", "#f2f2f2"),
+    "ref-top-pins": ("#ffb15a", "#ffb15a"),
+    "ref-ball": ("#ff8b00", "#ff8b00"),
 }
 
 

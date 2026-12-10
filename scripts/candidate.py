@@ -150,7 +150,7 @@ def electronics_placement(data):
     if "electronics" in data:
         raw = data["electronics"]
     else:
-        raw = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))["electronics"]
+        raw = json.loads((ROOT / "design/keyboard-shape.json").read_text(encoding="utf-8"))["electronics"]
     if not isinstance(raw, dict) or set(raw) != {"battery", "controller"}:
         raise ValueError("invalid electronics placement")
     result = {}
@@ -187,7 +187,7 @@ def normalize_shape(data, design):
 
 def default_shape(design):
     """Load the standard design."""
-    data = json.loads((ROOT / "trials/fan-C4.json").read_text(encoding="utf-8"))
+    data = json.loads((ROOT / "design/keyboard-shape.json").read_text(encoding="utf-8"))
     validate_shape(data, design)
     return data
 

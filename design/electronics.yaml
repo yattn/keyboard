@@ -16,7 +16,7 @@ matrix_candidate: {rows: 4, columns: 6}
 pin_assignment: null
 
 # 寸法包絡のみ。現物寸法・実装方法は未確定。
-# 配置・回転・コンスルー間隔は trials/fan-C4.json の electronics が正本。
+# 配置・回転・コンスルー間隔は design/keyboard-shape.json の electronics が正本。
 c4_placement:
   pcb_thickness_mm: 1.6
   pcb_top_below_plate_mm: 5
