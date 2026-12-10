@@ -15,7 +15,7 @@ const cases = [
     "inward",
     {},
     {
-      "x": -46.5
+      "x": -30.5
     },
     true
   ],
@@ -23,14 +23,14 @@ const cases = [
     "outward",
     {},
     {
-      "x": -49.5
+      "x": -33.5
     },
     true
   ],
   [
     "controller rotation",
     {
-      "angle": 5
+      "angle": 185
     },
     {},
     true
@@ -38,7 +38,7 @@ const cases = [
   [
     "controller reverse rotation",
     {
-      "angle": -5
+      "angle": 175
     },
     {},
     true
@@ -88,7 +88,7 @@ const cases = [
     "battery front",
     {},
     {
-      "y": 90
+      "y": 52
     },
     true
   ],

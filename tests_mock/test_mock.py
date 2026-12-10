@@ -29,7 +29,7 @@ class PrintMockTests(unittest.TestCase):
                 mesh = trimesh.load_mesh(out/(name+".stl"))
                 self.assertTrue(mesh.is_watertight and mesh.is_winding_consistent)
                 self.assertTrue(np.all(mesh.extents <= 180.001))
-                np.testing.assert_allclose(mesh.extents, [166.286, 116.743, 20], atol=.002)
+                np.testing.assert_allclose(mesh.extents, [150.574, 116.743, 20], atol=.002)
                 self.assertAlmostEqual(mesh.bounds[0, 2], 0, places=6)
             self.assertEqual(report["parts"]["shell-left"]["size_mm"], report["parts"]["shell-right"]["size_mm"])
             with self.assertRaisesRegex(ValueError, "empty"):
@@ -37,7 +37,7 @@ class PrintMockTests(unittest.TestCase):
 
     def test_shared_outline_changes_with_battery(self):
         baseline = Mock(self.data)
-        self.assertAlmostEqual(baseline.outlines["right"].area, 17793.757379, places=3)
+        self.assertAlmostEqual(baseline.outlines["right"].area, 16433.878485, places=3)
         data = copy.deepcopy(self.data)
         data["electronics"]["battery"]["x"] -= 2
         moved = Mock(data)
