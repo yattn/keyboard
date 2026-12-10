@@ -1,10 +1,11 @@
 import unittest
+from math import cos, radians, hypot
 
 from build123d import Box, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit
 from scripts.case_outline import extend_region, support_profile
-from shapely.geometry import box
+from shapely.geometry import box, Polygon, LineString
 from scripts.candidate import default_shape
 from scripts.layout import ROOT
 
@@ -36,31 +37,42 @@ class C4IntegrationTests(unittest.TestCase):
         for side in ("left", "right"):
             self.assertAlmostEqual(shapes[f"c4-{side}-plate"].bounding_box().max.Z, 20)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 166.286, places=2)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 150.574, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
-            self.assertAlmostEqual(report[side]["outer_area_mm2"], 17793.757379, places=3)
+            self.assertAlmostEqual(report[side]["placement"]["battery_opening_volume_mm3"], 57*17*1.5)
+            access = shapes[f"c4-{side}-ref-hatch"]
+            self.assertAlmostEqual(access.bounding_box().min.Z, 18.5)
+            self.assertAlmostEqual(access.bounding_box().max.Z, 20)
+            self.assertAlmostEqual(volume_intersection(access, shapes[f"c4-{side}-plate"]), 0)
+            # Continuous floor under the holder supports battery insertion loads.
+            center = access.center()
+            floor = Pos(center.X, center.Y, .6)*Box(17,57,1.2)
+            self.assertAlmostEqual(volume_intersection(floor, shapes[f"c4-{side}-bottom"]), floor.volume)
+            self.assertAlmostEqual(report[side]["outer_area_mm2"], 16433.878485, places=3)
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])
-            # The registered USB connector faces the straight rear edge.
-            recess = default_shape(ROOT/"design")["electronics"]["controller"]["y"] - min(y)
-            self.assertAlmostEqual(recess, 3.843175625, places=5)
+            # The registered connector faces forward; evaluate along its insertion axis.
+            c = default_shape(ROOT/"design")["electronics"]["controller"]
+            cx = c["x"] if side == "right" else 95.25-c["x"]
+            recess = Polygon(report[side]["outer_xy_mm"]).intersection(
+                LineString([(cx, c["y"]), (cx, c["y"]+35)])).length
+            self.assertAlmostEqual(recess, 5.707331357, places=5)
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
             # Long straight runs, not the tessellation of rounded corners.
             outline = report[side]["outer_xy_mm"]
-            from math import hypot
             self.assertEqual(sum(hypot(a[0]-b[0], a[1]-b[1]) >= 5
-                                 for a, b in zip(outline, outline[1:]+outline[:1])), 7)
+                                 for a, b in zip(outline, outline[1:]+outline[:1])), 8)
             self.assertTrue(any(abs(a[1]-b[1]) < 1e-6 and abs(a[0]-b[0]) > 100
                                 for a, b in zip(outline, outline[1:]+outline[:1])))
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
-            x = -47.5 if side == "right" else 95.25+47.5
-            for y in (9.5, 70.5):
+            x = -31.5 if side == "right" else 95.25+31.5
+            for y in (19.5, 80.5):
                 slot = Pos(x, -y, 14.2)*Box(.8, 1.5, 1.6)
                 self.assertAlmostEqual(volume_intersection(pcb, slot), 0)
                 land = Pos(x+.9, -y, 14.2)*Box(.15, .15, 1.6)
@@ -114,8 +126,8 @@ class C4IntegrationTests(unittest.TestCase):
         data["electronics"]["battery"]["x"] -= 2
         _, report = models(shape=data, include_references=True)
         for side in ("left", "right"):
-            self.assertGreater(report[side]["outer_area_mm2"], 17793.757379)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 168.286, places=2)
+            self.assertGreater(report[side]["outer_area_mm2"], 16433.878485)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 152.286, places=2)
             self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
         data["electronics"]["controller"]["x"] -= 100
@@ -128,14 +140,14 @@ class C4IntegrationTests(unittest.TestCase):
         key["y"] += .2
         data["electronics"]["battery"]["x"] += .2
         data["electronics"]["controller"]["y"] += .2
-        data["electronics"]["controller"]["angle"] = .1
+        data["electronics"]["controller"]["angle"] += .1
         shapes, _ = models(shape=data, include_references=True)
-        for side, x in (("right", -47.3), ("left", 95.25+47.3)):
+        for side, x in (("right", -31.3), ("left", 95.25+31.3)):
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-battery"].center().X, x, places=5)
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-hatch"].center().X, x, places=5)
             pins = shapes[f"c4-{side}-ref-top-pins"].solids()
             self.assertAlmostEqual(sum(p.center().Y for p in pins)/26,
-                                   -(data["electronics"]["controller"]["y"]+16.52), delta=.001)
+                                   -(data["electronics"]["controller"]["y"]+16.52*cos(radians(data["electronics"]["controller"]["angle"]))), delta=.001)
         switches = shapes["c4-left-ref-switches"].solids()
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))

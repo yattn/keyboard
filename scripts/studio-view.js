@@ -13,7 +13,7 @@ function createStudioView(boot, edit) {
   const names = {
     plate: "プレート", bottom: "底ケース", "ref-pcb": "PCB",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
-    "ref-usb-access": "USB挿入範囲", "ref-hatch": "電池蓋",
+    "ref-usb-access": "USB挿入範囲", "ref-hatch": "電池交換口（仮）",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
     "ref-top-pins": "端子", "ref-ball": "球"
   };
@@ -181,7 +181,7 @@ function createStudioView(boot, edit) {
     }
     const boxes=boot.electronics_spec&&draft.electronics
       ? ["left","right"].filter(side=>draft.candidate.parts.some(p=>p.side===side)).flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
-          boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side)) : null;
+          boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side,boot.plate_thickness)) : null;
     $("electronics-warning").textContent=boxes?.length?S.electronicsWarnings(boxes.filter(p=>p.side===boxes[0].side),
       boot.electronics_spec,boot.electronics_floor,draft.dimensions.height,boot.plate_thickness).join(" / "):"";
     $("studio-layers").hidden=false;

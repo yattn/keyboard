@@ -13,7 +13,7 @@ c4_placement:
   battery_pad_pitch_mm: 61
   battery_pad_mm: [3, 2.2]
   battery_slot_mm: [2, 1.2]
-  battery_opening_mm: [53, 15.5]  # cell only; fixed holder remains installed
+  battery_opening_mm: [53, 15.5]  # nominal cell passage upward; not the finger access window
   bmp_board_mm: [17.78, 33, 1.6]
   bmp_top_protrusion_mm: 0.5
   bmp_bottom_protrusion_mm: 3

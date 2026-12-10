@@ -78,7 +78,7 @@ def socket_envelopes(p, pcb_bottom, e):
 
 
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-                bottom, deck, wall_shape, cavity, outside, sphere=None, unit=None):
+                bottom, deck, wall_shape, cavity, outside, web, sphere=None, unit=None):
     """Nominal envelope checks, not actual PCB or assembly release geometry."""
     def placement(kind):
         x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
@@ -91,8 +91,14 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     bw, bl, bh = e["battery_holder_mm"]
     battery = battery_pose*box_at(0, 0, bw, bl, floor, floor+bh)
     hw, hl = e["battery_opening_mm"]
-    removal = battery_pose*box_at(0, 0, hw, hl, -20, floor+bh)
-    hatch = battery_pose*box_at(0, 0, hw, hl, -1, floor)
+    deck_z, deck_top = deck.bounding_box().min.Z, deck.bounding_box().max.Z
+    # Reference holder opens upward. Keep the floor as its mechanical support.
+    removal = battery_pose*box_at(0, 0, hw, hl, floor, deck_top+20)
+    # Nominal access window exposes the holder; lid and finger clearance are unresolved.
+    hatch = battery_pose*box_at(0, 0, bw, bl, deck_z-1, deck_top+1)
+    web_check = battery_pose*box_at(0, 0, bw+2*web, bl+2*web, deck_z, deck_top)
+    if abs(volume_intersection(deck, web_check)-web_check.volume) > 1e-5:
+        raise ValueError("battery access lacks plate web")
     w, length, thick = e["bmp_board_mm"]
     top = pcb_bottom-e["controller"]["header_gap"]
     low = top-thick
@@ -145,8 +151,11 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     for item in controller:
         empty(item, battery, "controller meets battery")
         empty(item, removal, "controller obstructs battery removal")
-    for obstacle in [*obstacles, wall_shape]:
+    for obstacle in [*sockets, *mx, pcb, wall_shape, *top_pins]:
         empty(removal, obstacle, "battery removal obstructed")
+    if unit is not None:
+        empty(removal, unit, "battery removal meets sensor unit")
+        empty(removal, sphere, "battery removal meets ball")
     for obstacle in [*obstacles, battery, board, above, components, *headers]:
         empty(access, obstacle, "USB insertion obstructed")
     if access.bounding_box().min.Z <= floor:
@@ -155,16 +164,18 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
     check_usb_exit(outside, bmp_pose, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
-    hatch_cut_volume = volume_intersection(bottom, hatch)
-    if abs(hatch_cut_volume-hw*hl*floor) > 1e-5:
-        raise ValueError("battery opening meets wall or support")
-    revised = bottom-access-hatch
+    hatch_cut_volume = volume_intersection(deck, hatch)
+    if abs(hatch_cut_volume-bw*bl*(deck_top-deck_z)) > 1e-5:
+        raise ValueError("battery access opening incomplete")
+    revised_deck = deck-hatch
+    empty(removal, revised_deck, "battery removal meets plate")
+    revised = bottom-access
     references = {"pcb": pcb, "battery": battery,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
                   "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
-                  "hatch": battery_pose*box_at(0, 0, hw-.5, hl-.5, 0, floor)}
-    return revised, references, {
+                  "hatch": battery_pose*box_at(0, 0, bw, bl, deck_z, deck_top)}
+    return revised, revised_deck, references, {
         "header_count": 26, "top_pin_conflicts": 0,
         "battery_plate_gap_mm": round(deck.bounding_box().min.Z-floor-bh, 6),
         "usb_opening_volume_mm3": usb_cut_volume,
@@ -308,13 +319,14 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             empty(bottom, sphere, "ball intersects bottom")
         check_solid(deck, expected_deck, s)
         check_solid(bottom, expected, s)
-        bottom, references, placement = electronics(
+        bottom, deck, references, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-            bottom, deck, wall_shape, cavity, outside, sphere if side == "right" else None,
+            bottom, deck, wall_shape, cavity, outside, s.web, sphere if side == "right" else None,
             unit if side == "right" else None)
         usb_accesses[side] = references["usb-access"]
-        expected -= placement["usb_opening_volume_mm3"]+placement["battery_opening_volume_mm3"]
+        expected -= placement["usb_opening_volume_mm3"]
         check_solid(bottom, expected, s)
+        check_solid(deck, expected_deck-placement["battery_opening_volume_mm3"], s)
         empty(deck, bottom, "top and bottom overlap")
         if include_references:
             references["caps"] = Compound(children=[
