@@ -23,13 +23,13 @@ class PrintMockTests(unittest.TestCase):
             report = json.loads((out/"report.json").read_text())
             self.assertEqual(json.loads((out/"keyboard-shape.json").read_text()), self.data)
             self.assertEqual(set(report["parts"]), {"shell-left", "shell-right"})
-            self.assertEqual(report["ball_bottom_mm"], 5)
+            self.assertAlmostEqual(report["ball_bottom_mm"], self.data["dimensions"]["height"]+self.data["dimensions"]["exposure"]-40)
             self.assertEqual(report["ball_mouth_mm"], 41.5)
             for name in report["parts"]:
                 mesh = trimesh.load_mesh(out/(name+".stl"))
                 self.assertTrue(mesh.is_watertight and mesh.is_winding_consistent)
                 self.assertTrue(np.all(mesh.extents <= 180.001))
-                np.testing.assert_allclose(mesh.extents, [150.574, 116.743, 20], atol=.002)
+                np.testing.assert_allclose(mesh.extents, [150.574, 116.743, self.data["dimensions"]["height"]], atol=.002)
                 self.assertAlmostEqual(mesh.bounds[0, 2], 0, places=6)
             self.assertEqual(report["parts"]["shell-left"]["size_mm"], report["parts"]["shell-right"]["size_mm"])
             with self.assertRaisesRegex(ValueError, "empty"):

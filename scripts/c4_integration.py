@@ -3,7 +3,7 @@ import argparse
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import hypot, radians, sin
+from math import hypot, radians, sin, sqrt
 from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
@@ -38,9 +38,11 @@ def empty(a, b, reason):
 def window(ball, radius, bounds, z0, z1):
     """Connected circular ball clearance and rectangular sensor-side relief."""
     h = z1-z0
-    x0, x1, y0, y1 = bounds
     center = (z0+z1)/2
     circle = Pos(ball.x, -ball.y, center)*Cylinder(radius, h)
+    if bounds is None:
+        return circle
+    x0, x1, y0, y1 = bounds
     slot = Pos(ball.x+(x0+x1)/2, -ball.y+(y0+y1)/2, center)*Box(x1-x0, y1-y0, h)
     return circle + slot
 
@@ -88,13 +90,16 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
 
     battery_pose = placement("battery")
     bmp_pose = placement("controller")
-    bw, bl, bh = e["battery_holder_mm"]
-    battery = battery_pose*box_at(0, 0, bw, bl, floor, floor+bh)
+    cell_length, diameter = e["battery_cell_mm"]
+    insulation = e["battery_insulation_space_mm"]
+    bw, bl = e["battery_hatch_mm"]
     hw, hl = e["battery_opening_mm"]
+    bh = diameter+insulation
+    battery = battery_pose*Pos(0,0,floor+insulation+diameter/2)*Rot(Y=90)*Cylinder(diameter/2,cell_length)
     deck_z, deck_top = deck.bounding_box().min.Z, deck.bounding_box().max.Z
-    # Reference holder opens upward. Keep the floor as its mechanical support.
-    removal = battery_pose*box_at(0, 0, hw, hl, floor, deck_top+20)
-    # Nominal access window exposes the holder; lid and finger clearance are unresolved.
+    # Upward removal and reserved access for unselected metal contacts.
+    removal = battery_pose*box_at(0, 0, hw, hl, floor, deck_top+diameter)
+    # The hatch is wider than the dummy cell to allow access at both ends.
     hatch = battery_pose*box_at(0, 0, bw, bl, deck_z-1, deck_top+1)
     lip = trial['lid_recess_margin_mm']
     gap = trial['lid_side_clearance_mm']
@@ -182,6 +187,18 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     empty(lid, battery, "battery meets trial lid")
     empty(removal, revised_deck, "battery removal meets plate")
     revised = bottom-access
+    # Two pairs of short ribs locate the inert AA cylinder laterally. They
+    # do not pretend to retain its ends or electrically insulate terminals.
+    cradle_added = 0
+    for x in (-cell_length/4,cell_length/4):
+        for y in (-(hl+web)/2,(hl+web)/2):
+            rib = battery_pose*box_at(x,y,2*web,web,floor-.2,floor+insulation+diameter/2)
+            for obstacle in [removal,*controller,*obstacles]:
+                empty(rib,obstacle,"battery cradle rib obstructed")
+            if (rib-outside).volume > 1e-6:
+                raise ValueError("battery cradle outside case")
+            cradle_added += rib.volume-volume_intersection(revised,rib)
+            revised += rib
     references = {"pcb": pcb, "battery": battery,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
@@ -190,7 +207,8 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
                   "lid": lid}
     return revised, revised_deck, references, {
         "header_count": 26, "top_pin_conflicts": 0,
-        "battery_plate_gap_mm": round(deck.bounding_box().min.Z-floor-bh, 6),
+        "battery_lid_gap_mm": round(deck_top-thickness-floor-bh, 6),
+        "battery_cradle_added_mm3": cradle_added,
         "usb_opening_volume_mm3": usb_cut_volume,
         "battery_opening_volume_mm3": hatch_cut_volume,
         "battery_lid_recess_volume_mm3": recess_volume,
@@ -334,10 +352,21 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         raise ValueError(f"{rows}x{columns} matrix capacity exceeded")
     pcb_top = h-e["pcb_top_below_plate_mm"]
     pcb_bottom = pcb_top-e["pcb_thickness_mm"]
-    # Conservative windows derived from the actual 56-degree STEP sections.
-    # The extra top relief is provisional FPC access, not a cable bend specification.
-    deck_cut = window(ball, diameter/2+.5, (18, 26.5, -9.2, 8), deck_z-1, h+1)
-    pcb_cut = window(ball, 18.5, (16, 30.1, -9.2, 8), pcb_bottom, pcb_top)
+    # Reserve the actual section plus 0.5mm trial clearance, not an old
+    # fixed rectangular sensor keepout. The deck allows upward ball removal.
+    def section_bounds(lo,hi):
+        section = unit & Pos(ball.x,-ball.y,(lo+hi)/2)*Box(100,100,hi-lo)
+        if section is None or section.volume <= 1e-6:
+            return None
+        bb = section.bounding_box()
+        return (bb.min.X-ball.x-.5,bb.max.X-ball.x+.5,
+                bb.min.Y+ball.y-.5,bb.max.Y+ball.y+.5)
+    deck_bounds = section_bounds(deck_z,h)
+    pcb_bounds = section_bounds(pcb_bottom,pcb_top)
+    distance = max(0, g["ball_center_z"]-pcb_top, pcb_bottom-g["ball_center_z"])
+    pcb_radius = sqrt(max(0,(diameter/2)**2-distance**2))+.5
+    deck_cut = window(ball, diameter/2+.5, deck_bounds, deck_z-1, h+1)
+    pcb_cut = window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top)
     slab = Pos(ball.x, -ball.y, (pcb_top+pcb_bottom)/2)*Box(100, 100, pcb_top-pcb_bottom)
     for object_ in (unit, sphere):
         if ((object_ & slab) - pcb_cut).volume > 1e-6:
@@ -351,8 +380,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "sensor_tilt_deg": orbit["sensor_tilt_deg"],
               "right_pcb_keepout": {"center_xy_mm": [ball.x, -ball.y],
                                     "z_mm": [pcb_bottom, pcb_top],
-                                    "circle_radius_mm": 18.5,
-                                    "rectangle_relative_xy_mm": [16, 30.1, -9.2, 8]},
+                                    "circle_radius_mm": pcb_radius,
+                                    "rectangle_relative_xy_mm": pcb_bounds},
               "placement_assumptions_mm": e,
               "final_fit_verified": False,
               "mechanical_trial": trial,
@@ -378,32 +407,19 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         outside = prism(outer, 0, deck_z)
         cavity = prism(inner, floor, deck_z-floor+1)
         pcb = prism(pcb_outline, pcb_bottom, pcb_top-pcb_bottom)
-        # The reference holder passes through an edge notch; only its two
-        # terminal lands remain on the common PCB. Positions mirror with the case.
+        # Only the cell removal envelope is reserved; real terminal lands
+        # belong to the later electrical design.
         p = e["battery"]
         bx, angle = (p["x"], p["angle"]) if side == "right" else (axis-p["x"], -p["angle"])
         pose = Pos(bx, -p["y"], 0)*Rot(Z=-angle)
-        bw, bl, _ = e["battery_holder_mm"]
-        # Open the notch toward the inner edge of the half.
-        direction = 1 if sin(radians(p["angle"])) >= 0 else -1
-        notch = pose*box_at(0, direction*1.5, bw+.3, bl+3.3, pcb_bottom-1, pcb_top+1)
+        bw, bl = e["battery_hatch_mm"]
+        hw, hl = e["battery_opening_mm"]
+        notch = pose*box_at(0, 0, hw, hl, pcb_bottom-1, pcb_top+1)
         for key in keys:
-            empty(notch, switch_box(key, 15.6, pcb_bottom, pcb_top), "battery notch meets MX envelope")
+            empty(notch, switch_box(key, 15.6, pcb_bottom, pcb_top), "battery opening meets MX envelope")
         pcb -= notch
         if side == "right":
             pcb -= pcb_cut
-        pw, pl = e["battery_pad_mm"]
-        sw, sl = e["battery_slot_mm"]
-        for x in (-e["battery_pad_pitch_mm"]/2, e["battery_pad_pitch_mm"]/2):
-            pad = pose*box_at(x, 0, pw, pl, pcb_bottom, pcb_top)
-            if (pad-pcb).volume > 1e-6:
-                raise ValueError("battery terminal land outside PCB")
-            z = (pcb_bottom+pcb_top)/2
-            depth = pcb_top-pcb_bottom+2
-            slot = box_at(x, 0, sw-sl, sl, pcb_bottom-1, pcb_top+1)
-            for offset in (-(sw-sl)/2, (sw-sl)/2):
-                slot += Pos(x+offset, 0, z)*Cylinder(sl/2, depth)
-            pcb -= pose*slot
         check_solid(pcb, None, s)
         wall_shape = outside-cavity-floor_shape
         empty(pcb, wall_shape, "PCB meets case wall")
@@ -444,7 +460,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             bottom, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
             unit if side == "right" else None)
         usb_accesses[side] = references["usb-access"]
-        expected -= placement["usb_opening_volume_mm3"]
+        expected += placement["battery_cradle_added_mm3"]-placement["usb_opening_volume_mm3"]
         check_solid(bottom, expected, s)
         check_solid(deck, expected_deck-placement["battery_opening_volume_mm3"]-placement["battery_lid_recess_volume_mm3"], s)
         empty(deck, bottom, "top and bottom overlap")

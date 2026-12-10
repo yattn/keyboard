@@ -13,7 +13,8 @@ class OrbitSupportTests(unittest.TestCase):
         data = read_yaml(design / "orbit40-test.yaml")
         g = geometry(data, default_shape(ROOT/"design")["dimensions"])
         self.assertAlmostEqual(hypot(g["contact_r"], g["ball_center_z"]-g["contact_z"]), 21.5)
-        self.assertAlmostEqual(g["ball_center_z"]-20, 5)
+        dims = default_shape(design)["dimensions"]
+        self.assertAlmostEqual(g["ball_center_z"]-20, dims["height"]+dims["exposure"]-40)
         self.assertAlmostEqual(g["depth"], 1.1)
         self.assertGreater(g["contact_r"]-g["pocket"]-g["opening"], 1)
         self.assertGreater(g["opening"]-sqrt(20**2-(g["ball_center_z"]-g["height"])**2), .79)

@@ -210,6 +210,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "build_volume": case["printer_build_volume_mm"],
                        "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
+                       "battery_lid_margin": case["mechanical_trial"]["lid_recess_margin_mm"]+case["prototype_plate"]["min_web_mm"]-2,
                        "orbit": orbit,
                        "compatible_revisions": cat["compatible_revisions"],
                        "mirror_axis": case["mirror_axis_mm"],

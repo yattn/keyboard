@@ -93,8 +93,11 @@ def case_plan(parts, axis, d, e, case, wall=2):
     base = envelope(parts, axis, margin)
     inner = envelope(parts, axis, margin-wall)
     pcb = envelope(parts, axis, margin-wall-.5)
-    bw, bl = e["battery_bay_mm"]
-    battery = rectangle(e["battery"], bw, -bl/2, bl/2)
+    bw, bl = e["battery_hatch_mm"]
+    # Preserve plate web around the lid; the outer wall supplies part of it.
+    margin = max(0, case["mechanical_trial"]["lid_recess_margin_mm"]
+                 +case["prototype_plate"]["min_web_mm"]-wall)
+    battery = rectangle(e["battery"], bw, -bl/2, bl/2, margin)
     w, length, _ = e["bmp_board_mm"]
     controller = rectangle(e["controller"], w, -.08, length, .5)
     # Reserve separated parts individually, not their shared bounding box.
@@ -102,7 +105,7 @@ def case_plan(parts, axis, d, e, case, wall=2):
     for region in regions:
         if inner.intersection(region).area <= 1e-6:
             raise ValueError("electronic extension disconnected from case")
-        pcb = extend_region(pcb, region.buffer(-.5, join_style=2))
+    pcb = extend_region(pcb, controller.buffer(-.5, join_style=2))
     inner = support_profile(MultiPoint([*inner.exterior.coords[:-1],
         *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull)
     outer = round_offset(inner, wall)

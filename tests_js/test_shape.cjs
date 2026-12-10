@@ -64,7 +64,7 @@ test("a one-sided layout fits from its own outline", () => {
 test("standard design preview uses the agreed geometry and dimensions", () => {
   const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
-  assert.equal(m.d.height, 20);
+  assert.equal(m.d.height, dimensions.height);
   assert.equal(m.exposure, 25);
   assert.equal(m.ballBottom, 5);
   assert.equal(m.ballAboveKeys, 13);

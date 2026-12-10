@@ -110,8 +110,9 @@ function electronicsBoxes(placement, spec, floor, height, axis, side, plateThick
       x: p.x+x*Math.cos(t)-y*Math.sin(t), y:p.y+x*Math.sin(t)+y*Math.cos(t),
       width, height:depth, z0, z1});
   };
-  const [bw, bl, bh] = spec.battery_holder_mm;
-  add("battery","battery",0,0,bw,bl,floor,floor+bh);
+  const [length,diameter] = spec.battery_cell_mm;
+  const [bw,bl] = spec.battery_hatch_mm;
+  add("battery","battery",0,0,length,diameter,floor,floor+diameter+spec.battery_insulation_space_mm);
   add("battery","hatch",0,0,bw,bl,height-plateThickness,height);
   const [w, l, thick] = spec.bmp_board_mm;
   const pcbBottom = height-spec.pcb_top_below_plate_mm-spec.pcb_thickness_mm;
@@ -129,15 +130,15 @@ function electronicsBoxes(placement, spec, floor, height, axis, side, plateThick
 }
 
 // Reserve each oriented component independently, as in CAD.
-function storageRegions(placement, spec, inset=0) {
+function storageRegions(placement, spec, batteryMargin, inset=0) {
   const e=electronicsPlacement(placement);
   const footprint=(p,width,y0,y1,margin=0)=>{
     const t=radians(p.angle), offset=(y0+y1)/2;
     return designer.corners({...p,x:p.x-offset*Math.sin(t),y:p.y+offset*Math.cos(t),
       width:width+2*margin-2*inset,height:y1-y0+2*margin-2*inset});
   };
-  const [bw,bl]=spec.battery_bay_mm,[w,l]=spec.bmp_board_mm;
-  return [hull(footprint(e.battery,bw,-bl/2,bl/2)),
+  const [bw,bl]=spec.battery_hatch_mm,[w,l]=spec.bmp_board_mm;
+  return [hull(footprint(e.battery,bw,-bl/2,bl/2,batteryMargin)),
           hull(footprint(e.controller,w,-.08,l,.5))];
 }
 
@@ -245,7 +246,8 @@ function previewModel(boot,candidate,dims,electronics){
     let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
     let pcb=inner?inset(2.5):null;
     if(inner&&pcb){
-      const regions=storageRegions(electronics,e),pcbRegions=storageRegions(electronics,e,.5);
+      const margin=Math.max(0,boot.battery_lid_margin);
+      const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,.5).slice(1);
       const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
       const profile=connected&&supportProfile([...inner,...regions.flat()]);
       const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
@@ -256,12 +258,10 @@ function previewModel(boot,candidate,dims,electronics){
       else {right=designed;inner=profile;}
     }
     // Match the nominal MX body check for the AA notch.
-    const [bw,bl]=e.battery_holder_mm;
+    const [bw,bl]=e.battery_opening_mm;
     for(const side of ["left","right"]){
-      const p=electronics.battery,angle=side==="left"?-p.angle:p.angle,t=radians(angle);
-      const offset=Math.sin(radians(p.angle))>=0?1.5:-1.5;
-      const notch={x:(side==="left"?axis-p.x:p.x)-offset*Math.sin(t),
-        y:p.y+offset*Math.cos(t),angle,width:bw+.3,height:bl+3.3};
+      const p=electronics.battery,angle=side==="left"?-p.angle:p.angle;
+      const notch={x:side==="left"?axis-p.x:p.x,y:p.y,angle,width:bw,height:bl};
       if(candidate.parts.some(k=>k.side===side&&designer.keys(k)&&designer.overlap(notch,{...k,width:15.6,height:15.6}))){
         warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
       }
