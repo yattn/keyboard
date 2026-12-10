@@ -21,7 +21,7 @@ try{
  const gpu=Boolean(studio.viewer);
  check(gpu===__EXPECT_WEBGL__,"renderer");
  check(data.name==="キーボード設計"&&data.parts.length===44&&studio.model.ball.diameter===40,"trial C4");
- check(dimensions.height===20&&studio.model.ballBottom===5,"default dimensions");
+ check(dimensions.height===boot.default_dimensions.height&&Math.abs(studio.model.ballBottom-(dimensions.height+dimensions.exposure-studio.model.ball.diameter))<1e-8,"default dimensions");
  const original=JSON.stringify(data.parts);
  const symmetry=()=>{const [l,r]=studio.model.halves;check(Math.abs(l.width-r.width)<1e-8&&Math.abs(l.depth-r.depth)<1e-8,"symmetric dimensions")};
  symmetry();
@@ -49,8 +49,8 @@ try{
  check(! $("studio-trial")&&!Object.hasOwn(boot,"trials"),"no obsolete built-in layouts");
  const confirmBefore=window.confirm;
  try{window.confirm=()=>true;$("reset").click()}finally{window.confirm=confirmBefore}
- check(dimensions.height===20&&JSON.stringify(data.parts)===original,"restore registered design");
- field("height",26);$("studio-reset-dimensions").click();check(dimensions.height===20,"dimensions reset");
+ check(dimensions.height===boot.default_dimensions.height&&JSON.stringify(data.parts)===original,"restore registered design");
+ field("height",26);$("studio-reset-dimensions").click();check(dimensions.height===boot.default_dimensions.height,"dimensions reset");
  const saved=snapshot();
  const legacy=structuredClone(saved);
  legacy.candidate.revision="a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f";
@@ -69,7 +69,7 @@ try{
 """
 restart = r"""
 <script>
-document.body.dataset.smoke = data.parts.filter(p=>p.kind==="palm").length===1&&dimensions.height===20
+document.body.dataset.smoke = data.parts.filter(p=>p.kind==="palm").length===1&&dimensions.height===boot.default_dimensions.height
  ? "PASS" : "FAIL shape restore after restart";
 </script>
 """

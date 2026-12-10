@@ -57,16 +57,16 @@ test("a one-sided layout fits from its own outline", () => {
   assert.equal(model.halves.length, 1);
   assert.equal(model.halves[0].side, "right");
   assert.equal(model.halves[0].x0 + model.halves[0].dx, 0);
-  assert.equal(model.ballBottom, 5);
+  close(model.ballBottom, dimensions.height + dimensions.exposure - model.ball.diameter);
 });
 
 
 test("standard design preview uses the agreed geometry and dimensions", () => {
   const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
-  assert.equal(m.d.height, 20);
+  assert.equal(m.d.height, dimensions.height);
   assert.equal(m.exposure, 25);
-  assert.equal(m.ballBottom, 5);
+  close(m.ballBottom, c.dimensions.height + c.dimensions.exposure - m.ball.diameter);
   assert.equal(m.ballAboveKeys, 13);
   assert.equal(m.ball.x, 27.35);
   assert.equal(m.ball.y, 89.4);
@@ -115,7 +115,7 @@ test("C4 PALM uses the common keytop and catalog 1.5U footprint", () => {
   const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.key, 12);
-  assert.equal(m.ballBottom, 5);
+  close(m.ballBottom, c.dimensions.height + c.dimensions.exposure - m.ball.diameter);
   assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
   for (const p of c.candidate.parts.filter(p=>p.kind==="palm")) {
     assert.deepEqual([p.cap,p.width,p.height],["1.5U",27.525,18]);

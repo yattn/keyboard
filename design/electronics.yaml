@@ -7,13 +7,11 @@ matrix_candidate: {rows: 4, columns: 6}
 c4_placement:
   pcb_thickness_mm: 1.6
   pcb_top_below_plate_mm: 5
-  # torabo-tsuki LP M stock holder: reference PCB outline; loaded height is provisional.
-  battery_holder_mm: [57, 17, 16.5]
-  battery_bay_mm: [67, 19.4]  # terminal lands plus mounting clearance
-  battery_pad_pitch_mm: 61
-  battery_pad_mm: [3, 2.2]
-  battery_slot_mm: [2, 1.2]
-  battery_opening_mm: [53, 15.5]  # nominal cell passage upward; not the finger access window
+  # AA/LR6 reference maximum length and diameter. Trial with inert dummy cell.
+  battery_cell_mm: [50.5, 14.5]
+  battery_insulation_space_mm: 0.5 # dimensional reserve, not a verified insulating system
+  battery_opening_mm: [53, 15.5]  # upward removal envelope, provisional clearances
+  battery_hatch_mm: [57, 17] # stock holder footprint reused only as a contact/access space
   bmp_board_mm: [17.78, 33, 1.6]
   bmp_top_protrusion_mm: 0.5
   bmp_bottom_protrusion_mm: 3

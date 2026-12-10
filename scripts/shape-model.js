@@ -110,8 +110,9 @@ function electronicsBoxes(placement, spec, floor, height, axis, side, plateThick
       x: p.x+x*Math.cos(t)-y*Math.sin(t), y:p.y+x*Math.sin(t)+y*Math.cos(t),
       width, height:depth, z0, z1});
   };
-  const [bw, bl, bh] = spec.battery_holder_mm;
-  add("battery","battery",0,0,bw,bl,floor,floor+bh);
+  const [length,diameter] = spec.battery_cell_mm;
+  const [bw,bl] = spec.battery_hatch_mm;
+  add("battery","battery",0,0,length,diameter,floor,floor+diameter+spec.battery_insulation_space_mm);
   add("battery","hatch",0,0,bw,bl,height-plateThickness,height);
   const [w, l, thick] = spec.bmp_board_mm;
   const pcbBottom = height-spec.pcb_top_below_plate_mm-spec.pcb_thickness_mm;
@@ -128,17 +129,17 @@ function electronicsBoxes(placement, spec, floor, height, axis, side, plateThick
   return out;
 }
 
-// The AA holder and controller share one axis-aligned storage bay.
-function storageBounds(placement, spec) {
+// Reserve each oriented component independently, as in CAD.
+function storageRegions(placement, spec, batteryMargin, inset=0) {
   const e=electronicsPlacement(placement);
   const footprint=(p,width,y0,y1,margin=0)=>{
     const t=radians(p.angle), offset=(y0+y1)/2;
     return designer.corners({...p,x:p.x-offset*Math.sin(t),y:p.y+offset*Math.cos(t),
-      width:width+2*margin,height:y1-y0+2*margin});
+      width:width+2*margin-2*inset,height:y1-y0+2*margin-2*inset});
   };
-  const [bw,bl]=spec.battery_bay_mm,[w,l]=spec.bmp_board_mm;
-  return bounds([...footprint(e.battery,bw,-bl/2,bl/2),
-                 ...footprint(e.controller,w,-.08,l,.5)]);
+  const [bw,bl]=spec.battery_hatch_mm,[w,l]=spec.bmp_board_mm;
+  return [hull(footprint(e.battery,bw,-bl/2,bl/2,batteryMargin)),
+          hull(footprint(e.controller,w,-.08,l,.5))];
 }
 
 function moveElectronics(placement, kind, side, dx, dy) {
@@ -200,11 +201,12 @@ function clipPlane(poly,n,h){
       [[p[0]+(q[0]-p[0])*a/(a-b),p[1]+(q[1]-p[1])*a/(a-b)]]:[])];
   });
 }
-// Positive-area contact with the storage rectangle is required.
-function bayConnected(poly,b,inset=0){
-  for(const [n,h] of [[[-1,0],-b.x0-inset],[[1,0],b.x1-inset],
-                       [[0,-1],-b.y0-inset],[[0,1],b.y1-inset]])
-    poly=clipPlane(poly,n,h);
+// Positive-area contact with each convex storage footprint is required.
+function bayConnected(poly,region){
+  for(let i=0;i<region.length;i++){
+    const a=region[i],b=region[(i+1)%region.length],v=sub(b,a),n=[v[1],-v[0]];
+    poly=clipPlane(poly,n,dot(a,n));
+  }
   return Math.abs(area(poly))>1e-6;
 }
 function supportProfile(points){
@@ -226,10 +228,11 @@ function previewModel(boot,candidate,dims,electronics){
   const warnings=[];
   const raw=layout(candidate.parts,dims,boot.mirror_axis);
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
+  const wall=boot.case_wall, pcbGap=boot.pcb_edge_clearance, minimumMargin=wall+pcbGap;
   if(orbit){
     if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
-    if(dims.height!==orbit.sensor_case_height_mm||dims.exposure!==orbit.ball_diameter_mm+orbit.ball_bottom_clearance_mm-orbit.sensor_case_height_mm)warnings.push("C4 CADはケース20mm・球露出25mm固定");
-    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=2.5)warnings.push("C4 CADは同じ余白（2.5mm超）が必要");
+    if(raw.ball&&raw.ballBottom<=orbit.sensor_case_floor_mm)warnings.push("球がケース底面に干渉");
+    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=minimumMargin)warnings.push(`C4 CADは同じ余白（${minimumMargin}mm超）が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
     const {rows,columns}=boot.matrix_candidate;
     if(raw.halves.some(h=>h.members.filter(designer.keys).length>rows*columns))warnings.push(`片側${rows}×${columns}マトリクスの容量を超過`);
@@ -241,27 +244,25 @@ function previewModel(boot,candidate,dims,electronics){
     const base=envelope(points,dims);
     let right=base;
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
-    let inner=dims.side>2.5&&dims.front>2.5&&dims.back>2.5?inset(2):null;
-    let pcb=inner?inset(2.5):null;
+    let inner=dims.side>minimumMargin&&dims.front>minimumMargin&&dims.back>minimumMargin?inset(wall):null;
+    let pcb=inner?inset(minimumMargin):null;
     if(inner&&pcb){
-      const bb=storageBounds(electronics,e);
-      const rect=n=>[[bb.x0+n,bb.y0+n],[bb.x1-n,bb.y0+n],[bb.x1-n,bb.y1-n],[bb.x0+n,bb.y1-n]];
-      const connected=bayConnected(inner,bb)&&bayConnected(pcb,bb,.5);
-      const profile=connected&&supportProfile([...inner,...rect(0)]);
-      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,2,20)));
+      const margin=Math.max(0,boot.battery_lid_margin);
+      const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,pcbGap).slice(1);
+      const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
+      const profile=connected&&supportProfile([...inner,...regions.flat()]);
+      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,wall,20)));
       const volume=boot.build_volume||[180,180,180];
       if(!designed||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
-        base.some(p=>!inside(p,designed))||[...pcb,...rect(.5)].some(p=>!inside(p,profile)))
+        base.some(p=>!inside(p,designed))||[...pcb,...pcbRegions.flat()].some(p=>!inside(p,profile)))
         warnings.push("電池・マイコンの収容領域が許容外");
       else {right=designed;inner=profile;}
     }
     // Match the nominal MX body check for the AA notch.
-    const [bw,bl]=e.battery_holder_mm;
+    const [bw,bl]=e.battery_opening_mm;
     for(const side of ["left","right"]){
-      const p=electronics.battery,angle=side==="left"?-p.angle:p.angle,t=radians(angle);
-      const offset=Math.sin(radians(p.angle))>=0?1.5:-1.5;
-      const notch={x:(side==="left"?axis-p.x:p.x)-offset*Math.sin(t),
-        y:p.y+offset*Math.cos(t),angle,width:bw+.3,height:bl+3.3};
+      const p=electronics.battery,angle=side==="left"?-p.angle:p.angle;
+      const notch={x:side==="left"?axis-p.x:p.x,y:p.y,angle,width:bw,height:bl};
       if(candidate.parts.some(k=>k.side===side&&designer.keys(k)&&designer.overlap(notch,{...k,width:15.6,height:15.6}))){
         warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
       }
@@ -272,8 +273,9 @@ function previewModel(boot,candidate,dims,electronics){
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
   for(const h of model.halves)h.innerOutline=innerOutlines?.[h.side];
-  model.warnings=warnings;model.electronicsFloor=boot.electronics_floor??1.2;
-  model.plateThickness=boot.plate_thickness??1.5;
+  model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
+  model.plateThickness=boot.plate_thickness;
+  model.caseWall=wall;
   return model;
 }
 

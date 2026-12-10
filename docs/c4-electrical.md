@@ -68,9 +68,9 @@ BMP Boostは17.78×33mm、13接点×2列、ピッチ2.54mm、列間隔15.24mm。
 - [KiSwitch MXホットスワップフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)（公開寸法を参照）
 - [Kailh CPG151101S11 Rev.Bの寸法図](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)
 
-## 単3対応 A案（2026-12-09、設計候補）
+## 単3電源の参考構成
 
-手持ちのtorabo-tsuki LP M付属単3ホルダーを流用する。参考機の電池・電源・マイコン周辺の設計を優先し、C4のMX、4×6マトリクス、40mm球、PALM、20mmケースに適応させる。
+参考機の電源回路を照合する。電池保持は低背化のため底ケースに一体化する試案であり、参考ホルダーの端子形状・基板穴をC4の仕様にしない。
 
 参照リビジョン：`af81e5480c8ae3580323c040b7426ec08cee6fb5` の [MサイズPCB](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/pcb/M-size/torabo-tsuki-lp-M.kicad_pcb)、[電池フットプリント](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/pcb/M-size/Library.pretty/battery_holder.kicad_mod)、[ビルドガイド](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/build-guide.md)。
 
@@ -81,6 +81,6 @@ BMP Boostは17.78×33mm、13接点×2列、ピッチ2.54mm、列間隔15.24mm。
 
 ### 現在の収容候補
 
-配置の正本は `design/keyboard-shape.json`、仮寸法の正本は `design/electronics.yaml`。電池中心から61mm間隔の両端子を同一PCBで支持する。仮包絡は57×17×16.5mm（装着高さ未測定）、セル交換口は53×15.5mm。左右統合CADで仮包絡の干渉を検査する。参考機は上側から電池にアクセスするため、C4も上面交換を候補とする。底板支持を維持し、プレートに57×17mmの仮交換口を設ける。53×15.5mmはセルの直線通過確認用であり、実際の指掛かり・挿抜経路と端子は現物で確認する。端子周辺の銅箔、固定、配線、操作性は未検証。詳細は [C4統合設計](c4-integration.md)。
+標準配置の正本は共通JSON。電池は筐体一体型保持の機構試作で、金属端子、絶縁、固定、配線は未決定。旧基板の端子穴を生成しない。実電池ではなく不活性ダミーで形状を確認する。詳細は [C4統合設計](c4-integration.md)。
 
 元の設計データはMIT、KiCadライブラリはCC BY-SA 4.0と例外規定。実データのコピー・改変時は[ライセンス](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/LICENSE)に従い、出典と必要な著作権表示を維持する。

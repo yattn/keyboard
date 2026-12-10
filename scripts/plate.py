@@ -45,7 +45,7 @@ def settings(design):
 def check_solid(shape, expected, s):
     if len(shape.solids()) != 1 or not shape.is_valid or not shape.is_manifold:
         raise ValueError("expected one valid manifold solid")
-    if abs(shape.volume - expected) > max(1e-5, expected * 1e-7):
+    if expected is not None and abs(shape.volume - expected) > max(1e-5, expected * 1e-7):
         raise ValueError(f"unexpected volume: {shape.volume} != {expected}")
     size = shape.bounding_box().size
     if any(v > limit + 1e-6 for v, limit in zip((size.X, size.Y, size.Z), s.build_volume)):

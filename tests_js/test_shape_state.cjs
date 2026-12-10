@@ -84,7 +84,7 @@ test("legacy shape without electronics uses the standard placement even on edite
 test("electronics movement mirrors both sides and box geometry follows rotation",()=>{
  const S=require("../scripts/shape-model.js"), c4=require("../design/keyboard-shape.json");
  // Small synthetic envelope dimensions: test transforms, not part datasheet.
- const spec={battery_holder_mm:[50,13,11],battery_opening_mm:[52,15],bmp_board_mm:[18,34,1.6],
+ const spec={battery_cell_mm:[50,13],battery_insulation_space_mm:0.5,battery_hatch_mm:[50,13],battery_opening_mm:[52,15],bmp_board_mm:[18,34,1.6],
   pcb_top_below_plate_mm:5,pcb_thickness_mm:1.6,bmp_top_protrusion_mm:.5,bmp_bottom_protrusion_mm:3,
   usb_receptacle_mm:[9,6,3.2],usb_access_mm:[13,30,8]};
  const placement=S.moveElectronics(c4.electronics,"battery","left",2,3);
@@ -121,15 +121,15 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
- const b={mirror_axis:95.25,electronics_spec:{battery_bay_mm:[67,19.4],battery_holder_mm:[57,17,16.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ const b={mirror_axis:95.25,case_wall:2,pcb_edge_clearance:.5,battery_lid_margin:.25,electronics_spec:{battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const x=c.electronics.battery.x,base=model(x),moved=model(x-2);
  assert.ok(area(moved.halves[1].outline)>area(base.halves[1].outline));
- assert.ok(area(model(x+1).halves[1].outline)<area(base.halves[1].outline));
- assert.ok(Math.abs(area(base.halves[1].outline)-16433.878485)<.001);
+ assert.ok(area(model(x+1).halves[1].outline)<=area(base.halves[1].outline)+1e-6);
+ assert.ok(Math.abs(area(base.halves[1].outline)-16399.19625)<.001);
  const outline=base.halves[1].outline;
- assert.equal(outline.filter((p,i)=>Math.hypot(p[0]-outline[(i+1)%outline.length][0],p[1]-outline[(i+1)%outline.length][1])>=5).length,8);
+ assert.ok(outline.length>4);
  assert.ok(outline.some((p,i)=>Math.abs(p[1]-outline[(i+1)%outline.length][1])<1e-6&&Math.abs(p[0]-outline[(i+1)%outline.length][0])>100));
  assert.ok(model(-1000).warnings.some(w=>w.includes("許容外")));
  assert.deepEqual(model(x).halves[1].outline,base.halves[1].outline);

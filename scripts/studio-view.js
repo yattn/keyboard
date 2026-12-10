@@ -151,7 +151,7 @@ function createStudioView(boot, edit) {
         "球頂とキートップの差: "+mm(model.ballAboveKeys));
       if(draft.dimensions.exposure>model.ball.diameter)warnings.push("球の露出は球径までに制限");
       if(model.ballBottom<0)warnings.push("球がケース底面より下に出ます");
-      else if(model.ballBottom<5)warnings.push("球底の余裕が5mm未満");
+      else if(model.ballBottom<=model.electronicsFloor)warnings.push("球が底板に干渉");
     }
     const [w,d,h]=boot.build_volume;
     if(model.halves.some(p=>p.width>w||p.depth>d||draft.dimensions.height>h))warnings.push("プリンターの造形範囲を超過");
