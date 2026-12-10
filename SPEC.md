@@ -82,7 +82,7 @@ BMP BoostとPAW3222の組み合わせはtorabo-tsuki LPの製作実績がある�
 | design/keyboard-shape.json | 標準配置、ケース寸法、電子部品位置。2D・3D・CADの共通入力 |
 | design/catalog.yaml | 市販キーキャップ・球の選択肢、保存形式の互換ID |
 | design/case.yaml | 造形範囲、MX試作寸法、左右鏡映の座標規約 |
-| design/electronics.yaml | 採用部品と収容確認用の包絡 |
+| design/electronics.yaml | マトリクス容量の候補と収容確認用の部品包絡 |
 | design/orbit40-test.yaml | 40mm球の支持・センサー保持部と試験片の寸法 |
 
 Pythonの検証とbuild123d・ShapelyによるCAD生成、統合エディターの2D・3Dプレビューを使用する。ブラウザとCADの平面計算は同じ入力で照合する。今後の実PCB設計はKiCad、ファームウェアはZMKを使用する。手動配線など再生成できない情報は設計ソースに含める。

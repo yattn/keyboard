@@ -202,19 +202,23 @@ def engine_bundle():
 def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     standard = default_shape(design)
     default = standard if shape is None else normalize_shape(shape, design)
-    initial_layout = default["candidate"]
-    data = json.dumps({"initial": initial_layout, "catalog": catalog(design),
-                       "build_volume": read_yaml(design / "case.yaml")["printer_build_volume_mm"],
+    cat = catalog(design)
+    case = read_yaml(design / "case.yaml")
+    orbit = read_yaml(design / "orbit40-test.yaml")
+    electrical = read_yaml(design / "electronics.yaml")
+    data = json.dumps({"initial": default["candidate"], "catalog": {k: cat[k] for k in ("keycaps", "ball_diameters_mm")},
+                       "build_volume": case["printer_build_volume_mm"],
                        "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
-                       "plate_thickness": read_yaml(design / "case.yaml")["prototype_plate"]["thickness_mm"],
-                       "orbit": read_yaml(ROOT / "design/orbit40-test.yaml"),
-                       "compatible_revisions": compatible_revisions(design),
-                       "mirror_axis": read_yaml(design / "case.yaml")["mirror_axis_mm"],
+                       "plate_thickness": case["prototype_plate"]["thickness_mm"],
+                       "orbit": orbit,
+                       "compatible_revisions": cat["compatible_revisions"],
+                       "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": electronics_placement(default),
-                       "electronics_spec": read_yaml(ROOT / "design/electronics.yaml")["c4_placement"],
-                       "electronics_floor": read_yaml(ROOT / "design/orbit40-test.yaml")["sensor_case_floor_mm"],
+                       "electronics_spec": electrical["c4_placement"],
+                       "matrix_candidate": electrical["matrix_candidate"],
+                       "electronics_floor": orbit["sensor_case_floor_mm"],
                        "cad_outlines": outlines, "cad_meshes": meshes,
-                       "switch_cutout": read_yaml(design / "case.yaml")["prototype_plate"]["switch_cutout_mm"]},
+                       "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")

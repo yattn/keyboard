@@ -72,6 +72,15 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));
 });
 
+test("legacy shape without electronics uses the standard placement even on edited CAD pages",()=>{
+ const edited=structuredClone(c.electronics);edited.controller.x-=2;
+ const a=P.create({...boot,default_electronics:edited,standard_electronics:c.electronics},storage());
+ const legacy=structuredClone(c);delete legacy.electronics;
+ assert.deepEqual(a.open().draft.electronics,edited);
+ assert.deepEqual(a.read(legacy).electronics,c.electronics);
+ assert.deepEqual(a.read(legacy.candidate).electronics,edited);
+});
+
 test("electronics movement mirrors both sides and box geometry follows rotation",()=>{
  const S=require("../scripts/shape-model.js"), c4=require("../design/keyboard-shape.json");
  // Small synthetic envelope dimensions: test transforms, not part datasheet.

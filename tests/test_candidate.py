@@ -161,3 +161,5 @@ class CandidateTests(unittest.TestCase):
             self.assertIn(json.dumps("キーボード設計", ensure_ascii=True), s)
             self.assertNotIn('id="studio-trial"', s)
             self.assertNotIn('"trials":', s)
+            self.assertNotIn('"standard_shape":', s)
+            self.assertIn('"matrix_candidate": {"rows": 4, "columns": 6}', s)

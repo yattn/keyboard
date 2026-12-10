@@ -233,7 +233,8 @@ function previewModel(boot,candidate,dims,electronics){
     if(dims.height!==orbit.sensor_case_height_mm||dims.exposure!==orbit.ball_diameter_mm+orbit.ball_bottom_clearance_mm-orbit.sensor_case_height_mm)warnings.push("C4 CADはケース20mm・球露出25mm固定");
     if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=2.5)warnings.push("C4 CADは同じ余白（2.5mm超）が必要");
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
-    if(raw.halves.some(h=>h.members.filter(designer.keys).length>24))warnings.push("片側4×6マトリクスの容量を超過");
+    const {rows,columns}=boot.matrix_candidate;
+    if(raw.halves.some(h=>h.members.filter(designer.keys).length>rows*columns))warnings.push(`片側${rows}×${columns}マトリクスの容量を超過`);
   }
   let outlines=exact,innerOutlines;
   if(c4&&e&&electronics){
