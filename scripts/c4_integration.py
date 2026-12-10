@@ -221,12 +221,15 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
 
 def trial_fastening(side, axis, keys, trial, bottom, deck, refs, outside, floor, pcb_bottom, pcb_top, height, key_height, s, unit, sphere):
     """Four provisional top screws, checked against the real clearance models."""
-    diameter = trial["boss_diameter_mm"]
     pilot = trial["screw_pilot_mm"]
     depth = trial["screw_pilot_depth_mm"]
     clearance = trial["screw_clearance_mm"]
-    board_clearance = trial["pcb_boss_clearance_mm"]
-    if not 0 < pilot < clearance < diameter < board_clearance or not 0 < depth < height-s.thickness-floor:
+    head_diameter = trial["screw_head_diameter_mm"]
+    # The post supports the head through the deck and keeps a full web
+    # around the screw shank. Strength is a physical-test condition.
+    diameter = max(head_diameter, clearance+2*s.web)
+    board_clearance = diameter+2*trial["pcb_boss_radial_clearance_mm"]
+    if not 0 < pilot < clearance < head_diameter <= diameter < board_clearance or not 0 < depth < height-s.thickness-floor:
         raise ValueError("invalid trial fastener dimensions")
     deck_z = height-s.thickness
     pcb = refs["pcb"]
@@ -244,11 +247,11 @@ def trial_fastening(side, axis, keys, trial, bottom, deck, refs, outside, floor,
             raise ValueError("trial boss outside enclosure")
         for obstacle in obstacles:
             empty(boss,obstacle,"trial boss meets component")
-        head = cylinder(trial["screw_head_diameter_mm"],deck_z,height+key_height)
+        head = cylinder(head_diameter,deck_z,height+key_height)
         for obstacle in [*caps,refs["lid"],refs["hatch"]]:
             empty(head,obstacle,"trial screw head or access obstructed")
         # Full plate material around the screw, including the head seat.
-        seat = cylinder(trial["screw_head_diameter_mm"],deck_z,height)
+        seat = cylinder(head_diameter,deck_z,height)
         if abs(volume_intersection(seat,deck)-seat.volume) > 1e-5:
             raise ValueError("trial screw lacks plate seat")
         bottom += boss

@@ -18,12 +18,11 @@ mechanical_trial:
   wall_mm: 2 # 初回試作用の公称側壁厚。強度の下限ではない
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
   fastener_xy_mm: [[-22, 8], [92, 4.5], [-7, 105], [85, 97]] # 右側、左は鏡映
-  boss_diameter_mm: 6
   screw_clearance_mm: 2.2
   screw_pilot_mm: 1.7
   screw_pilot_depth_mm: 5
   screw_head_diameter_mm: 4.8
-  pcb_boss_clearance_mm: 6.4
+  pcb_boss_radial_clearance_mm: 0.2 # 仮基板の柱まわりの片側組立余裕
   lid_recess_margin_mm: 1.25
   lid_side_clearance_mm: 0.25
   lid_thickness_mm: 0.8

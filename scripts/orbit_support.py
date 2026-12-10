@@ -1,7 +1,7 @@
 """Three-point support geometry and bearing-seat coupons for the integrated holder."""
 from math import cos, sin, radians, sqrt, pi
 
-from build123d import Box, Cylinder, Pos
+from build123d import Cylinder, Pos
 
 from scripts.layout import number
 from scripts.plate import check_solid
@@ -57,11 +57,13 @@ def seat_coupon(g, diameter, s):
     """Match post height, pocket depth and upward-facing print orientation."""
     radius = number(diameter, "coupon seat diameter", True) / 2
     height, depth = g["height"], g["depth"]
-    width = 8
-    if radius < g["bearing"] or width/2-radius < s.web:
+    web = g["post_radius"]-g["pocket"]
+    if radius < g["bearing"] or g["contact_r"]-radius-g["opening"] < web:
         raise ValueError("invalid support seat coupon diameter")
-    result = Box(width, width, height) - Pos(0, 0, height/2-depth/2+.5) * Cylinder(radius, depth+1)
-    return check_solid(result, width**2*height-pi*radius**2*depth, s)
+    # Reuse the real post geometry, not an unrelated square coupon.
+    post_radius = radius+web
+    result = seat_post({**g, "pocket": radius, "post_radius": post_radius}, 0, 0)
+    return check_solid(result, pi*(post_radius**2*height-radius**2*depth), s)
 
 
 def coupon_diameters(data, g):

@@ -40,7 +40,7 @@ def integrated_holder(data, g, s):
     a = radians(angle)
     radius = g["radius"]
     distance = radius + gap
-    blank, cuts = holder_parts(s.web)
+    blank, cuts = holder_parts(data["min_web_mm"])
     local = blank.bounding_box()
     thickness = local.size.Z
     zc = g["ball_center_z"]

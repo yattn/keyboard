@@ -76,7 +76,13 @@ class C4IntegrationTests(unittest.TestCase):
                 self.assertAlmostEqual(volume_intersection(through,shapes[f"c4-{side}-plate"]),0)
                 pilot = Pos(x,-y,h-plate_t-2)*Box(1,1,3)
                 self.assertAlmostEqual(volume_intersection(pilot,shapes[f"c4-{side}-bottom"]),0)
-                post = Pos(x+2,-y,10)*Box(.5,.5,10)
+                trial = report["mechanical_trial"]
+                boss_r = max(trial["screw_head_diameter_mm"], trial["screw_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"])/2
+                pilot_r = trial["screw_pilot_mm"]/2
+                # Sample within the load-bearing annulus, including the pilot-hole height.
+                sample_r = (boss_r+pilot_r)/2
+                sample_w = (boss_r-pilot_r)/2
+                post = Pos(x+sample_r,-y,(h-plate_t+floor_z)/2)*Box(sample_w,sample_w,h-plate_t-floor_z)
                 self.assertAlmostEqual(volume_intersection(post,shapes[f"c4-{side}-bottom"]),post.volume)
             access = shapes[f"c4-{side}-ref-hatch"]
             self.assertAlmostEqual(access.bounding_box().min.Z, h-plate_t)

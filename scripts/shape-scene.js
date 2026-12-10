@@ -15,7 +15,7 @@ const ShapeView = (() => {
   const color = {
     floor: 0x24252a, case: 0x35383e, deck: 0x454950, mount: 0x202024,
     light: 0xd4d6dc, dark: 0xb0b4bd, thumb: 0xaf59f0, palm: 0x00d76d,
-    bezel: 0x343940, ball: 0x009dff,
+    ball: 0x009dff,
   };
 
   function materials() {

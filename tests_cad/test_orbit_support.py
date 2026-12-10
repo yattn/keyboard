@@ -39,10 +39,13 @@ class OrbitSupportTests(unittest.TestCase):
         for diameter in coupon_diameters(data, g):
             shape = seat_coupon(g, diameter, s)
             self.assertTrue(shape.is_valid and shape.is_manifold)
-            self.assertAlmostEqual(shape.bounding_box().size.X, 8)
-            self.assertAlmostEqual(shape.bounding_box().size.Y, 8)
+            radius = diameter/2 + g["post_radius"]-g["pocket"]
+            self.assertAlmostEqual(shape.bounding_box().size.X, 2*radius)
+            self.assertAlmostEqual(shape.bounding_box().size.Y, 2*radius)
             self.assertAlmostEqual(shape.bounding_box().size.Z, g["height"])
-            self.assertAlmostEqual(shape.volume, 64*g["height"]-pi*(diameter/2)**2*g["depth"], places=5)
+            self.assertAlmostEqual(shape.volume, pi*(radius**2*g["height"]-(diameter/2)**2*g["depth"]), places=5)
+        # The nominal coupon must be exactly the same geometry as a case post.
+        self.assertAlmostEqual(seat_coupon(g, 2*g["pocket"], s).volume, seat_post(g, 0, 0).volume)
         with self.assertRaises(ValueError):
             seat_coupon(g, 2.9, s)
         data["support_seat_coupon_diameters_mm"] = [3.1, 3.3]
