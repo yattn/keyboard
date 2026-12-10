@@ -93,7 +93,7 @@ function bounds(side=null){
   if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
  }
  if(studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(studio.visibleLayer))for(const half of ["left","right"].filter(h=>(!side||h===side)&&data.parts.some(p=>p.side===h)))
-  pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half).map(worldPart));
+  pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half,boot.plate_thickness).map(worldPart));
  if($("showGuides").checked)for(const g of data.guides.filter(g=>!side||g.side===side)){const r=g.kind==="reach"?g.radius:2;pts.push({x:g.x+dx(g.side),y:g.y,width:2*r||1,height:2*r||1,angle:0})}
  const b=M.bounds(pts);return {x:b.x-15,y:b.y-20,w:b.w+30,h:b.h+35};
 }
@@ -191,7 +191,7 @@ function draw(){
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
  for(const p of data.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
  if(showElectronics)for(const side of ["left","right"].filter(h=>data.parts.some(p=>p.side===h))){
-  const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side);
+  const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side,boot.plate_thickness);
   for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name)&&show(studio.boxLayer(p.name)))){
    const active=studio.electronicKind()===b.kind,main=["battery","board"].includes(b.name),color=b.kind==="battery"?"#ffe500":"#009dff";
    const g=element("g",{transform:"translate("+(b.x+dx(side))+" "+b.y+") rotate("+b.angle+")"},drawing);

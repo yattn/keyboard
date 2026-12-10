@@ -42,6 +42,15 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
+            self.assertAlmostEqual(report[side]["placement"]["battery_opening_volume_mm3"], 57*17*1.5)
+            access = shapes[f"c4-{side}-ref-hatch"]
+            self.assertAlmostEqual(access.bounding_box().min.Z, 18.5)
+            self.assertAlmostEqual(access.bounding_box().max.Z, 20)
+            self.assertAlmostEqual(volume_intersection(access, shapes[f"c4-{side}-plate"]), 0)
+            # Continuous floor under the holder supports battery insertion loads.
+            center = access.center()
+            floor = Pos(center.X, center.Y, .6)*Box(17,57,1.2)
+            self.assertAlmostEqual(volume_intersection(floor, shapes[f"c4-{side}-bottom"]), floor.volume)
             self.assertAlmostEqual(report[side]["outer_area_mm2"], 17793.757379, places=3)
             self.assertGreaterEqual(report["minimum_wall_mm"], 1.9752)
             x, y = zip(*report[side]["outer_xy_mm"])

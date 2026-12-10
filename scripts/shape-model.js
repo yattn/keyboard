@@ -97,7 +97,7 @@ function electronicsPlacement(raw) {
 
 // Layout-space rectangles with vertical bounds from the same nominal dimensions
 // as CAD. USB-side endpoint and battery center are the editable origins.
-function electronicsBoxes(placement, spec, floor, height, axis, side) {
+function electronicsBoxes(placement, spec, floor, height, axis, side, plateThickness) {
   const e = electronicsPlacement(placement);
   const out = [];
   const pose = kind => {
@@ -112,8 +112,7 @@ function electronicsBoxes(placement, spec, floor, height, axis, side) {
   };
   const [bw, bl, bh] = spec.battery_holder_mm;
   add("battery","battery",0,0,bw,bl,floor,floor+bh);
-  const [hw, hl] = spec.battery_opening_mm;
-  add("battery","hatch",0,0,hw,hl,0,floor);
+  add("battery","hatch",0,0,bw,bl,height-plateThickness,height);
   const [w, l, thick] = spec.bmp_board_mm;
   const pcbBottom = height-spec.pcb_top_below_plate_mm-spec.pcb_thickness_mm;
   const top = pcbBottom-e.controller.header_gap, low = top-thick;

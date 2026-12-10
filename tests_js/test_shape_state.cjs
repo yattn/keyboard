@@ -91,8 +91,10 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  assert.equal(placement.battery.x,c4.electronics.battery.x-2);
  assert.equal(placement.battery.y,c4.electronics.battery.y+3);
  placement.controller.angle=90;
- const right=S.electronicsBoxes(placement,spec,1.2,20,95.25,"right");
- const left=S.electronicsBoxes(placement,spec,1.2,20,95.25,"left");
+ const right=S.electronicsBoxes(placement,spec,1.2,20,95.25,"right",1.5);
+ const left=S.electronicsBoxes(placement,spec,1.2,20,95.25,"left",1.5);
+ const access=right.find(p=>p.name==="hatch");
+ assert.deepEqual([access.width,access.height,access.z0,access.z1],[50,13,18.5,20]);
  for(const p of right){
   // Mirroring exchanges the two identical header rows.
   assert.ok(left.some(q=>q.name===p.name&&Math.abs(q.x+p.x-95.25)<1e-8&&
@@ -101,7 +103,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  assert.ok(Math.abs(right.find(p=>p.name==="board").x-(placement.controller.x-17))<1e-8);
  assert.ok(Math.abs(right.find(p=>p.name==="usb").x-(placement.controller.x+15))<1e-8);
  placement.controller.header_gap=8;
- assert.ok(S.electronicsWarnings(S.electronicsBoxes(placement,spec,1.2,20,95.25,"right"),spec,1.2,20).length);
+ assert.ok(S.electronicsWarnings(S.electronicsBoxes(placement,spec,1.2,20,95.25,"right",1.5),spec,1.2,20).length);
 });
 
 test("legacy PALM migration preserves coordinates and drops obsolete cap settings",()=>{
