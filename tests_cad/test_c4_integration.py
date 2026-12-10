@@ -20,7 +20,8 @@ class C4IntegrationTests(unittest.TestCase):
 
     def test_clearance_models(self):
         shapes, report = models(include_references=True)
-        parts = {"c4-left-plate", "c4-right-plate", "c4-left-bottom", "c4-right-bottom"}
+        parts = {f"c4-{side}-{kind}" for side in ("left","right")
+                 for kind in ("plate","bottom","lid","fit-board")}
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins")}
@@ -44,6 +45,22 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             self.assertAlmostEqual(report[side]["placement"]["battery_plate_gap_mm"], .8)
             self.assertAlmostEqual(report[side]["placement"]["battery_opening_volume_mm3"], 57*17*1.5)
+            lid = shapes[f"c4-{side}-lid"]
+            board = shapes[f"c4-{side}-fit-board"]
+            self.assertAlmostEqual(lid.bounding_box().max.Z,20)
+            self.assertAlmostEqual(lid.bounding_box().size.Z,.8)
+            self.assertAlmostEqual(volume_intersection(lid,shapes[f"c4-{side}-plate"]),0)
+            self.assertAlmostEqual(board.bounding_box().size.Z,1.6)
+            self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-bottom"]),0)
+            self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-ref-top-pins"]),0)
+            for x,y in report["mechanical_trial"]["fastener_xy_mm"]:
+                x = x if side == "right" else 95.25-x
+                through = Pos(x,-y,19.25)*Box(1,1,1.5)
+                self.assertAlmostEqual(volume_intersection(through,shapes[f"c4-{side}-plate"]),0)
+                pilot = Pos(x,-y,16.5)*Box(1,1,3)
+                self.assertAlmostEqual(volume_intersection(pilot,shapes[f"c4-{side}-bottom"]),0)
+                post = Pos(x+2,-y,10)*Box(.5,.5,10)
+                self.assertAlmostEqual(volume_intersection(post,shapes[f"c4-{side}-bottom"]),post.volume)
             access = shapes[f"c4-{side}-ref-hatch"]
             self.assertAlmostEqual(access.bounding_box().min.Z, 18.5)
             self.assertAlmostEqual(access.bounding_box().max.Z, 20)

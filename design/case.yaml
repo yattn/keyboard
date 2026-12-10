@@ -12,3 +12,18 @@ prototype_plate:
   min_web_mm: 1
   marker_width_mm: 1
   marker_depth_mm: 0.3
+
+# PCB製作前の機構試作。ネジと印刷公差は現物確認で決める。
+mechanical_trial:
+  fastener_xy_mm: [[-22, 8], [92, 4.5], [-7, 105], [85, 97]] # 右側、左は鏡映
+  boss_diameter_mm: 6
+  screw_clearance_mm: 2.2
+  screw_pilot_mm: 1.7
+  screw_pilot_depth_mm: 5
+  screw_head_diameter_mm: 4.8
+  pcb_boss_clearance_mm: 6.4
+  lid_recess_margin_mm: 1.25
+  lid_side_clearance_mm: 0.25
+  lid_thickness_mm: 0.8
+  fit_board_switch_clearance_mm: 16
+  fit_board_pin_clearance_mm: 1.3

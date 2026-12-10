@@ -11,16 +11,16 @@ function createStudioView(boot, edit) {
   const inputs = new Map();
   let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
-    plate: "プレート", bottom: "底ケース", "ref-pcb": "PCB",
+    plate: "プレート", bottom: "底ケース", lid: "電池蓋（仮）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "電池交換口（仮）",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
     "ref-top-pins": "端子", "ref-ball": "球"
   };
-  const layers = new Set(["plate", "bottom", "ref-caps", "ref-ball"]);
+  const layers = new Set(["plate", "bottom", "lid", "ref-caps", "ref-ball"]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["ref-pcb","ref-sockets","ref-switches","ref-top-pins"]);
+  const cadOnly = new Set(["lid","fit-board","ref-pcb","ref-sockets","ref-switches","ref-top-pins"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
@@ -94,7 +94,7 @@ function createStudioView(boot, edit) {
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
-      layers.delete("plate");layers.delete("ref-caps");
+      layers.delete("plate");layers.delete("lid");layers.delete("ref-caps");
     }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });

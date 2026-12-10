@@ -70,7 +70,7 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{plate,bottom}; do
+          for part in c4-{left,right}-{plate,bottom,lid,fit-board}; do
             test -s "generated/c4-integration/$part.stl"
             test -s "generated/c4-integration/$part.step"
           done

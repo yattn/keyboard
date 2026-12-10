@@ -78,7 +78,7 @@ def socket_envelopes(p, pcb_bottom, e):
 
 
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-                bottom, deck, wall_shape, cavity, outside, web, sphere=None, unit=None):
+                bottom, deck, wall_shape, cavity, outside, web, trial, sphere=None, unit=None):
     """Nominal envelope checks, not actual PCB or assembly release geometry."""
     def placement(kind):
         x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
@@ -96,7 +96,13 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     removal = battery_pose*box_at(0, 0, hw, hl, floor, deck_top+20)
     # Nominal access window exposes the holder; lid and finger clearance are unresolved.
     hatch = battery_pose*box_at(0, 0, bw, bl, deck_z-1, deck_top+1)
-    web_check = battery_pose*box_at(0, 0, bw+2*web, bl+2*web, deck_z, deck_top)
+    lip = trial['lid_recess_margin_mm']
+    gap = trial['lid_side_clearance_mm']
+    thickness = trial['lid_thickness_mm']
+    if not 0 < gap < lip or not 0 < thickness < deck_top-deck_z:
+        raise ValueError('invalid trial lid dimensions')
+    rw, rl = bw+2*lip, bl+2*lip
+    web_check = battery_pose*box_at(0, 0, rw+2*web, rl+2*web, deck_z, deck_top)
     if abs(volume_intersection(deck, web_check)-web_check.volume) > 1e-5:
         raise ValueError("battery access lacks plate web")
     w, length, thick = e["bmp_board_mm"]
@@ -168,21 +174,84 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     if abs(hatch_cut_volume-bw*bl*(deck_top-deck_z)) > 1e-5:
         raise ValueError("battery access opening incomplete")
     revised_deck = deck-hatch
+    recess = battery_pose*box_at(0, 0, rw, rl, deck_top-thickness, deck_top+1)
+    recess_volume = volume_intersection(revised_deck, recess)
+    revised_deck -= recess
+    lid = battery_pose*box_at(0, 0, rw-2*gap, rl-2*gap, deck_top-thickness, deck_top)
+    empty(lid, revised_deck, 'trial lid intersects plate')
     empty(removal, revised_deck, "battery removal meets plate")
     revised = bottom-access
     references = {"pcb": pcb, "battery": battery,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
                   "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
-                  "hatch": battery_pose*box_at(0, 0, bw, bl, deck_z, deck_top)}
+                  "hatch": battery_pose*box_at(0, 0, bw, bl, deck_z, deck_top),
+                  "lid": lid}
     return revised, revised_deck, references, {
         "header_count": 26, "top_pin_conflicts": 0,
         "battery_plate_gap_mm": round(deck.bounding_box().min.Z-floor-bh, 6),
         "usb_opening_volume_mm3": usb_cut_volume,
         "battery_opening_volume_mm3": hatch_cut_volume,
+        "battery_lid_recess_volume_mm3": recess_volume,
         "cell_removal_verified": False,  # loaded holder is only an envelope
         "nominal_clearance_pass": True
     }
+
+
+def trial_fastening(side, axis, keys, trial, bottom, deck, refs, outside, floor, pcb_bottom, pcb_top, height, key_height, s, unit, sphere):
+    """Four provisional top screws, checked against the real clearance models."""
+    diameter = trial["boss_diameter_mm"]
+    pilot = trial["screw_pilot_mm"]
+    depth = trial["screw_pilot_depth_mm"]
+    clearance = trial["screw_clearance_mm"]
+    board_clearance = trial["pcb_boss_clearance_mm"]
+    if not 0 < pilot < clearance < diameter < board_clearance or not 0 < depth < height-s.thickness-floor:
+        raise ValueError("invalid trial fastener dimensions")
+    deck_z = height-s.thickness
+    pcb = refs["pcb"]
+    # Head access is deliberately checked through the full keycap height.
+    caps = [Pos(k.x,-k.y,height+key_height/2)*Rot(Z=-k.angle)*Box(k.width,k.height,key_height) for k in keys]
+    obstacles = [refs[k] for k in ("battery","bmp","sockets","usb-access","switches","top-pins")]
+    if unit is not None:
+        obstacles += [unit,sphere]
+    for x,y in trial["fastener_xy_mm"]:
+        x = x if side == "right" else axis-x
+        def cylinder(d, low, high):
+            return Pos(x,-y,(low+high)/2)*Cylinder(d/2,high-low)
+        boss = cylinder(diameter,floor-.2,deck_z)
+        if (boss-outside).volume > 1e-6:
+            raise ValueError("trial boss outside enclosure")
+        for obstacle in obstacles:
+            empty(boss,obstacle,"trial boss meets component")
+        head = cylinder(trial["screw_head_diameter_mm"],deck_z,height+key_height)
+        for obstacle in [*caps,refs["lid"],refs["hatch"]]:
+            empty(head,obstacle,"trial screw head or access obstructed")
+        # Full plate material around the screw, including the head seat.
+        seat = cylinder(trial["screw_head_diameter_mm"],deck_z,height)
+        if abs(volume_intersection(seat,deck)-seat.volume) > 1e-5:
+            raise ValueError("trial screw lacks plate seat")
+        bottom += boss
+        bottom -= cylinder(pilot,deck_z-depth,deck_z+1)
+        deck -= cylinder(clearance,deck_z-1,height+1)
+        pcb -= cylinder(board_clearance,pcb_bottom-1,pcb_top+1)
+    for shape in (bottom,deck,pcb):
+        check_solid(shape,shape.volume,s)
+    empty(bottom,deck,"trial bottom and deck overlap")
+    empty(bottom,pcb,"trial boss meets PCB envelope")
+    refs["pcb"] = pcb
+    return bottom,deck
+
+
+def fit_board(pcb, keys, pins, trial, pcb_bottom, pcb_top, s):
+    """Non-electrical, loose-fit positioning template. Not a PCB footprint."""
+    board = pcb
+    for key in keys:
+        board -= switch_box(key,trial["fit_board_switch_clearance_mm"],pcb_bottom-1,pcb_top+1)
+    for pin in pins.solids():
+        center = pin.center()
+        board -= Pos(center.X,center.Y,(pcb_bottom+pcb_top)/2)*Cylinder(
+            trial["fit_board_pin_clearance_mm"]/2,pcb_top-pcb_bottom+2)
+    return check_solid(board,board.volume,s)
 
 
 def models(design=ROOT/"design", include_references=False, shape=None):
@@ -210,6 +279,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     e = {**electrical["c4_placement"], **electronics_placement(data)}
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
+    trial = case["mechanical_trial"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     rows, columns = (electrical["matrix_candidate"][key] for key in ("rows", "columns"))
@@ -238,6 +308,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                                     "rectangle_relative_xy_mm": [16, 30.1, -9.2, 8]},
               "placement_assumptions_mm": e,
               "final_fit_verified": False,
+              "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "cell access direction and actual holder extraction",
                              "USB/FPC routing", "case fasteners", "ball retention",
@@ -321,14 +392,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         check_solid(bottom, expected, s)
         bottom, deck, references, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-            bottom, deck, wall_shape, cavity, outside, s.web, sphere if side == "right" else None,
+            bottom, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
             unit if side == "right" else None)
         usb_accesses[side] = references["usb-access"]
         expected -= placement["usb_opening_volume_mm3"]
         check_solid(bottom, expected, s)
-        check_solid(deck, expected_deck-placement["battery_opening_volume_mm3"], s)
+        check_solid(deck, expected_deck-placement["battery_opening_volume_mm3"]-placement["battery_lid_recess_volume_mm3"], s)
         empty(deck, bottom, "top and bottom overlap")
+        bottom, deck = trial_fastening(side, axis, keys, trial, bottom, deck, references, outside, floor, pcb_bottom, pcb_top, h, d["key"], s,
+                                       unit if side == "right" else None, sphere if side == "right" else None)
+        result[f"c4-{side}-lid"] = check_solid(references.pop("lid"), (bw+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"]))*(bl+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"]))*trial["lid_thickness_mm"], s)
         if include_references:
+            result[f"c4-{side}-fit-board"] = fit_board(references["pcb"], keys, references["top-pins"], trial, pcb_bottom, pcb_top, s)
             references["caps"] = Compound(children=[
                 Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
                 for key in keys
@@ -359,6 +434,8 @@ def generate(data, output):
     assembly_parts = []
     for name, shape in shapes.items():
         save(shape, output/name)
+        if name.endswith("-fit-board"):
+            continue  # alternative temporary jig, not a second PCB in the assembly
         placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
         placed.label = name
         assembly_parts.append(placed)
