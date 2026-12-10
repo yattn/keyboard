@@ -63,7 +63,7 @@ try {
  $("fitRight").click();tap("R_BALL");check(act().id==="R_BALL","right focus and ball selection");
  check(!document.querySelector('[data-prop="diameter"]').disabled,"ball props enabled");
  check(getComputedStyle(document.querySelector('[data-prop="angle"]').closest("label")).display==="none","irrelevant props hidden");
- check(snapshot().dimensions.height===20&&data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"),"shape settings retained");
+ check(snapshot().dimensions.height===boot.default_dimensions.height&&data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"),"shape settings retained");
  document.body.dataset.smoke="PASS";
 }catch(e){document.body.dataset.smoke="FAIL "+e.message}
 </script>
