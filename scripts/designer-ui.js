@@ -177,7 +177,7 @@ function draw(){
    else if(main){g.setAttribute("pointer-events","none");g.dataset.electronicsView=b.kind}
    else {attrs["stroke-dasharray"]="2 1";attrs["pointer-events"]="none"}
    element("rect",attrs,g);
-   if(main)element("text",{fill:"#fff","font-size":3,"text-anchor":"middle",y:1},g).textContent=b.kind==="battery"?"AAA":"BMP";
+   if(main)element("text",{fill:"#fff","font-size":3,"text-anchor":"middle",y:1},g).textContent=b.kind==="battery"?"AA":"BMP";
   }
  }
  if(drag?.kind==="box"){

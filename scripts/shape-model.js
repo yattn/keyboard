@@ -3,15 +3,9 @@
 "use strict";
 
 const designer = typeof module === "undefined" ? root.DesignerModel : require("./designer-model.js");
-const spec = {
-  height: [12, 50, "ケース高さ"],
-  side: [1, 20, "左右の余白"],
-  front: [1, 25, "手前の余白"],
-  back: [1, 25, "奥の余白"],
-  key: [6, 20, "キートップ高さ"],
-  exposure: [4, 55, "ボール露出"],
-  gap: [5, 200, "左右ケースの間隔"],
-};
+const spec = typeof module === "undefined"
+  ? JSON.parse(document.getElementById("design-data").textContent).dimension_spec
+  : require("../design/shape-bounds.json");
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
@@ -22,6 +16,7 @@ function dimensions(input) {
     if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
     out[key] = n;
   }
+  if(out.side!==out.front||out.side!==out.back)throw Error("外周余白は同じ値にしてください");
   return out;
 }
 
@@ -64,7 +59,7 @@ function footprints(parts) {
 function envelope(points, d) {
   const base = hull(points);
   // Minkowski sum with a rounded margin keeps the specified X/Y extents.
-  const margin = d.side===d.front&&d.side===d.back?circle(0,0,d.side,20):roundedRect(-d.side, -d.back, d.side, d.front, 4);
+  const margin = circle(0,0,d.side,20);
   return hull(base.flatMap(([x, y]) => margin.map(([u, v]) => [x + u, y + v])));
 }
 
@@ -166,7 +161,7 @@ function electronicsWarnings(boxes, spec, floor, height, plateThickness=1.5) {
 function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics) {
   if (boot.default_electronics && JSON.stringify(electronicsPlacement(electronics)) !==
       JSON.stringify(electronicsPlacement(boot.default_electronics))) return null;
-  if (!boot.cad_outlines || ["height", "side", "front", "back", "exposure"]
+  if (!boot.cad_outlines || ["height", "side", "front", "back", "key", "exposure"]
     .some(key => dims[key] !== boot.default_dimensions[key])) return null;
   if (candidate.parts.length !== boot.initial.parts.length) return null;
   const byId = new Map(boot.initial.parts.map(part => [part.id, part]));
@@ -232,7 +227,7 @@ function previewModel(boot,candidate,dims,electronics){
   if(orbit){
     if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
     if(raw.ball&&raw.ballBottom<=orbit.sensor_case_floor_mm)warnings.push("球がケース底面に干渉");
-    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=minimumMargin)warnings.push(`C4 CADは同じ余白（${minimumMargin}mm超）が必要`);
+    if(dims.side<=minimumMargin)warnings.push(`外周余白は${minimumMargin}mm超が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
     const {rows,columns}=boot.matrix_candidate;
     if(raw.halves.some(h=>h.members.filter(designer.keys).length>rows*columns))warnings.push(`片側${rows}×${columns}マトリクスの容量を超過`);
@@ -244,7 +239,7 @@ function previewModel(boot,candidate,dims,electronics){
     const base=envelope(points,dims);
     let right=base;
     const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
-    let inner=dims.side>minimumMargin&&dims.front>minimumMargin&&dims.back>minimumMargin?inset(wall):null;
+    let inner=dims.side>minimumMargin?inset(wall):null;
     let pcb=inner?inset(minimumMargin):null;
     if(inner&&pcb){
       const margin=Math.max(0,boot.battery_lid_margin);
@@ -306,7 +301,7 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
     x += outer.width + d.gap;
   }
   const ball = parts.find(part => part.kind === "ball");
-  const exposure = ball ? Math.min(d.exposure, ball.diameter) : 0;
+  const exposure = ball ? d.exposure : 0;
   return {
     d, halves, ball, exposure,
     ballBottom: ball ? d.height + exposure - ball.diameter : null,

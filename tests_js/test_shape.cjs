@@ -11,7 +11,7 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " ≠ " + b);
 test("rounded outlines keep the part footprints and the requested outside dimensions", () => {
   const before = JSON.stringify(parts);
   const model = layout(parts, dimensions);
-  const expanded = layout(parts, { ...dimensions, side: 8, front: 10 });
+  const expanded = layout(parts, { ...dimensions, side: 8, front: 8, back: 8 });
   for (const [i, half] of model.halves.entries()) {
     const vertices = half.members.flatMap(p => p.kind === "ball"
       ? S.circle(p.x, p.y, p.width / 2) : Designer.corners(p));
@@ -21,8 +21,8 @@ test("rounded outlines keep the part footprints and the requested outside dimens
       assert.ok(vertices.every(([a, b]) => (u - x) * (b - y) - (v - y) * (a - x) >= -1e-8));
     }
     close(expanded.halves[i].width - half.width, 8);
-    close(expanded.halves[i].depth - half.depth, 6);
-    close(expanded.halves[i].y0, half.y0);
+    close(expanded.halves[i].depth - half.depth, 8);
+    close(expanded.halves[i].y0, half.y0-4);
   }
   const [left, right] = expanded.halves;
   close(right.x0 + right.dx - (left.x1 + left.dx), 35);
@@ -35,6 +35,8 @@ test("dimension validation rejects invalid numbers", () => {
   const { exposure, ...incomplete } = dimensions;
   assert.throws(() => S.dimensions(incomplete));
   assert.throws(() => S.dimensions({ ...dimensions, exposure: null }));
+  assert.throws(() => S.dimensions({ ...dimensions, front: dimensions.side+1 }));
+  assert.throws(() => S.dimensions({ ...dimensions, exposure: 41 }));
 });
 
 test("ball clearance and the opening through the plate use the full sphere", () => {
@@ -46,7 +48,7 @@ test("ball clearance and the opening through the plate use the full sphere", () 
   const center = m.ballBottom + r;
   close(S.ballOpening(m, m.d.height - 1.6, m.d.height),
     Math.sqrt(r ** 2 - (m.d.height - 1.6 - center) ** 2) + .45);
-  assert.equal(layout(parts, { ...dimensions, exposure: 55 }).exposure, 40);
+  assert.throws(() => layout(parts, { ...dimensions, exposure: 55 }));
   assert.equal(layout(parts, { ...dimensions, height: 12, exposure: 4 }).ballBottom, -24);
   assert.equal(layout(parts.filter(p => p.kind !== "ball"), dimensions).ballBottom, null);
 });
@@ -82,7 +84,7 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
     ? { ...p, x: p.x + 5, width: 55, height: 55 } : p);
   const before = JSON.stringify(asymmetric);
   for (const members of [c.candidate.parts, asymmetric]) {
-    for (const d of [c.dimensions, { ...c.dimensions, side: 7, front: 9, back: 2 }]) {
+    for (const d of [c.dimensions, { ...c.dimensions, side: 7, front: 7, back: 7 }]) {
       const [l, r] = layout(members, d).halves;
       close(l.width, r.width);
       close(l.depth, r.depth);

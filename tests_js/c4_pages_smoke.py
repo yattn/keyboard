@@ -57,6 +57,7 @@ check(Math.abs(dx("right")-shift-(newGap-registered.dimensions.gap))<1e-6,"2D us
 document.querySelector('[data-studio-view="3d"]').click();
 const [left,right]=studio.model.halves;
 check(Math.abs(right.x0+right.dx-left.x1-left.dx-newGap)<1e-6,"3D uses same gap");
+ check(! $("studio-download-panel").hidden,"posture gap keeps registered CAD available");
 check(Math.abs(dx("right")-(right.dx-left.dx))<1e-6,"same relative translation");
 $("undo").click();document.querySelector('[data-studio-view="2d"]').click();
 check(JSON.stringify(snapshot())===before,"gap undo");

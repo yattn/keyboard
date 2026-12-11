@@ -12,9 +12,7 @@ from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
           "pair", "row", "column", "group", "cap", "diameter"}
-SHAPE_BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25), "back": (1, 25),
-                "key": (6, 20), "exposure": (4, 55), "gap": (5, 200)}
-
+SHAPE_BOUNDS = json.loads((ROOT / "design/shape-bounds.json").read_text(encoding="utf-8"))
 
 def catalog(design):
     return read_yaml(design / "catalog.yaml")
@@ -182,8 +180,11 @@ def validate_shape(data, design):
             or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
         raise ValueError("use common keyboard-shape.json (shape v1)")
     parts, diameter = validate_candidate(data["candidate"], design)
-    for name, (lo, hi) in SHAPE_BOUNDS.items():
+    for name, (lo, hi, _) in SHAPE_BOUNDS.items():
         bounded(data["dimensions"].get(name), name, lo, hi)
+    d = data["dimensions"]
+    if not d["side"] == d["front"] == d["back"]:
+        raise ValueError("equal outer margins required")
 
     electronics_placement(data)
     return parts, diameter
@@ -219,7 +220,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     electrical = read_yaml(design / "electronics.yaml")
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
-                       "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
+                       "dimension_spec": SHAPE_BOUNDS, "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "case_wall": case["mechanical_trial"]["wall_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],

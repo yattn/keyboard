@@ -34,7 +34,7 @@ try{
  }
  const width=studio.model.halves[0].width;field("side",7);
  // The AA bay determines the inner edge; a larger key margin moves the outer edge only.
- check(dimensions.side===7&&studio.model.halves[0].width>width,"width adjustment");symmetry();
+ check(dimensions.side===7&&dimensions.front===7&&dimensions.back===7&&studio.model.halves[0].width>width,"width adjustment");symmetry();
  field("height",12);check($("studio-warning").textContent.includes("下に出ます"),"height warning");
  field("height",18);check(studio.model.ballBottom===3,"ball bottom");
  check(JSON.stringify(data.parts)===original,"layout unchanged");

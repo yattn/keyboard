@@ -67,6 +67,8 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  assert.deepEqual(opened.variants.edited.electronics,next.electronics);
  assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,next.electronics),null);
  assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,c4.electronics),b.cad_outlines);
+ assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,gap:50},c4.electronics),b.cad_outlines);
+ assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,key:13},c4.electronics),null);
  assert.deepEqual(a.read(c4.candidate,next).electronics,next.electronics);
  assert.throws(()=>a.read({...c4,electronics:null}));
  assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));

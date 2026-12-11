@@ -153,6 +153,13 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trackball"):
             validate_candidate(self.data, self.design)
 
+    def test_dimension_consistency(self):
+        for field, value in (("front", 5), ("exposure", 41)):
+            data = default_shape(self.design)
+            data["dimensions"][field] = value
+            with self.assertRaises(ValueError):
+                validate_shape(data, self.design)
+
     def test_invalid_shape_input(self):
         data = default_shape(self.design)
         data["electronics"]["controller"]["header_gap"] = 0
