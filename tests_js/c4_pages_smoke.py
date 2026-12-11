@@ -65,7 +65,7 @@ check(JSON.stringify(snapshot())===before,"gap undo");
  rotation.value=25;rotation.dispatchEvent(new Event("change"));
  check(dimensions.right_rotation===25&&studio.model.halves[1].rotation===25,"independent rotation");
  check(! $("studio-download-panel").hidden,"rotation keeps CAD available");
- const ball=part("R_BALL"),q=worldPart(ball);
+ const q=worldPart(part("R_BALL"));
  check(q.angle===25&&JSON.stringify(data.parts)===JSON.stringify(registered.candidate.parts),"2D posture keeps geometry");
  $("undo").click();check(JSON.stringify(snapshot())===before,"rotation undo");
 document.querySelector('[data-studio-view="cad"]').click();
