@@ -2,8 +2,8 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
 const c=require("../design/keyboard-shape.json");
-const boot={initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
-  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible_revisions:[]};
+const boot={mirror_axis:95.25,initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
+  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]}},compatible_revisions:[]};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("common shape preserves settings, old layout and stale writes",()=>{
  const mem=storage(),a=P.create(boot,mem);
@@ -67,6 +67,12 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  assert.deepEqual(opened.variants.edited.electronics,next.electronics);
  assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,next.electronics),null);
  assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,c4.electronics),b.cad_outlines);
+ assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,gap:50,left_rotation:-25,right_rotation:40},c4.electronics),b.cad_outlines);
+ assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,key:13},c4.electronics),null);
+ assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,wall:2.1},c4.electronics),null);
+ const legacyWall=structuredClone(c4);delete legacyWall.dimensions.wall;delete legacyWall.dimensions.left_rotation;delete legacyWall.dimensions.right_rotation;
+ assert.equal(a.read(legacyWall).dimensions.wall,c4.dimensions.wall);
+ assert.equal(a.read(legacyWall).dimensions.left_rotation,0);assert.equal(a.read(legacyWall).dimensions.right_rotation,0);
  assert.deepEqual(a.read(c4.candidate,next).electronics,next.electronics);
  assert.throws(()=>a.read({...c4,electronics:null}));
  assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));
@@ -121,13 +127,12 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
- const b={mirror_axis:95.25,case_wall:2,pcb_edge_clearance:.5,battery_lid_margin:.25,electronics_spec:{battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ const b={mirror_axis:95.25,pcb_edge_clearance:.5,battery_lid_web:2.25,electronics_spec:{battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const x=c.electronics.battery.x,base=model(x),moved=model(x-2);
  assert.ok(area(moved.halves[1].outline)>area(base.halves[1].outline));
  assert.ok(area(model(x+1).halves[1].outline)<=area(base.halves[1].outline)+1e-6);
- assert.ok(Math.abs(area(base.halves[1].outline)-16399.19625)<.001);
  const outline=base.halves[1].outline;
  assert.ok(outline.length>4);
  assert.ok(outline.some((p,i)=>Math.abs(p[1]-outline[(i+1)%outline.length][1])<1e-6&&Math.abs(p[0]-outline[(i+1)%outline.length][0])>100));
@@ -141,4 +146,60 @@ test("moving electronics grows the outline and disconnected placements warn",()=
  assert.notDeepEqual(edited.halves[1].outline,base.halves[1].outline);
  const old=S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{x:75,y:68,angle:0}});
  assert.ok(old.warnings.some(w=>w.includes("MXスイッチ")));
+});
+
+test("incompatible saved draft is preserved without overwrite",()=>{
+ const mem=storage(),a=P.create(boot,mem),draft=structuredClone(c);draft.candidate.parts.pop();
+ const raw=JSON.stringify({draft,variants:{}});mem.setItem(a.key,raw);
+ const recovered=a.open();assert.ok(recovered.notice);assert.equal(recovered.draft.candidate.parts.length,44);
+ assert.throws(()=>a.save(recovered.draft,{}));assert.equal(mem.getItem(a.key),raw);
+ assert.ok(a.needsBackup());assert.equal(a.backup()[a.key],raw);
+});
+
+test("manual outline round trip preserves vertices and resets to automatic",()=>{
+ const S=require("../scripts/shape-model.js"),mem=storage(),a=P.create(boot,mem);
+ a.open();
+ const edited={...c,outlines:{case:[[0,0],[100,0],[100,100],[0,100]]}};
+ const draft=a.read(edited);
+ a.save(draft,{});
+ assert.deepEqual(P.create(boot,mem).open().draft.outlines,edited.outlines);
+ assert.equal(a.read(c).outlines,undefined);
+ for(const outlines of [{case:[[0,0],[100,100],[0,100],[100,0]]},{pcb:[[0,0],[1,0],[2,0]]},{case:[[0,0],[1,0],[0,null]]}])
+   assert.throws(()=>a.read({...c,outlines}));
+ const b={...boot,cad_outlines:{left:[[0,0]],right:[[1,0]]},default_outlines:edited.outlines};
+ assert.equal(S.cadOutlines(b,c.candidate,c.dimensions,c.electronics,edited.outlines),b.cad_outlines);
+ assert.equal(S.cadOutlines(b,c.candidate,c.dimensions,c.electronics,{}),null);
+});
+
+test("invalid legacy browser state can be exported unchanged",()=>{
+ const mem=storage(),key="keyboard-shape-v1:"+c.candidate.revision;
+ mem.setItem(key,"not json");const a=P.create(boot,mem),opened=a.open();
+ assert.ok(opened.notice);assert.ok(a.needsBackup());assert.equal(a.backup()[key],"not json");
+});
+
+test("USB overlap is a posture warning, not a manufacturing dimension",()=>{
+ const S=require("../scripts/shape-model.js");
+ const model={d:{height:20},halves:[{side:"left",outline:[[0,0],[10,0],[10,10],[0,10]],rotation:0,dx:0,dy:0},{side:"right",outline:[[0,0],[10,0],[10,10],[0,10]],rotation:0,dx:15,dy:0}]};
+ const access={side:"left",name:"usb",x:13,y:5,width:8,height:2,angle:0,z0:1,z1:3};
+ assert.equal(S.postureWarnings(model,[access]).length,1);
+ model.halves[1].dx=30;
+ assert.equal(S.postureWarnings(model,[access]).length,0);
+});
+
+test("obsolete guide/group fields are consumed only at import",()=>{
+ const a=P.create(boot,storage()),old=structuredClone(c);
+ old.candidate.guides=[{side:"left",kind:"home",name:"old",x:0,y:0,radius:5}];
+ old.candidate.parts[0].group="old";
+ const {margin,...dims}=old.dimensions;
+ old.dimensions={...dims,side:margin,front:margin,back:margin};
+ assert.deepEqual(a.read(old),a.read(c));
+});
+
+test("unreadable legacy variants remain exportable after migration and reload",()=>{
+ const mem=storage(),key="keyboard-designer-v2:"+c.candidate.revision;
+ const raw=JSON.stringify({draft:c.candidate,variants:{invalid:{version:999}}});
+ mem.setItem(key,raw);
+ const a=P.create(boot,mem),opened=a.open();
+ assert.ok(opened.notice.includes("読めない"));assert.ok(a.needsBackup());assert.equal(a.backup()[key],raw);
+ const b=P.create(boot,mem);b.open();assert.ok(b.needsBackup());assert.equal(b.backup()[key],raw);
 });

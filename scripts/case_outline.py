@@ -1,4 +1,5 @@
 """Shared C4 planar enclosure geometry (CAD coordinates, millimetres)."""
+from dataclasses import replace
 from math import cos, sin, pi, radians, hypot
 from shapely.affinity import scale, translate
 from shapely.geometry import MultiPoint, Polygon, box
@@ -18,13 +19,13 @@ def round_offset(polygon, radius):
                              for i in range(20)]).convex_hull.simplify(1e-8), 1)
 
 
-def envelope(parts, axis, margin):
+def part_hull(parts, axis):
     points = []
     for p in parts:
         q = ([(p.x+p.width/2*cos(i*pi/32), p.y+p.width/2*sin(i*pi/32))
               for i in range(64)] if p.kind == "ball" else corners(p))
         points.extend((x if p.side == "right" else axis-x, -y) for x, y in q)
-    return round_offset(MultiPoint(points).convex_hull, margin)
+    return MultiPoint(points).convex_hull
 
 def rectangle(pose, width, y0, y1, margin=0):
     a = radians(pose["angle"])
@@ -36,10 +37,8 @@ def rectangle(pose, width, y0, y1, margin=0):
 def extend_region(base, required):
     if base.intersection(required).area <= 1e-6:
         raise ValueError("electronic extension disconnected from case")
-    combined = base.union(required)
-    if combined.geom_type != "Polygon" or combined.interiors:
-        raise ValueError("electronic extension has disconnected or holed outline")
-    return orient(combined.simplify(1e-8), 1)
+    # Match the editable convex PCB envelope, without extra bounding boxes.
+    return orient(base.union(required).convex_hull.simplify(1e-8), 1)
 
 
 def clip_plane(points, normal, limit):
@@ -85,16 +84,18 @@ def support_profile(polygon):
     return orient(result, 1)
 
 
-def case_plan(parts, axis, d, e, case):
+def case_plan(parts, axis, d, e, case, manual=None):
     """Recalculate the case from the actual editable part footprints."""
-    wall = case["mechanical_trial"]["wall_mm"]
+    manual = manual or {}
+    wall = d["wall"]
     pcb_gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
-    margin = d["side"]
-    if not 0 < wall or not 0 < pcb_gap or not d["front"] == d["back"] == margin or margin <= wall+pcb_gap:
-        raise ValueError("C4 requires equal margins greater than wall and PCB clearance")
-    base = envelope(parts, axis, margin)
-    inner = envelope(parts, axis, margin-wall)
-    pcb = envelope(parts, axis, margin-wall-pcb_gap)
+    margin = d["margin"]
+    if not 0 < wall or not 0 < pcb_gap or margin <= wall+pcb_gap:
+        raise ValueError("C4 requires margin greater than wall and PCB clearance")
+    hull = part_hull(parts, axis)
+    base = round_offset(hull, margin)
+    inner = round_offset(hull, margin-wall)
+    pcb = round_offset(hull, margin-wall-pcb_gap)
     bw, bl = e["battery_hatch_mm"]
     # Preserve plate web around the lid; the outer wall supplies part of it.
     margin = max(0, case["mechanical_trial"]["lid_recess_margin_mm"]
@@ -108,8 +109,28 @@ def case_plan(parts, axis, d, e, case):
         if inner.intersection(region).area <= 1e-6:
             raise ValueError("electronic extension disconnected from case")
     pcb = extend_region(pcb, controller.buffer(-pcb_gap, join_style=2))
-    inner = support_profile(MultiPoint([*inner.exterior.coords[:-1],
-        *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull)
+    required = MultiPoint([*inner.exterior.coords[:-1],
+        *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull
+    def polygon(key):
+        return orient(Polygon([(x, -y) for x, y in manual[key]]), 1)
+
+    inner = polygon("case") if "case" in manual else support_profile(required)
+    if required.difference(inner).area > 1e-6:
+        raise ValueError("manual case excludes required component envelope")
+    if "pcb" in manual:
+        edited = polygon("pcb")
+        # The trial board needs switch support, not the whole keycap/ball hull.
+        # Use the fit-board opening and its existing minimum web as a conservative
+        # mounting envelope; detailed header/control pads are checked in CAD.
+        width = case["mechanical_trial"]["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
+        switch_region = part_hull([replace(p, width=width, height=width)
+                                   for p in parts if p.kind != "ball"], axis)
+        required_board = switch_region.union(controller.buffer(-pcb_gap, join_style=2))
+        if required_board.difference(edited).area > 1e-6:
+            raise ValueError("manual PCB excludes required switch/controller support")
+        if edited.difference(inner).area > 1e-6 or inner.boundary.distance(edited) < pcb_gap*cos(pi/20)-1e-6:
+            raise ValueError("manual PCB lacks case clearance")
+        pcb = edited
     outer = round_offset(inner, wall)
     if base.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
         raise ValueError("case profile does not contain required geometry")

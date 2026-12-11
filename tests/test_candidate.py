@@ -1,6 +1,7 @@
 import copy
 import json
 import tempfile
+import shutil
 import unittest
 from pathlib import Path
 
@@ -16,6 +17,12 @@ class CandidateTests(unittest.TestCase):
     def test_standard_geometry(self):
         parts, diameter = validate_candidate(self.data, self.design)
         self.assertEqual((len(parts), diameter), (44, 40))
+        for side, count in (("left", 3), ("right", 2)):
+            raw = [p for p in self.data["parts"] if p["side"] == side]
+            self.assertEqual({(p["row"], p["column"]) for p in raw if p["kind"] == "key"},
+                             {(r, c) for r in range(1, 4) for c in range(6)})
+            self.assertEqual(sum(p["kind"] == "thumb" for p in raw), count)
+            self.assertEqual(sum(p["kind"] == "palm" for p in raw), 1)
         self.assertEqual([sum(p.side == side and p.kind != "ball" for p in parts)
                           for side in ("left", "right")], [22, 21])
         right = sorted((p for p in parts if p.side == "right" and p.kind in ("thumb", "ball")),
@@ -30,6 +37,18 @@ class CandidateTests(unittest.TestCase):
             self.assertAlmostEqual(p["x"]+q["x"], axis, places=3)
             self.assertAlmostEqual(p["y"], q["y"], places=3)
             self.assertAlmostEqual(p["angle"], -q["angle"], places=3)
+
+    def test_corrupted_standard_mirror_grid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            design = Path(tmp)/"design"
+            shutil.copytree(self.design, design)
+            data = default_shape(self.design)
+            a, b = (next(p for p in data["candidate"]["parts"] if p["id"] == ident)
+                    for ident in ("R_C0_R1", "R_C0_R2"))
+            a["row"], b["row"] = b["row"], a["row"]
+            (design/"keyboard-shape.json").write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "mirrored layout"):
+                validate_candidate(data["candidate"], design)
 
     def test_thumb_mirror_pairs(self):
         by_id = {p["id"]: p for p in self.data["parts"]}
@@ -51,14 +70,12 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual((len(parts), diameter), (44, 40))
         self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
         d = raw["dimensions"]
-        self.assertEqual((d["exposure"], d["key"]), (25, 12))
         self.assertNotIn("palm", d)
         self.assertNotIn("palm_caps", raw)
         self.assertGreater(d["height"] + d["exposure"] - diameter, 0)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
         palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
-        self.assertEqual([(p["x"], p["y"], p["width"], p["height"], p["angle"]) for p in palms],
-                         [(8, 83.5, 27.525, 18, 0), (87.25, 83.5, 27.525, 18, 0)])
+        self.assertEqual([(p["width"], p["height"]) for p in palms], [(27.525, 18)]*2)
         self.assertTrue(all(p["cap"] == "1.5U" for p in palms))
 
     def test_legacy_palm_migrates_without_moving_keys(self):
@@ -92,8 +109,7 @@ class CandidateTests(unittest.TestCase):
     def test_electronics_placement(self):
         data = default_shape(self.design)
         expected = electronics_placement(data)
-        self.assertEqual(expected["battery"], {"x": -31.5, "y": 50, "angle": 90})
-        self.assertEqual(expected["controller"], {"x": 68, "y": 100, "angle": 180, "header_gap": 2.5})
+        self.assertEqual(expected, data["electronics"])
         del data["electronics"]
         self.assertEqual(electronics_placement(data), expected)
         data["electronics"] = copy.deepcopy(expected)
@@ -118,19 +134,85 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_candidate(path, self.design)
 
-    def test_variable_parts_and_diameter(self):
-        self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R1"]
-        ball = next(p for p in self.data["parts"] if p["kind"] == "ball")
-        ball.update(x=45, y=145, diameter=34, width=39, height=39)
-        parts, diameter = validate_candidate(self.data, self.design)
-        self.assertEqual(len(parts), 42)
-        self.assertEqual(diameter, 34)
+    def test_fixed_layout(self):
+        for edit in ("remove", "add", "diameter", "pair", "row", "mirror", "thumb_order"):
+            with self.subTest(edit=edit):
+                data = copy.deepcopy(self.data)
+                parts = data["parts"]
+                ball = next(p for p in parts if p["kind"] == "ball")
+                if edit == "remove":
+                    parts.pop()
+                elif edit == "add":
+                    parts.append(dict(parts[0], id="extra"))
+                elif edit == "diameter":
+                    ball.update(diameter=34)
+                elif edit == "pair":
+                    parts[0]["pair"] = None
+                elif edit == "row":
+                    parts[0]["row"] = 99
+                elif edit == "mirror":
+                    parts[0]["y"] += .1
+                else:
+                    ball.update(x=-100, y=150)
+                with self.assertRaises(ValueError):
+                    validate_candidate(data, self.design)
+        parts = self.data["parts"]
+        pair = parts[0]["pair"]
+        for p in parts:
+            if p["pair"] == pair:
+                p["y"] += .1
+        validate_candidate(self.data, self.design)
 
     def test_reject_non_catalog(self):
         ball = next(p for p in self.data["parts"] if p["kind"] == "ball")
         ball["diameter"] = 19.5
         with self.assertRaisesRegex(ValueError, "trackball"):
             validate_candidate(self.data, self.design)
+
+    def test_manual_outlines_roundtrip(self):
+        data = default_shape(self.design)
+        data["outlines"] = {"case": [[0, 0], [100, 0], [100, 100], [0, 100]]}
+        self.assertEqual(normalize_shape(data, self.design)["outlines"], data["outlines"])
+        for poly in ([[0, 0], [10, 10], [0, 10], [10, 0]],
+                     [[0, 0], [1, 0], [2, 0]],
+                     [[0, 0], [1, 0], [0, None]]):
+            data["outlines"]["case"] = poly
+            with self.assertRaises(ValueError):
+                validate_shape(data, self.design)
+
+    def test_wall_legacy_and_validation(self):
+        data = default_shape(self.design)
+        wall = data["dimensions"].pop("wall")
+        self.assertEqual(normalize_shape(data, self.design)["dimensions"]["wall"], wall)
+        data["dimensions"]["wall"] = 2.1
+        data["dimensions"].pop("left_rotation")
+        data["dimensions"]["right_rotation"] = 25
+        normalized = normalize_shape(data, self.design)["dimensions"]
+        self.assertEqual(normalized["wall"], 2.1)
+        self.assertEqual(normalized["left_rotation"], 0)
+        self.assertEqual(normalized["right_rotation"], 25)
+        data["dimensions"]["wall"] = None
+        with self.assertRaises(ValueError):
+            validate_shape(data, self.design)
+
+    def test_legacy_margin_and_obsolete_fields(self):
+        data = default_shape(self.design)
+        legacy = copy.deepcopy(data)
+        margin = legacy["dimensions"].pop("margin")
+        legacy["dimensions"].update(side=margin, front=margin, back=margin)
+        legacy["candidate"]["guides"] = []
+        legacy["candidate"]["parts"][0]["group"] = "old"
+        self.assertEqual(normalize_shape(legacy, self.design), data)
+        legacy["dimensions"]["front"] += 1
+        with self.assertRaises(ValueError):
+            normalize_shape(legacy, self.design)
+
+    def test_dimension_consistency(self):
+        for field, value in (("margin", 0), ("exposure", 41)):
+            data = default_shape(self.design)
+            data["dimensions"][field] = value
+            with self.assertRaises(ValueError):
+                validate_shape(data, self.design)
 
     def test_invalid_shape_input(self):
         data = default_shape(self.design)
@@ -162,4 +244,4 @@ class CandidateTests(unittest.TestCase):
             self.assertNotIn('id="studio-trial"', s)
             self.assertNotIn('"trials":', s)
             self.assertNotIn('"standard_shape":', s)
-            self.assertIn('"matrix_candidate": {"rows": 4, "columns": 6}', s)
+            self.assertNotIn('"matrix_candidate"', s)

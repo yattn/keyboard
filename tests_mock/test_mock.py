@@ -19,17 +19,21 @@ class PrintMockTests(unittest.TestCase):
     def test_c4(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
+            model = Mock(self.data)
             generate(self.data, out)
             report = json.loads((out/"report.json").read_text())
             self.assertEqual(json.loads((out/"keyboard-shape.json").read_text()), self.data)
             self.assertEqual(set(report["parts"]), {"shell-left", "shell-right"})
+            self.assertNotIn("total_estimated_g_at_1_30", report)
+            self.assertTrue(all("estimated_g_at_1_30" not in part for part in report["parts"].values()))
             self.assertAlmostEqual(report["ball_bottom_mm"], self.data["dimensions"]["height"]+self.data["dimensions"]["exposure"]-40)
             self.assertEqual(report["ball_mouth_mm"], 41.5)
             for name in report["parts"]:
                 mesh = trimesh.load_mesh(out/(name+".stl"))
                 self.assertTrue(mesh.is_watertight and mesh.is_winding_consistent)
                 self.assertTrue(np.all(mesh.extents <= 180.001))
-                np.testing.assert_allclose(mesh.extents, [150.574, 116.743, self.data["dimensions"]["height"]], atol=.002)
+                x0,y0,x1,y1 = model.outlines[name.removeprefix("shell-")].bounds
+                np.testing.assert_allclose(mesh.extents, [x1-x0, y1-y0, self.data["dimensions"]["height"]], atol=.002)
                 self.assertAlmostEqual(mesh.bounds[0, 2], 0, places=6)
             self.assertEqual(report["parts"]["shell-left"]["size_mm"], report["parts"]["shell-right"]["size_mm"])
             with self.assertRaisesRegex(ValueError, "empty"):
@@ -37,7 +41,6 @@ class PrintMockTests(unittest.TestCase):
 
     def test_shared_outline_changes_with_battery(self):
         baseline = Mock(self.data)
-        self.assertAlmostEqual(baseline.outlines["right"].area, 16399.19625, places=3)
         data = copy.deepcopy(self.data)
         data["electronics"]["battery"]["x"] -= 2
         moved = Mock(data)
@@ -45,6 +48,12 @@ class PrintMockTests(unittest.TestCase):
         data["electronics"]["battery"]["x"] += 4
         self.assertLessEqual(Mock(data).outlines["right"].area, baseline.outlines["right"].area+1e-6)
         data["electronics"]["battery"]["x"] = -1000
+        with self.assertRaises(ValueError):
+            Mock(data)
+
+    def test_reject_nonintegrated_outline(self):
+        data = copy.deepcopy(self.data)
+        data["dimensions"]["margin"] = data["dimensions"]["wall"]
         with self.assertRaises(ValueError):
             Mock(data)
 

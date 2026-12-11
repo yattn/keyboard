@@ -1,6 +1,7 @@
 /* Compare the actual editor outline with the planar CAD calculation. */
 const fs = require("node:fs");
 const S = require("../scripts/shape-model.js");
+const M = require("../scripts/designer-model.js");
 const html = fs.readFileSync("generated/pages/index.html", "utf8");
 const boot = JSON.parse(html.match(/<script id="design-data" type="application\/json">([^]*?)<\/script>/)[1]);
 const standard = require("../design/keyboard-shape.json");
@@ -102,18 +103,73 @@ const cases = [
   ]
 ];
 // Also exercise the shared margin calculation and current key-derived front.
-cases.push(["narrow margin", {}, {}, true, 3],
+cases.push(["controller 190 degrees", {angle:190}, {}, true],
+           ["narrow margin", {}, {}, true, 3],
            ["wide margin", {}, {}, true, 7],
-           ["edited PALM", {}, {}, true, null, 2]);
-const results = cases.map(([name,controller,battery,valid,margin,palmShift]) => {
+           ["edited PALM", {}, {}, true, null, 2],
+           ["wall change", {}, {}, true, null, null, 2.1]);
+const low=S.previewModel(boot,standard.candidate,{...standard.dimensions,height:18},standard.electronics,{});
+if(!low.warnings.some(w=>w.includes("センサー保持部")))throw Error("sensor height warning missing");
+const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]) => {
   const shape = structuredClone(standard);
-  if (margin != null) for (const key of ["side","front","back"]) shape.dimensions[key] = margin;
+  if (wall != null) shape.dimensions.wall=wall;
+  if (margin != null) shape.dimensions.margin=margin;
   if (palmShift) for (const p of shape.candidate.parts) if (p.kind === "palm") p.y += palmShift;
   Object.assign(shape.electronics.controller, controller);
   Object.assign(shape.electronics.battery, battery);
   const model = S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics);
   return {name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({
-    side:h.side,outer:h.outline,inner:h.innerOutline
+    side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline
   }))};
 });
+// Manual case profile is derived from the automatic inner profile and
+// adjusted by a small expansion, retaining all required envelopes.
+for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual PCB reduced",true],["manual case too small",false],["manual PCB too small",false],["manual PCB clearance",false]]){
+ const shape=structuredClone(standard);
+ if(name==="manual PCB reduced"){
+   shape.electronics.controller.x+=.2;shape.dimensions.gap+=5;shape.dimensions.key+=1;
+ }
+ const initial=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,{});
+ const h=initial.halves.find(h=>h.side==="right");
+ const key=name.includes("PCB")?"pcb":"case",poly=key==="case"?h.innerOutline:h.pcbOutline;
+ const scale=name==="manual PCB reduced"?.999:name==="manual PCB"?1:name==="manual PCB clearance"?1.1:valid?1.001:.5;
+ const resize=(points,s)=>{const x=points.reduce((n,p)=>n+p[0],0)/points.length,y=points.reduce((n,p)=>n+p[1],0)/points.length;return points.map(([u,v])=>[x+(u-x)*s,y+(v-y)*s])};
+ shape.outlines=S.manualOutlines({[key]:resize(poly,scale),...(name==="manual PCB reduced"?{case:resize(h.innerOutline,1.001)}:{})});
+ const model=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,shape.outlines);
+ if(key==="case"&&JSON.stringify(model.halves.find(h=>h.side==="right").innerOutline)!==JSON.stringify(shape.outlines.case))throw Error("manual case not shown");
+ results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline}))});
+}
+// Draft input and manufacturing gate are separate: overlaps may be saved,
+// but both languages must agree whether the layout can enter CAD generation.
+for (const [name, edit, draftValid, cadValid] of [
+  ["standard input", () => {}, true, true],
+  ["missing part", s => s.candidate.parts.pop(), false, false],
+  ["wrong ball diameter", s => s.candidate.parts.find(p=>p.kind==="ball").diameter=34, false, false],
+  ["broken mirror", s => s.candidate.parts[0].y+=.1, false, false],
+  ["wrong keycap type", s => {const p=s.candidate.parts.find(p=>p.cap==="1U");p.cap=["1U"];}, false, false],
+  ["invalid row", s => s.candidate.parts[0].row=99, false, false],
+  ["unequal margins", s => Object.assign(s.dimensions,{side:s.dimensions.margin,front:s.dimensions.margin+1,back:s.dimensions.margin}), false, false],
+  ["exposure exceeds ball", s => s.dimensions.exposure=41, false, false],
+  ["invalid electronics", s => s.electronics.controller.header_gap=0, false, false],
+  ["self crossing outline", s => s.outlines={case:[[0,0],[10,10],[0,10],[10,0]]}, false, false],
+  ["invalid outline coordinate", s => s.outlines={pcb:[[0,0],[10,0],[0,null]]}, false, false],
+  ["overlapping draft", s => {
+    const a=s.candidate.parts[0],b=s.candidate.parts[1];
+    a.x=b.x;a.y=b.y;
+    M.sync(s.candidate.parts,[a.id],boot.mirror_axis,a.side);
+  }, true, false],
+]) {
+  const shape=structuredClone(standard);
+  edit(shape);
+  let draft=true;
+  try {
+    M.shapeCheck(shape.candidate,standard.candidate,boot.catalog,boot.mirror_axis);
+    S.dimensions(shape.dimensions);
+    S.electronicsPlacement(shape.electronics);
+    S.manualOutlines(shape.outlines);
+  } catch { draft=false; }
+  const cad=draft&&!M.conflicts(shape.candidate.parts).length;
+  if(draft!==draftValid||cad!==cadValid)throw Error(name+": unexpected browser validation");
+  results.push({name,shape,input:true,valid:cad});
+}
 process.stdout.write(JSON.stringify(results));

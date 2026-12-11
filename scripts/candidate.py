@@ -11,10 +11,8 @@ from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
-          "pair", "row", "column", "group", "cap", "diameter"}
-SHAPE_BOUNDS = {"height": (12, 50), "side": (1, 20), "front": (1, 25), "back": (1, 25),
-                "key": (6, 20), "exposure": (4, 55), "gap": (5, 200)}
-
+          "pair", "row", "column", "cap", "diameter"}
+SHAPE_BOUNDS = json.loads((ROOT / "design/shape-bounds.json").read_text(encoding="utf-8"))
 
 def catalog(design):
     return read_yaml(design / "catalog.yaml")
@@ -40,7 +38,7 @@ def normalize_candidate(data, design):
     current = revision(design)
     if not isinstance(data, dict) or data.get("revision") not in (current, *compatible_revisions(design)):
         return data
-    result = {**data}
+    result = {k: v for k, v in data.items() if k != "guides"}
     if isinstance(data.get("view"), dict):
         result["view"] = {k: v for k, v in data["view"].items() if k != "gap"}
     if isinstance(data.get("parts"), list):
@@ -50,26 +48,33 @@ def normalize_candidate(data, design):
             if not isinstance(raw, dict):
                 result["parts"].append(raw)
                 continue
-            p = {k: v for k, v in raw.items() if k not in ("radius", "direction")}
+            p = {k: v for k, v in raw.items() if k not in ("radius", "direction", "group")}
             if data["revision"] != current and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None:
                 p.update(width=width, height=height, cap="1.5U")
             result["parts"].append(p)
+        old = {"L_T0": "_T0", "L_T1": "_T1", "L_T2": None, "R_T0": "_T0", "R_T1": "_T1"}
+        by_id = {p["id"]: p for p in result["parts"] if isinstance(p, dict) and isinstance(p.get("id"), str)}
+        if all(by_id.get(k, {}).get("kind") == "thumb" and by_id[k].get("pair") == v for k, v in old.items()):
+            by_id["L_T0"]["pair"] = None
+            by_id["L_T2"]["pair"] = "_T0"
     return result
 
 
 def validate_candidate(data, design):
     data = normalize_candidate(data, design)
-    if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "guides", "view"}:
+    if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "view"}:
         raise ValueError("invalid candidate format")
-    if type(data["version"]) is not int or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
+    if type(data["version"]) not in (int, float) or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
         raise ValueError("candidate version or source revision mismatch")
     if not isinstance(data["name"], str) or not 1 <= len(data["name"]) <= 100:
         raise ValueError("invalid candidate name")
     cat = catalog(design)
     raw = data["parts"]
-    if not isinstance(raw, list) or not 1 <= len(raw) <= 200:
-        raise ValueError("expected 1..200 parts")
-    parts, ids, pairs = [], set(), {}
+    standard = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["candidate"]["parts"]
+    expected = {p["id"]: p for p in standard}
+    if not isinstance(raw, list) or len(raw) != len(expected):
+        raise ValueError("expected fixed 43 keys and ball")
+    parts, ids = [], set()
     diameter = 0
     for item in raw:
         if not isinstance(item, dict) or set(item) != FIELDS:
@@ -86,15 +91,11 @@ def validate_candidate(data, design):
             bounded(item[k], k, 1, 200)
         bounded(item["angle"], "angle", -360, 360)
         for k in ("row", "column"):
-            if item[k] is not None and (type(item[k]) is not int or not 0 <= item[k] <= 99):
+            if item[k] is not None and (type(item[k]) not in (int, float) or not 0 <= item[k] <= 99 or item[k] % 1 != 0):
                 raise ValueError("invalid row or column")
-        if not isinstance(item["group"], str) or len(item["group"]) > 64:
-            raise ValueError("invalid group")
-        pair = item["pair"]
-        if pair is not None:
-            if not isinstance(pair, str) or not ID.fullmatch(pair) or kind == "ball":
-                raise ValueError("invalid mirror pair")
-            pairs.setdefault(pair, []).append((side, kind))
+        original = expected.get(ident)
+        if original is None or any(item[k] != original[k] for k in ("side", "kind", "pair", "row", "column")):
+            raise ValueError("invalid fixed layout")
         if kind in ("key", "thumb", "palm"):
             if kind == "palm" and item["cap"] != "1.5U":
                 raise ValueError("PALM requires a standard 1.5U keycap")
@@ -104,7 +105,7 @@ def validate_candidate(data, design):
             raise ValueError("unexpected keycap")
         if kind == "ball":
             d = number(item["diameter"], "ball diameter", True)
-            if diameter or side != "right" or d not in cat["ball_diameters_mm"] or item["width"] != item["height"] or item["width"] < d or item["angle"] != 0:
+            if diameter or side != "right" or d != original["diameter"] or item["width"] != item["height"] or item["width"] < d or item["angle"] != 0:
                 raise ValueError("invalid or multiple trackballs")
             diameter = d
         elif item["diameter"] is not None:
@@ -112,24 +113,37 @@ def validate_candidate(data, design):
         p = Part(**{k: item[k] for k in asdict(Part("", "", "", 0, 0, 1, 1))})
         p.check()
         parts.append(p)
-    for pair in pairs.values():
-        if len(pair) != 2 or pair[0][0] == pair[1][0] or pair[0][1] != pair[1][1]:
-            raise ValueError("mirror pair must contain matching kinds on opposite sides")
-    for side in ("left", "right"):
-        if not any(p.side == side and p.kind in ("key", "thumb") for p in parts):
-            raise ValueError(f"{side}: at least one MX key required")
+    for side, thumbs, balls in (("left", 3, 0), ("right", 2, 1)):
+        members = [p for p in raw if p["side"] == side]
+        grid = [(p["row"], p["column"]) for p in members if p["kind"] == "key"]
+        if len(grid) != 18 or set(grid) != {(r, c) for r in range(1, 4) for c in range(6)} or any(
+                sum(p["kind"] == kind for p in members) != count
+                for kind, count in (("thumb", thumbs), ("palm", 1), ("ball", balls))):
+            raise ValueError("invalid fixed 3x6 layout")
+    if diameter != 40:
+        raise ValueError("trackball diameter must be 40 mm")
+    pairs = [p["pair"] for p in raw if p["pair"] is not None]
+    if any(not isinstance(pair, str) or not pair for pair in pairs) or len(pairs) != 42 or len(set(pairs)) != 21 or any(
+            sum(p["pair"] == pair and p["side"] == side for p in raw) != 1
+            for pair in set(pairs) for side in ("left", "right")):
+        raise ValueError("invalid fixed mirror pairs")
     for a, b in combinations(parts, 2):
         if a.side == b.side and overlaps(a, b):
             raise ValueError(f"overlap: {a.id} / {b.id}")
-    guides = data["guides"]
-    if not isinstance(guides, list) or len(guides) > 100:
-        raise ValueError("invalid guides")
-    for g in guides:
-        if not isinstance(g, dict) or set(g) != {"side", "kind", "name", "x", "y", "radius"} or g["side"] not in ("left", "right") or g["kind"] not in ("home", "reach") or not isinstance(g["name"], str) or len(g["name"]) > 80:
-            raise ValueError("invalid guide")
-        bounded(g["x"], "guide x", -1000, 1000)
-        bounded(g["y"], "guide y", -1000, 1000)
-        bounded(g["radius"], "guide radius", 0, 200)
+    axis = read_yaml(design / "case.yaml")["mirror_axis_mm"]
+    by_pair = {p["pair"]: p for p in raw if p["side"] == "right" and p["pair"] is not None}
+    for p in raw:
+        if p["pair"] is None and not (p["kind"] == "ball" or p["side"] == "left" and p["kind"] == "thumb") or p["kind"] == "ball" and p["pair"] is not None:
+            raise ValueError("invalid unpaired part")
+        if p["side"] == "left" and p["pair"] is not None:
+            q = by_pair[p["pair"]]
+            if (abs(p["x"]+q["x"]-axis) > .0001 or abs(p["y"]-q["y"]) > .0001
+                    or abs((p["angle"]+q["angle"]+180) % 360-180) > .0001
+                    or any(p[k] != q[k] for k in ("kind", "row", "column", "cap", "width", "height"))):
+                raise ValueError("invalid mirrored layout")
+    ball = next(p for p in raw if p["kind"] == "ball")
+    if any(p["side"] == "right" and p["kind"] == "thumb" and p["x"] >= ball["x"] for p in raw):
+        raise ValueError("invalid right thumb order")
     v = data["view"]
     if not isinstance(v, dict) or set(v) != {"px_per_mm", "zoom"}:
         raise ValueError("invalid view")
@@ -166,23 +180,68 @@ def electronics_placement(data):
     return result
 
 
+def shape_dimensions(raw, design):
+    if not isinstance(raw, dict):
+        raise ValueError("invalid dimensions")
+    # Historical defaults are independent of later standard-design edits.
+    raw = {"wall": 2, "left_rotation": 0, "right_rotation": 0, **raw}
+    legacy = ("side", "front", "back")
+    if any(k in raw for k in legacy):
+        values = [bounded(raw.get(k), k, *SHAPE_BOUNDS["margin"][:2]) for k in legacy]
+        if not values[0] == values[1] == values[2] or ("margin" in raw and raw["margin"] != values[0]):
+            raise ValueError("equal outer margins required")
+        raw["margin"] = values[0]
+    return {name: bounded(raw.get(name), name, lo, hi)
+            for name, (lo, hi, _) in SHAPE_BOUNDS.items()}
+
+
+def manual_outlines(data):
+    """Optional right-hand convex profiles in layout coordinates (mm)."""
+    raw = data.get("outlines", {})
+    if not isinstance(raw, dict) or not set(raw) <= {"case", "pcb"}:
+        raise ValueError("invalid manual outlines")
+    result = {}
+    for key, points in raw.items():
+        if not isinstance(points, list) or not 3 <= len(points) <= 256:
+            raise ValueError("outline requires 3..256 vertices")
+        poly = []
+        for point in points:
+            if not isinstance(point, list) or len(point) != 2:
+                raise ValueError("invalid outline vertex")
+            poly.append([bounded(v, "outline coordinate", -1000, 1000) for v in point])
+        # Every other vertex must be strictly left of each directed edge.
+        # This rejects self intersections, duplicates, concavity and collinearity.
+        for i, a in enumerate(poly):
+            j = (i+1) % len(poly)
+            b = poly[j]
+            if any((b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]) <= 1e-8
+                   for k, q in enumerate(poly) if k not in (i, j)):
+                raise ValueError("outline must be a counterclockwise convex polygon")
+        result[key] = poly
+    return result
+
+
 def validate_shape(data, design):
-    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
+    if (not isinstance(data, dict) or type(data.get("version")) not in (int, float) or data["version"] != 1
             or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
         raise ValueError("use common keyboard-shape.json (shape v1)")
     parts, diameter = validate_candidate(data["candidate"], design)
-    for name, (lo, hi) in SHAPE_BOUNDS.items():
-        bounded(data["dimensions"].get(name), name, lo, hi)
+    shape_dimensions(data["dimensions"], design)
 
     electronics_placement(data)
+    manual_outlines(data)
     return parts, diameter
 
 
 def normalize_shape(data, design):
     validate_shape(data, design)
-    return {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
-            "dimensions": {k: data["dimensions"][k] for k in SHAPE_BOUNDS},
-            "electronics": electronics_placement(data)}
+    result = {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
+              "dimensions": shape_dimensions(data["dimensions"], design),
+              "electronics": electronics_placement(data)}
+    outlines = manual_outlines(data)
+    if outlines:
+        result["outlines"] = outlines
+    return result
 
 
 def default_shape(design):
@@ -206,21 +265,20 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     case = read_yaml(design / "case.yaml")
     orbit = read_yaml(design / "orbit40-test.yaml")
     electrical = read_yaml(design / "electronics.yaml")
-    data = json.dumps({"initial": default["candidate"], "catalog": {k: cat[k] for k in ("keycaps", "ball_diameters_mm")},
+    data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
-                       "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
+                       "dimension_spec": SHAPE_BOUNDS, "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
-                       "case_wall": case["mechanical_trial"]["wall_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
-                       "battery_lid_margin": max(0, case["mechanical_trial"]["lid_recess_margin_mm"]+case["prototype_plate"]["min_web_mm"]-case["mechanical_trial"]["wall_mm"]),
+                       "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
+                       "battery_lid_web": case["mechanical_trial"]["lid_recess_margin_mm"]+case["prototype_plate"]["min_web_mm"],
                        "orbit": orbit,
                        "compatible_revisions": cat["compatible_revisions"],
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": electronics_placement(default),
                        "electronics_spec": electrical["c4_placement"],
-                       "matrix_candidate": electrical["matrix_candidate"],
                        "electronics_floor": orbit["sensor_case_floor_mm"],
-                       "cad_outlines": outlines, "cad_meshes": meshes,
+                       "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
                        "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"

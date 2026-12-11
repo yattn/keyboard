@@ -15,7 +15,6 @@ prototype_plate:
 
 # 機構試作寸法。
 mechanical_trial:
-  wall_mm: 2
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
   fastener_xy_mm: [[-22, 8], [92, 4.5], [-7, 105], [85, 97]] # 右側、左は鏡映
   screw_clearance_mm: 2.2

@@ -3,22 +3,24 @@
 "use strict";
 
 const designer = typeof module === "undefined" ? root.DesignerModel : require("./designer-model.js");
-const spec = {
-  height: [12, 50, "ケース高さ"],
-  side: [1, 20, "左右の余白"],
-  front: [1, 25, "手前の余白"],
-  back: [1, 25, "奥の余白"],
-  key: [6, 20, "キートップ高さ"],
-  exposure: [4, 55, "ボール露出"],
-  gap: [5, 200, "左右ケースの間隔"],
-};
+const embedded = typeof module === "undefined" ? JSON.parse(document.getElementById("design-data").textContent) : null;
+const spec = embedded ? embedded.dimension_spec : require("../design/shape-bounds.json");
+// Values in use before these fields existed, not the mutable standard design.
+const legacyDefaults = {wall:2,left_rotation:0,right_rotation:0};
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
 function dimensions(input) {
+  const legacy=["side","front","back"];
+  if(legacy.some(k=>Object.hasOwn(input??{},k))){
+    const [min,max]=spec.margin,values=legacy.map(k=>input[k]);
+    if(values.some(v=>!Number.isFinite(v)||v<min||v>max||v!==values[0])||
+      (Object.hasOwn(input,"margin")&&input.margin!==values[0]))throw Error("外周余白は同じ値にしてください");
+    input={...input,margin:values[0]};
+  }
   const out = {};
   for (const [key, [min, max, label]] of Object.entries(spec)) {
-    const n = input?.[key];
+    const n = Object.hasOwn(legacyDefaults,key)&&!Object.hasOwn(input??{},key)?legacyDefaults[key]:input?.[key];
     if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
     out[key] = n;
   }
@@ -61,10 +63,9 @@ function footprints(parts) {
     ? circle(part.x, part.y, part.width / 2) : designer.corners(part));
 }
 
-function envelope(points, d) {
-  const base = hull(points);
-  // Minkowski sum with a rounded margin keeps the specified X/Y extents.
-  const margin = d.side===d.front&&d.side===d.back?circle(0,0,d.side,20):roundedRect(-d.side, -d.back, d.side, d.front, 4);
+function roundOffset(base, radius) {
+  // Same 20-sided disk offset as case_outline.py.
+  const margin = circle(0,0,radius,20);
   return hull(base.flatMap(([x, y]) => margin.map(([u, v]) => [x + u, y + v])));
 }
 
@@ -163,10 +164,26 @@ function electronicsWarnings(boxes, spec, floor, height, plateThickness=1.5) {
   return warnings;
 }
 
-function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics) {
+function manualOutlines(raw={}) {
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["case","pcb"].includes(k)))throw Error("外形の形式が違います");
+  const out={};
+  for(const key of ["case","pcb"]){
+    if(!Object.hasOwn(raw,key))continue;
+    const poly=raw[key];
+    if(!Array.isArray(poly)||poly.length<3||poly.length>256||poly.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||Math.abs(v)>1000)))throw Error("外形頂点は3〜256個のXY座標");
+    for(let i=0;i<poly.length;i++){
+      const j=(i+1)%poly.length,a=poly[i],b=poly[j];
+      if(poly.some((q,k)=>k!==i&&k!==j&&(b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0])<=1e-8))throw Error("外形は反時計回りの凸多角形（重複・直線上の中間点なし）");
+    }
+    out[key]=poly.map(p=>p.slice());
+  }
+  return out;
+}
+function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics, manual=boot.default_outlines??{}) {
+  if(JSON.stringify(manualOutlines(manual))!==JSON.stringify(manualOutlines(boot.default_outlines??{})))return null;
   if (boot.default_electronics && JSON.stringify(electronicsPlacement(electronics)) !==
       JSON.stringify(electronicsPlacement(boot.default_electronics))) return null;
-  if (!boot.cad_outlines || ["height", "side", "front", "back", "exposure"]
+  if (!boot.cad_outlines || ["height", "wall", "margin", "key", "exposure"]
     .some(key => dims[key] !== boot.default_dimensions[key])) return null;
   if (candidate.parts.length !== boot.initial.parts.length) return null;
   const byId = new Map(boot.initial.parts.map(part => [part.id, part]));
@@ -209,6 +226,17 @@ function bayConnected(poly,region){
   }
   return Math.abs(area(poly))>1e-6;
 }
+function postureWarnings(model,boxes){
+  for(const half of model.halves){
+    const other=model.halves.find(h=>h.side!==half.side);
+    if(!other)continue;
+    const outline=hull(other.outline.map(([x,y])=>worldPoint(other,x,y)));
+    const access=boxes.find(p=>p.side===half.side&&p.name==="usb");
+    if(access&&access.z1>0&&access.z0<model.d.height&&bayConnected(outline,hull(designer.corners(access).map(([x,y])=>worldPoint(half,x,y)))))
+      return ["現在の使用姿勢ではUSB挿入範囲が反対側筐体に重なります"];
+  }
+  return [];
+}
 function supportProfile(points){
   const required=hull(points),b=bounds(required);
   const normals=[[-1,0],[1,0],[0,-1],[1,-1]];
@@ -223,38 +251,63 @@ function supportProfile(points){
   for(const n of normals)profile=clipPlane(profile,n,Math.max(...required.map(p=>dot(p,n))));
   return hull(profile);
 }
-function previewModel(boot,candidate,dims,electronics){
-  const exact=cadOutlines(boot,candidate,dims,electronics),orbit=boot.orbit,e=boot.electronics_spec;
+function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlines??{}){
+  const exact=cadOutlines(boot,candidate,dims,electronics,manual),orbit=boot.orbit,e=boot.electronics_spec;
   const warnings=[];
   const raw=layout(candidate.parts,dims,boot.mirror_axis);
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
-  const wall=boot.case_wall, pcbGap=boot.pcb_edge_clearance, minimumMargin=wall+pcbGap;
+  const wall=dimensions(dims).wall, pcbGap=boot.pcb_edge_clearance, minimumMargin=wall+pcbGap;
   if(orbit){
     if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
     if(raw.ball&&raw.ballBottom<=orbit.sensor_case_floor_mm)warnings.push("球がケース底面に干渉");
-    if(dims.front!==dims.side||dims.back!==dims.side||dims.side<=minimumMargin)warnings.push(`C4 CADは同じ余白（${minimumMargin}mm超）が必要`);
+    if(raw.ball&&orbit.sensor_holder_depth_mm!==undefined){
+      const a=radians(orbit.sensor_tilt_deg),r=raw.ball.diameter/2,zc=raw.ballBottom+r;
+      const distance=r+orbit.sensor_roof_gap_mm,half=orbit.sensor_aperture_length_mm/2+orbit.min_web_mm;
+      const low=zc-(distance+orbit.sensor_holder_depth_mm)*Math.cos(a)-half*Math.sin(a);
+      const high=zc-distance*Math.cos(a)+half*Math.sin(a),clearance=orbit.sensor_vertical_clearance_mm;
+      if(low<orbit.sensor_case_floor_mm+clearance-1e-6||high>dims.height-clearance+1e-6)
+        warnings.push("センサー保持部の上下離隔が不足");
+    }
+    if(dims.margin<=minimumMargin)warnings.push(`外周余白は${minimumMargin}mm超が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
-    const {rows,columns}=boot.matrix_candidate;
-    if(raw.halves.some(h=>h.members.filter(designer.keys).length>rows*columns))warnings.push(`片側${rows}×${columns}マトリクスの容量を超過`);
   }
-  let outlines=exact,innerOutlines;
+  let outlines=exact,innerOutlines,pcbOutlines;
   if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
     const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]));
-    const base=envelope(points,dims);
+    const footprintHull=hull(points);
+    const inset=n=>roundOffset(footprintHull,dims.margin-n);
+    const base=inset(0);
     let right=base;
-    const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
-    let inner=dims.side>minimumMargin&&dims.front>minimumMargin&&dims.back>minimumMargin?inset(wall):null;
+    let inner=dims.margin>minimumMargin?inset(wall):null;
     let pcb=inner?inset(minimumMargin):null;
     if(inner&&pcb){
-      const margin=Math.max(0,boot.battery_lid_margin);
+      const margin=Math.max(0,boot.battery_lid_web-wall);
       const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,pcbGap).slice(1);
       const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
-      const profile=connected&&supportProfile([...inner,...regions.flat()]);
-      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,wall,20)));
+      const required=hull([...inner,...regions.flat()]);
+      const pcbRequired=hull([...pcb,...pcbRegions.flat()]);
+      let profile=connected&&supportProfile(required);
+      if(connected&&manual.case){
+        profile=manual.case;
+        if(required.some(p=>!inside(p,profile)))warnings.push("手動筐体外形が部品包絡を含みません");
+      }
+      if(connected&&manual.pcb){
+        const width=boot.pcb_switch_support;
+        const switchPoints=candidate.parts.filter(designer.keys).flatMap(p=>
+          designer.corners({...p,width,height:width}).map(([x,y])=>[p.side==="right"?x:axis-x,y]));
+        if([...switchPoints,...pcbRegions.flat()].some(p=>!inside(p,manual.pcb)))
+          warnings.push("手動PCB外形がスイッチ・マイコンの必要包絡を含みません");
+        if(profile&&manual.pcb.some(p=>profile.some((a,i)=>{
+          const v=sub(profile[(i+1)%profile.length],a);
+          return cross(v,sub(p,a))/Math.hypot(...v)<pcbGap*Math.cos(Math.PI/20)-1e-6;
+        })))warnings.push("手動PCB外形と内壁の組立余裕が不足");
+      }
+      pcb=manual.pcb??pcbRequired;
+      const designed=profile&&roundOffset(profile,wall);
       const volume=boot.build_volume||[180,180,180];
       if(!designed||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
-        base.some(p=>!inside(p,designed))||[...pcb,...pcbRegions.flat()].some(p=>!inside(p,profile)))
+        base.some(p=>!inside(p,designed))||pcb.some(p=>!inside(p,profile)))
         warnings.push("電池・マイコンの収容領域が許容外");
       else {right=designed;inner=profile;}
     }
@@ -267,16 +320,33 @@ function previewModel(boot,candidate,dims,electronics){
         warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
       }
     }
+    // A rejected draft must still depict the geometry the user entered.
+    if(manual.case){inner=manual.case;right=roundOffset(inner,wall);}
+    if(manual.pcb)pcb=manual.pcb;
     if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");
     if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
+    if(pcb)pcbOutlines={right:pcb,left:pcb.slice().reverse().map(([x,y])=>[axis-x,y])};
     if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
-  for(const h of model.halves)h.innerOutline=innerOutlines?.[h.side];
+  for(const h of model.halves){h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side]}
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
   model.plateThickness=boot.plate_thickness;
   model.caseWall=wall;
+  if(e){model.pcbThickness=e.pcb_thickness_mm;model.pcbTop=dims.height-e.pcb_top_below_plate_mm;}
   return model;
+}
+
+function rotatePoint(x,y,angle){
+  const a=radians(angle),c=Math.cos(a),s=Math.sin(a);
+  return [x*c-y*s,x*s+y*c];
+}
+function worldPoint(half,x,y){
+  const [u,v]=rotatePoint(x,y,half.rotation);
+  return [u+half.dx,v+half.dy];
+}
+function localVector(half,x,y){
+  return rotatePoint(x,y,-half.rotation);
 }
 
 function layout(parts, raw, mirrorAxis, outlines = null) {
@@ -284,29 +354,30 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
   const halves = [];
   const left = parts.filter(part => part.side === "left");
   const right = parts.filter(part => part.side === "right");
+  if(!left.length||!right.length)throw Error("左右の配列が必要です");
   let leftOutline, rightOutline;
   if (outlines) {
     ({ left: leftOutline, right: rightOutline } = outlines);
-  } else if (left.length && right.length) {
+  } else {
     if (!Number.isFinite(mirrorAxis)) throw Error("mirror axis is required");
     // Use the same reflection as the 2D designer. Include both halves so
     // asymmetric keys or a larger holder can never be clipped by the case.
     const reflect = points => points.map(([x, y]) => [mirrorAxis - x, y]);
-    leftOutline = envelope([...footprints(left), ...reflect(footprints(right))], d);
+    leftOutline = roundOffset(hull([...footprints(left), ...reflect(footprints(right))]), d.margin);
     rightOutline = reflect(leftOutline).reverse(); // keep counterclockwise winding
-  } else {
-    if (left.length) leftOutline = envelope(footprints(left), d);
-    if (right.length) rightOutline = envelope(footprints(right), d);
   }
   let x = 0;
   for (const [side, members, outline] of [["left", left, leftOutline], ["right", right, rightOutline]]) {
-    if (!members.length) continue;
     const outer = bounds(outline);
-    halves.push({ side, members, ...outer, dx: x - outer.x0 });
-    x += outer.width + d.gap;
+    const rotation=d[side+"_rotation"];
+    const turned=bounds(outline.map(([u,v])=>rotatePoint(u,v,rotation)));
+    const [,cy]=rotatePoint((outer.x0+outer.x1)/2,(outer.y0+outer.y1)/2,rotation);
+    const dx=x-turned.x0,dy=(outer.y0+outer.y1)/2-cy;
+    halves.push({ side, members, ...outer, rotation, dx, dy });
+    x += turned.width + d.gap;
   }
   const ball = parts.find(part => part.kind === "ball");
-  const exposure = ball ? Math.min(d.exposure, ball.diameter) : 0;
+  const exposure = ball ? d.exposure : 0;
   return {
     d, halves, ball, exposure,
     ballBottom: ball ? d.height + exposure - ball.diameter : null,
@@ -324,7 +395,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec,
-  clamp, radians, dimensions, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
+  clamp, radians, dimensions, worldPoint, localVector, manualOutlines, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, postureWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

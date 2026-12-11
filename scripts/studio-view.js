@@ -21,7 +21,7 @@ function createStudioView(boot, edit) {
   const layers = new Set(["plate", "bottom", "lid", "ref-caps", "ref-ball"]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["lid","fit-board","ref-pcb","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
+  const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
@@ -37,6 +37,9 @@ function createStudioView(boot, edit) {
     parent.append(row);
   }
 
+  function dimensionEdit(key,value) {
+    return {...edit.read().dimensions,[key]:value};
+  }
   for (const [key, [lo, hi, label]] of Object.entries(S.spec)) {
     const input = document.createElement("input");
     input.type = "number"; input.min = lo; input.max = hi; input.step = ".1";
@@ -44,17 +47,18 @@ function createStudioView(boot, edit) {
     input.addEventListener("change", () => {
       const n = input.valueAsNumber;
       if (Number.isFinite(n) && n >= lo && n <= hi)
-        edit.dimensions({ ...edit.read().dimensions, [key]: n });
+        edit.dimensions(dimensionEdit(key,n));
       refresh();
     });
-    labelInput($("studio-dimensions"), label + " mm", input);
+    const unit=key.endsWith("_rotation")?" °":" mm";
+    labelInput($("studio-dimensions"), label + unit, input);
     const slider=document.createElement("input");
     slider.type="range";slider.min=lo;slider.max=hi;slider.step=".1";
-    slider.setAttribute("aria-label",label+" mm");
+    slider.setAttribute("aria-label",label+unit);
     let before;
     slider.addEventListener("input",()=>{
       before??=edit.read();
-      edit.previewDimensions({...edit.read().dimensions,[key]:slider.valueAsNumber});refresh();
+      edit.previewDimensions(dimensionEdit(key,slider.valueAsNumber));refresh();
     });
     function commit(){if(before){const saved=before;before=null;edit.commitPreview(saved)}}
     slider.addEventListener("change",commit);
@@ -67,7 +71,7 @@ function createStudioView(boot, edit) {
   const electronicsFields = $("electronics-fields");
   for (const [key,lo,hi,label] of [
     ["x",-1000,1000,"右 X mm"],["y",-1000,1000,"右 Y mm"],
-    ["angle",-360,360,"角度 °"],["header_gap",.5,8,"コンスルー mm"]
+    ["angle",-360,360,"角度 °"]
   ]) {
     const input=document.createElement("input");
     input.type="number";input.min=lo;input.max=hi;input.step=".1";
@@ -142,14 +146,13 @@ function createStudioView(boot, edit) {
     }
   }
 
-  function updateMetrics(draft) {
-    const rows=[], warnings=[...(model.warnings||[])], mm=n=>n.toFixed(2)+" mm";
+  function updateMetrics(draft,boxes) {
+    const rows=[], warnings=[...(model.warnings||[]),...S.postureWarnings(model,boxes??[])], mm=n=>n.toFixed(2)+" mm";
     for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
     if(model.ball){
       rows.push("球の露出: "+mm(model.exposure),"球底とケース底の差: "+mm(model.ballBottom),
         "球頂とキートップの差: "+mm(model.ballAboveKeys));
-      if(draft.dimensions.exposure>model.ball.diameter)warnings.push("球の露出は球径までに制限");
       if(model.ballBottom<0)warnings.push("球がケース底面より下に出ます");
       else if(model.ballBottom<=model.electronicsFloor)warnings.push("球が底板に干渉");
     }
@@ -183,20 +186,20 @@ function createStudioView(boot, edit) {
     const boxes=boot.electronics_spec&&draft.electronics
       ? ["left","right"].filter(side=>draft.candidate.parts.some(p=>p.side===side)).flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
           boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side,boot.plate_thickness)) : null;
-    $("electronics-warning").textContent=boxes?.length?S.electronicsWarnings(boxes.filter(p=>p.side===boxes[0].side),
-      boot.electronics_spec,boot.electronics_floor,draft.dimensions.height,boot.plate_thickness).join(" / "):"";
+    $("electronics-warning").textContent=boxes?.length?[...new Set(["left","right"].flatMap(side=>S.electronicsWarnings(boxes.filter(p=>p.side===side),
+      boot.electronics_spec,boot.electronics_floor,draft.dimensions.height,boot.plate_thickness)))].join(" / "):"";
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
-    $("studio-info").textContent=mode==="2d"?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。印刷は全キーを出力します。":"";
-    const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
-    const cadMatches = Boolean(outlines && boot.cad_meshes) && Object.keys(S.spec).every(key=>draft.dimensions[key]===boot.default_dimensions[key]);
+    $("studio-info").textContent=mode==="2d"?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。":"";
+    const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics,draft.outlines??{});
+    const cadMatches = Boolean(outlines && boot.cad_meshes);
     model = {...edit.preview()};
     const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));
     const sectionInput=$("studio-section");
     if(showBoxes||!visibleLayer("ref-ball")||!model.ball)sectionInput.checked=false;
     sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ball;
     $("studio-download-panel").hidden=!cadMatches;
-    updateMetrics(draft);
+    updateMetrics(draft,boxes);
     if (mode === "2d") return;
 
     $("studio-info").textContent = mode === "cad"
@@ -242,7 +245,7 @@ function createStudioView(boot, edit) {
     viewer.controls.enableRotate = !section;
     viewer.setModel(model, focus, section, fit, mode === "cad", layers);
     viewer.resize();
-    updateMetrics(draft);
+    updateMetrics(draft,boxes);
     status.textContent = mode === "cad"
       ? (viewer.bounds.isEmpty() ? "表示する部品を選択してください。" : "生成CAD · 寸法包絡（製造用ではありません）")
       : viewer.bounds.isEmpty()?"表示する部品を選択してください。":showBoxes?"編集中 · 電子部品の寸法包絡":"編集中 · 外形プレビュー";
@@ -263,8 +266,8 @@ function createStudioView(boot, edit) {
     const {kind,side}=hit.object.userData,before=edit.read(),height=hit.point.y;
     const start=viewer.planePoint(event,height);if(!start)return;
     const pose=before.electronics[kind],half=model.halves.find(h=>h.side===side);
-    electronicDrag={id:event.pointerId,before,kind,side,height,start,rotate:event.shiftKey,
-      originX:(side==="left"?boot.mirror_axis-pose.x:pose.x)+half.dx,originY:pose.y};
+    const [originX,originY]=S.worldPoint(half,side==="left"?boot.mirror_axis-pose.x:pose.x,pose.y);
+    electronicDrag={id:event.pointerId,before,kind,side,height,start,rotate:event.shiftKey,half,originX,originY};
     $("electronics-kind").value=kind;
     viewer.controls.enabled=false;
     event.preventDefault();event.stopImmediatePropagation();
@@ -280,7 +283,10 @@ function createStudioView(boot, edit) {
       next=S.electronicsPlacement(d.before.electronics);
       const angle=(Math.atan2(p.z-d.originY,p.x-d.originX)-Math.atan2(d.start.z-d.originY,d.start.x-d.originX))*180/Math.PI;
       next[d.kind].angle=DesignerModel.angle(next[d.kind].angle+(d.side==="left"?-angle:angle));
-    }else next=S.moveElectronics(d.before.electronics,d.kind,d.side,DesignerModel.round(p.x-d.start.x),DesignerModel.round(p.z-d.start.z));
+    }else{
+      const [u,v]=S.localVector(d.half,p.x-d.start.x,p.z-d.start.z);
+      next=S.moveElectronics(d.before.electronics,d.kind,d.side,DesignerModel.round(u),DesignerModel.round(v));
+    }
     edit.previewElectronics(next);refresh();
   },true);
   for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,event=>{

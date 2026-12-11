@@ -32,14 +32,24 @@ try{
   let caps=0;half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.palm)caps++});
   check(caps===1,"ordinary PALM keycap");
  }
- const width=studio.model.halves[0].width;field("side",7);
+ const width=studio.model.halves[0].width;field("margin",7);
  // The AA bay determines the inner edge; a larger key margin moves the outer edge only.
- check(dimensions.side===7&&studio.model.halves[0].width>width,"width adjustment");symmetry();
- field("height",12);check($("studio-warning").textContent.includes("下に出ます"),"height warning");
+ check(dimensions.margin===7&&studio.model.halves[0].width>width,"width adjustment");symmetry();
+ field("wall",2.1);check(dimensions.wall===2.1&&studio.model.caseWall===2.1,"wall edit");
+  $("undo").click();check(dimensions.wall===boot.default_dimensions.wall,"wall undo");
+  field("height",12);check($("studio-warning").textContent.includes("下に出ます"),"height warning");
  field("height",18);check(studio.model.ballBottom===3,"ball bottom");
  check(JSON.stringify(data.parts)===original,"layout unchanged");
  if(gpu){
   const viewer=studio.viewer;
+  const pcbLayer=document.querySelector('[data-layer="ref-pcb"]');
+  check(!pcbLayer.disabled,"editable PCB layer available");
+  pcbLayer.click();
+  for(const half of viewer.assembly.children){
+   const mesh=half.children.find(m=>m.userData.previewPCB);
+   check(mesh&&Math.abs(mesh.position.y-(studio.model.pcbTop-studio.model.pcbThickness))<1e-8,"PCB preview at board height");
+  }
+  pcbLayer.click();
   document.querySelector('[data-studio-camera="top"]').click();viewer.draw();
   check(viewer.renderer.info.render.triangles>1000,"WebGL triangles");
   document.querySelector('[data-studio-side="left"]').click();check(viewer.halves.length===1&&viewer.halves[0].side==="left","left view");
@@ -59,8 +69,8 @@ try{
  importShape(legacy);check(standardPalms()&&!Object.hasOwn(snapshot(),"palm_caps"),"legacy PALM migrated");
  importShape(saved);check(JSON.stringify(snapshot())===JSON.stringify(saved),"shape round trip");
  const rightOnly=saved.candidate.parts.filter(p=>p.side==="right").map(p=>({...p,pair:null}));
- importShape({...saved.candidate,parts:rightOnly});
- check(data.parts.filter(p=>p.kind==="palm").length===1&&studio.model.halves[0].side==="right","right-only shape");
+ let rejected=false;try{importShape({...saved.candidate,parts:rightOnly})}catch{rejected=true}
+ check(rejected&&JSON.stringify(snapshot())===JSON.stringify(saved),"right-only shape rejected");
  check(persist(),"persist");
  document.body.dataset.smoke="PASS";
 }catch(e){document.body.dataset.smoke="FAIL "+e.message}
@@ -69,7 +79,7 @@ try{
 """
 restart = r"""
 <script>
-document.body.dataset.smoke = data.parts.filter(p=>p.kind==="palm").length===1&&dimensions.height===boot.default_dimensions.height
+document.body.dataset.smoke = data.parts.filter(p=>p.kind==="palm").length===2&&dimensions.height===boot.default_dimensions.height
  ? "PASS" : "FAIL shape restore after restart";
 </script>
 """

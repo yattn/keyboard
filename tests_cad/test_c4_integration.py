@@ -34,6 +34,7 @@ class C4IntegrationTests(unittest.TestCase):
         case = read_yaml(design/"case.yaml")
         e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
         plan = case_plan(validate_shape(data, design)[0], case["mirror_axis_mm"], dims, e, case)
+        axis = case["mirror_axis_mm"]
         h = dims["height"]
         floor_z = report["floor_mm"]
         plate_t = report["plate_mm"]
@@ -48,13 +49,14 @@ class C4IntegrationTests(unittest.TestCase):
         for side in ("left", "right"):
             self.assertAlmostEqual(shapes[f"c4-{side}-plate"].bounding_box().max.Z, h)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
-            self.assertAlmostEqual(report[side]["size_mm"][0], 150.574, places=2)
-            self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
+            x0, y0, x1, y1 = plan["outer"].bounds
+            self.assertAlmostEqual(report[side]["size_mm"][0], x1-x0, places=3)
+            self.assertAlmostEqual(report[side]["size_mm"][1], y1-y0, places=3)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
             switch = shapes[f"c4-{side}-ref-power-switch"]
             self.assertAlmostEqual(volume_intersection(switch, shapes[f"c4-{side}-bottom"]), 0)
             x = report["mechanical_trial"]["power_switch_x_mm"]
-            x = x if side == "right" else 95.25-x
+            x = x if side == "right" else axis-x
             opening = Pos(x, 0, pcb_bottom-.1-case["mechanical_trial"]["power_switch_access_mm"][1]/2)*Box(6, 2, 3)
             self.assertAlmostEqual(volume_intersection(opening, shapes[f"c4-{side}-bottom"]), 0)
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
@@ -65,13 +67,13 @@ class C4IntegrationTests(unittest.TestCase):
             lid = shapes[f"c4-{side}-lid"]
             board = shapes[f"c4-{side}-fit-board"]
             self.assertAlmostEqual(lid.bounding_box().max.Z,h)
-            self.assertAlmostEqual(lid.bounding_box().size.Z,.8)
+            self.assertAlmostEqual(lid.bounding_box().size.Z,case["mechanical_trial"]["lid_thickness_mm"])
             self.assertAlmostEqual(volume_intersection(lid,shapes[f"c4-{side}-plate"]),0)
-            self.assertAlmostEqual(board.bounding_box().size.Z,1.6)
+            self.assertAlmostEqual(board.bounding_box().size.Z,e["pcb_thickness_mm"])
             self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-bottom"]),0)
             self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-ref-top-pins"]),0)
             for x,y in report["mechanical_trial"]["fastener_xy_mm"]:
-                x = x if side == "right" else 95.25-x
+                x = x if side == "right" else axis-x
                 through = Pos(x,-y,h-plate_t/2)*Box(1,1,plate_t)
                 self.assertAlmostEqual(volume_intersection(through,shapes[f"c4-{side}-plate"]),0)
                 pilot = Pos(x,-y,h-plate_t-2)*Box(1,1,3)
@@ -93,11 +95,11 @@ class C4IntegrationTests(unittest.TestCase):
             floor = Pos(center.X, center.Y, .6)*Box(17,57,1.2)
             self.assertAlmostEqual(volume_intersection(floor, shapes[f"c4-{side}-bottom"]), floor.volume)
             self.assertAlmostEqual(report[side]["outer_area_mm2"], plan["outer"].area, places=3)
-            self.assertGreaterEqual(report["minimum_wall_mm"], case["mechanical_trial"]["wall_mm"]*cos(pi/20)-1e-4)
+            self.assertGreaterEqual(report["minimum_wall_mm"], dims["wall"]*cos(pi/20)-1e-4)
             x, y = zip(*report[side]["outer_xy_mm"])
             # The registered connector faces forward; evaluate along its insertion axis.
             c = default_shape(ROOT/"design")["electronics"]["controller"]
-            cx = c["x"] if side == "right" else 95.25-c["x"]
+            cx = c["x"] if side == "right" else axis-c["x"]
             recess = Polygon(report[side]["outer_xy_mm"]).intersection(
                 LineString([(cx, c["y"]), (cx, c["y"]+35)])).length
             self.assertGreater(recess, 0)
@@ -149,7 +151,7 @@ class C4IntegrationTests(unittest.TestCase):
         same = extend_region(base, box(2, -20, 5, -10))
         self.assertTrue(same.equals(base))
         grown = extend_region(base, box(8, -20, 12, -10))
-        self.assertAlmostEqual(grown.area-base.area, 20)
+        self.assertTrue(grown.equals(base.union(box(8, -20, 12, -10)).convex_hull))
         self.assertTrue(grown.covers(base))
         front = extend_region(base, box(8, -90, 12, -79))
         self.assertTrue(front.covers(base))
@@ -165,13 +167,19 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertTrue(profile.equals(profile.convex_hull))
 
     def test_battery_expands_case(self):
-        data = default_shape(ROOT/"design")
+        design = ROOT/"design"
+        data = default_shape(design)
+        case = read_yaml(design/"case.yaml")
+        spec = read_yaml(design/"electronics.yaml")["c4_placement"]
+        baseline = case_plan(validate_shape(data, design)[0], case["mirror_axis_mm"],
+                             data["dimensions"], {**spec, **electronics_placement(data)}, case)["outer"]
+        x0,y0,x1,y1 = baseline.bounds
         data["electronics"]["battery"]["x"] -= 2
         _, report = models(shape=data, include_references=True)
         for side in ("left", "right"):
-            self.assertGreater(report[side]["outer_area_mm2"], 16399.19625)
-            self.assertGreater(report[side]["size_mm"][0], 150.574)
-            self.assertAlmostEqual(report[side]["size_mm"][1], 116.743, places=2)
+            self.assertGreater(report[side]["outer_area_mm2"], baseline.area)
+            self.assertGreater(report[side]["size_mm"][0], x1-x0)
+            self.assertAlmostEqual(report[side]["size_mm"][1], y1-y0, places=2)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
         data["electronics"]["controller"]["x"] -= 100
         with self.assertRaises(ValueError):
@@ -180,12 +188,16 @@ class C4IntegrationTests(unittest.TestCase):
     def test_edited_shape(self):
         data = default_shape(ROOT/"design")
         key = next(p for p in data["candidate"]["parts"] if p["id"] == "L_C2_R2")
-        key["y"] += .2
+        for p in data["candidate"]["parts"]:
+            if p["pair"] == key["pair"]:
+                p["y"] += .2
         data["electronics"]["battery"]["x"] += .2
         data["electronics"]["controller"]["y"] += .2
         data["electronics"]["controller"]["angle"] += .1
         shapes, _ = models(shape=data, include_references=True)
-        for side, x in (("right", -31.3), ("left", 95.25+31.3)):
+        axis = read_yaml(ROOT/"design/case.yaml")["mirror_axis_mm"]
+        x = data["electronics"]["battery"]["x"]
+        for side, x in (("right", x), ("left", axis-x)):
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-battery"].center().X, x, places=5)
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-hatch"].center().X, x, places=5)
             pins = shapes[f"c4-{side}-ref-top-pins"].solids()

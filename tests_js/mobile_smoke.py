@@ -49,6 +49,24 @@ try {
  fire("pointerdown",1,a.x,a.y,node("L_C0_R2"));fire("pointermove",1,a.x+24,a.y);fire("pointerup",1,a.x+24,a.y);
  check(part("L_C0_R2").x>x,"touch drag");$("undo").click();
  check(JSON.stringify(data.parts)===before,"undo touch drag");
+ const pose=document.querySelector('[data-studio-dimension="left_rotation"]');
+ pose.value=90;pose.dispatchEvent(new Event("change"));
+ $("fitLeft").click();a=point("L_C0_R2");
+ const local=part("L_C0_R2"),oldX=local.x,oldY=local.y;
+ // Move 8 mm along the displayed vertical axis, which is local +X at 90°.
+ const delta=svg.createSVGPoint();delta.x=worldPart(local).x;delta.y=worldPart(local).y+8;
+ const dest=delta.matrixTransform(svg.getScreenCTM());
+ fire("pointerdown",1,a.x,a.y,node("L_C0_R2"));fire("pointermove",1,dest.x,dest.y);fire("pointerup",1,dest.x,dest.y);
+ check(Math.abs(part("L_C0_R2").x-oldX-8)<.001&&Math.abs(part("L_C0_R2").y-oldY)<.001,"rotated touch inverse coordinates");
+ $("undo").click();$("undo").click();check(JSON.stringify(data.parts)===before&&dimensions.left_rotation===boot.default_dimensions.left_rotation,"rotated touch undo");
+ $("outlineTools").querySelector("summary").click();
+ outlineText();
+ const textarea=$("outlinePoints");check(textarea.value.length>0&&textarea.getBoundingClientRect().width>0,"mobile manual outline reachable");
+ const text=textarea.value+"\n";textarea.value=text;textarea.dispatchEvent(new Event("input"));render();
+ check(textarea.value===text,"manual input survives redraw");
+ $("outlineApply").click();check(snapshot().outlines?.case?.length>=3,"mobile manual outline apply");
+ $("undo").click();check(!snapshot().outlines,"mobile manual outline undo");
+ $("outlineTools").querySelector("summary").click();
  $("fitLeft").click();a=point("L_C0_R2");const z=data.view.zoom,history=undo.length;
  fire("pointerdown",1,a.x,a.y,node("L_C0_R2"));fire("pointermove",1,a.x+10,a.y);
  fire("pointerdown",2,a.x+70,a.y,svg);fire("pointermove",2,a.x+110,a.y);
@@ -58,10 +76,8 @@ try {
  $("fitLeft").click();$("touchBox").click();const b=point("L_C0_R2"),c=point("L_C1_R2");
  fire("pointerdown",1,b.x-3,Math.min(b.y,c.y)-3);fire("pointermove",1,c.x+3,Math.max(b.y,c.y)+3);fire("pointerup",1,c.x+3,Math.max(b.y,c.y)+3);
  check(selected.has("L_C0_R2")&&selected.has("L_C1_R2"),"range select");
- $("add").click();const count=data.parts.length;check(!$("placement").hidden,"cancel placement");
- $("cancelTool").click();check(!tool&&data.parts.length===count,"cancel placement no edit");
  $("fitRight").click();tap("R_BALL");check(act().id==="R_BALL","right focus and ball selection");
- check(!document.querySelector('[data-prop="diameter"]').disabled,"ball props enabled");
+ check(!document.querySelector('[data-prop="diameter"]')&&!document.querySelector('[data-prop="width"]').disabled,"fixed ball, envelope enabled");
  check(getComputedStyle(document.querySelector('[data-prop="angle"]').closest("label")).display==="none","irrelevant props hidden");
  check(snapshot().dimensions.height===boot.default_dimensions.height&&data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"),"shape settings retained");
  document.body.dataset.smoke="PASS";

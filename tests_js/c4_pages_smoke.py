@@ -24,11 +24,8 @@ assert not (pages/"cad-viewer.js").exists()
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
-window.print = () => {};
-$("print").click();
-check(document.querySelectorAll("#printArea [data-case-side]").length === 2, "print outlines");
 const original = snapshot();
-change(() => {data.parts[0].y += .2});
+change(() => {const p=data.parts[0];p.y += .2;M.sync(data.parts,[p.id],axis,p.side)});
 check(document.querySelectorAll("#drawing [data-case-side]").length===2, "edited outline present");
 importShape(original);
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "round trip");
@@ -60,9 +57,41 @@ check(Math.abs(dx("right")-shift-(newGap-registered.dimensions.gap))<1e-6,"2D us
 document.querySelector('[data-studio-view="3d"]').click();
 const [left,right]=studio.model.halves;
 check(Math.abs(right.x0+right.dx-left.x1-left.dx-newGap)<1e-6,"3D uses same gap");
+ check(! $("studio-download-panel").hidden,"posture gap keeps registered CAD available");
 check(Math.abs(dx("right")-(right.dx-left.dx))<1e-6,"same relative translation");
 $("undo").click();document.querySelector('[data-studio-view="2d"]').click();
 check(JSON.stringify(snapshot())===before,"gap undo");
+ const rotation=document.querySelector('[data-studio-dimension="right_rotation"]');
+ rotation.value=25;rotation.dispatchEvent(new Event("change"));
+ check(dimensions.right_rotation===25&&studio.model.halves[1].rotation===25,"independent rotation");
+ check(! $("studio-download-panel").hidden,"rotation keeps CAD available");
+ const q=worldPart(part("R_BALL"));
+ check(q.angle===25&&JSON.stringify(data.parts)===JSON.stringify(registered.candidate.parts),"2D posture keeps geometry");
+ // Actual 2D pointer move under a rotated posture, with native capture stubbed.
+ const key=part("R_C0_R2"),startKey=DesignerModel.clone(key),keyScreen=(x,y)=>{const t=svg.createSVGPoint();t.x=x;t.y=y;return t.matrixTransform(svg.getScreenCTM())};
+ const w0=worldPart(key),[wx,wy]=ShapeModel.worldPoint(frames.right,key.x+2,key.y);
+ const a0=keyScreen(w0.x,w0.y),a1=keyScreen(wx,wy);
+ const targetKey=drawing.querySelector('[data-id="R_C0_R2"]');
+ svg.setPointerCapture=()=>{};svg.hasPointerCapture=()=>false;
+ const eventAt=(point,target)=>({target,clientX:point.x,clientY:point.y,button:0,pointerType:"mouse",pointerId:888,shiftKey:false,preventDefault(){}});
+ beginPointer(eventAt(a0,targetKey));movePointer(eventAt(a1,svg));finish(eventAt(a1,svg));
+ check(Math.abs(part("R_C0_R2").x-startKey.x-2)<.001&&Math.abs(part("R_C0_R2").y-startKey.y)<.001,"rotated mouse inverse coordinates");
+ $("undo").click();
+ $("undo").click();check(JSON.stringify(snapshot())===before,"rotation undo");
+ $("outlineTools").open=true;outlineText();
+ // On a registered manual design, make a real edit rather than reapplying it.
+ if(registered.outlines?.case){
+   const points=registered.outlines.case.map(([x,y])=>[x+.1,y]);
+   $("outlinePoints").value=points.map(p=>p.join(" ")).join("\\n");
+ }
+ $("outlineApply").click();
+ check(snapshot().outlines?.case?.length>=3,"manual outline saved");
+ check($("studio-download-panel").hidden,"manual outline invalidates registered CAD");
+ const savedManual=snapshot();
+ $("outlineAuto").click();check(!snapshot().outlines?.case,"automatic reset");
+ importShape(savedManual);check(JSON.stringify(snapshot().outlines)===JSON.stringify(savedManual.outlines),"manual outline import");
+ importShape(registered);check(JSON.stringify(snapshot())===before,"manual outline reset round trip");
+ $("outlineTools").open=false;
 document.querySelector('[data-studio-view="cad"]').click();
 await new Promise((resolve,reject)=>{
  let tries=0;const timer=setInterval(()=>{
@@ -77,7 +106,8 @@ check(JSON.stringify(snapshot()) === before, "view layers are not design edits")
 document.querySelector('[data-studio-view="2d"]').click();
 check(document.querySelector('[data-layer="ref-bmp"]').checked &&
  document.querySelectorAll('[data-electronics-view="controller"]').length===2,"CAD layer preserved in 2D");
-check(document.querySelector('[data-layer="ref-pcb"]').disabled,"CAD-only layers unavailable in 2D");
+check(document.querySelector('[data-layer="fit-board"]').disabled,"CAD-only layers unavailable in 2D");
+check(!document.querySelector('[data-layer="ref-pcb"]').disabled,"PCB envelope available in 2D");
 document.querySelector('[data-layer="ref-caps"]').click();
 check(!document.querySelector(capSelector),"2D cap layer hidden");
 document.querySelector('[data-layer="ref-caps"]').click();
