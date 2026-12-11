@@ -38,12 +38,9 @@ function createStudioView(boot, edit) {
   }
 
   function dimensionEdit(key,value) {
-    const next={...edit.read().dimensions,[key]:value};
-    if(key==="side")next.front=next.back=value;
-    return next;
+    return {...edit.read().dimensions,[key]:value};
   }
   for (const [key, [lo, hi, label]] of Object.entries(S.spec)) {
-    if(key==="front"||key==="back")continue;
     const input = document.createElement("input");
     input.type = "number"; input.min = lo; input.max = hi; input.step = ".1";
     input.dataset.studioDimension = key;

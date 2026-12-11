@@ -17,7 +17,6 @@
         "pair": "_C0_R1",
         "row": 1,
         "column": 0,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -33,7 +32,6 @@
         "pair": "_C0_R2",
         "row": 2,
         "column": 0,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -49,7 +47,6 @@
         "pair": "_C0_R3",
         "row": 3,
         "column": 0,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -65,7 +62,6 @@
         "pair": "_C1_R1",
         "row": 1,
         "column": 1,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -81,7 +77,6 @@
         "pair": "_C1_R2",
         "row": 2,
         "column": 1,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -97,7 +92,6 @@
         "pair": "_C1_R3",
         "row": 3,
         "column": 1,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -113,7 +107,6 @@
         "pair": "_C2_R1",
         "row": 1,
         "column": 2,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -129,7 +122,6 @@
         "pair": "_C2_R2",
         "row": 2,
         "column": 2,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -145,7 +137,6 @@
         "pair": "_C2_R3",
         "row": 3,
         "column": 2,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -161,7 +152,6 @@
         "pair": "_C3_R1",
         "row": 1,
         "column": 3,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -177,7 +167,6 @@
         "pair": "_C3_R2",
         "row": 2,
         "column": 3,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -193,7 +182,6 @@
         "pair": "_C3_R3",
         "row": 3,
         "column": 3,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -209,7 +197,6 @@
         "pair": "_C4_R1",
         "row": 1,
         "column": 4,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -225,7 +212,6 @@
         "pair": "_C4_R2",
         "row": 2,
         "column": 4,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -241,7 +227,6 @@
         "pair": "_C4_R3",
         "row": 3,
         "column": 4,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -257,7 +242,6 @@
         "pair": "_C5_R1",
         "row": 1,
         "column": 5,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -273,7 +257,6 @@
         "pair": "_C5_R2",
         "row": 2,
         "column": 5,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -289,7 +272,6 @@
         "pair": "_C5_R3",
         "row": 3,
         "column": 5,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -305,7 +287,6 @@
         "pair": null,
         "row": null,
         "column": null,
-        "group": "thumb",
         "cap": "1U",
         "diameter": null
       },
@@ -321,7 +302,6 @@
         "pair": "_T1",
         "row": null,
         "column": null,
-        "group": "thumb",
         "cap": "1U",
         "diameter": null
       },
@@ -337,7 +317,6 @@
         "pair": "_T0",
         "row": null,
         "column": null,
-        "group": "thumb",
         "cap": "1U",
         "diameter": null
       },
@@ -353,7 +332,6 @@
         "pair": "_PALM",
         "row": null,
         "column": null,
-        "group": "",
         "cap": "1.5U",
         "diameter": null
       },
@@ -369,7 +347,6 @@
         "pair": "_C0_R1",
         "row": 1,
         "column": 0,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -385,7 +362,6 @@
         "pair": "_C0_R2",
         "row": 2,
         "column": 0,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -401,7 +377,6 @@
         "pair": "_C0_R3",
         "row": 3,
         "column": 0,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -417,7 +392,6 @@
         "pair": "_C1_R1",
         "row": 1,
         "column": 1,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -433,7 +407,6 @@
         "pair": "_C1_R2",
         "row": 2,
         "column": 1,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -449,7 +422,6 @@
         "pair": "_C1_R3",
         "row": 3,
         "column": 1,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -465,7 +437,6 @@
         "pair": "_C2_R1",
         "row": 1,
         "column": 2,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -481,7 +452,6 @@
         "pair": "_C2_R2",
         "row": 2,
         "column": 2,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -497,7 +467,6 @@
         "pair": "_C2_R3",
         "row": 3,
         "column": 2,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -513,7 +482,6 @@
         "pair": "_C3_R1",
         "row": 1,
         "column": 3,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -529,7 +497,6 @@
         "pair": "_C3_R2",
         "row": 2,
         "column": 3,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -545,7 +512,6 @@
         "pair": "_C3_R3",
         "row": 3,
         "column": 3,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -561,7 +527,6 @@
         "pair": "_C4_R1",
         "row": 1,
         "column": 4,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -577,7 +542,6 @@
         "pair": "_C4_R2",
         "row": 2,
         "column": 4,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -593,7 +557,6 @@
         "pair": "_C4_R3",
         "row": 3,
         "column": 4,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -609,7 +572,6 @@
         "pair": "_C5_R1",
         "row": 1,
         "column": 5,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -625,7 +587,6 @@
         "pair": "_C5_R2",
         "row": 2,
         "column": 5,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -641,7 +602,6 @@
         "pair": "_C5_R3",
         "row": 3,
         "column": 5,
-        "group": "",
         "cap": "1U",
         "diameter": null
       },
@@ -657,7 +617,6 @@
         "pair": "_T0",
         "row": null,
         "column": null,
-        "group": "thumb",
         "cap": "1U",
         "diameter": null
       },
@@ -673,7 +632,6 @@
         "pair": "_T1",
         "row": null,
         "column": null,
-        "group": "thumb",
         "cap": "1U",
         "diameter": null
       },
@@ -689,7 +647,6 @@
         "pair": "_PALM",
         "row": null,
         "column": null,
-        "group": "",
         "cap": "1.5U",
         "diameter": null
       },
@@ -705,12 +662,10 @@
         "pair": null,
         "row": null,
         "column": null,
-        "group": "",
         "cap": null,
         "diameter": 40
       }
     ],
-    "guides": [],
     "view": {
       "px_per_mm": 3.78,
       "zoom": 0.7852266191138872
@@ -721,12 +676,10 @@
     "left_rotation": 0,
     "right_rotation": 0,
     "height": 18.4,
-    "side": 4,
-    "front": 4,
-    "back": 4,
     "key": 12,
     "exposure": 25,
-    "gap": 35
+    "gap": 35,
+    "margin": 4
   },
   "electronics": {
     "battery": {

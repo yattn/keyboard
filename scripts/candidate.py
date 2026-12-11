@@ -11,7 +11,7 @@ from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
-          "pair", "row", "column", "group", "cap", "diameter"}
+          "pair", "row", "column", "cap", "diameter"}
 SHAPE_BOUNDS = json.loads((ROOT / "design/shape-bounds.json").read_text(encoding="utf-8"))
 
 def catalog(design):
@@ -38,7 +38,7 @@ def normalize_candidate(data, design):
     current = revision(design)
     if not isinstance(data, dict) or data.get("revision") not in (current, *compatible_revisions(design)):
         return data
-    result = {**data}
+    result = {k: v for k, v in data.items() if k != "guides"}
     if isinstance(data.get("view"), dict):
         result["view"] = {k: v for k, v in data["view"].items() if k != "gap"}
     if isinstance(data.get("parts"), list):
@@ -48,7 +48,7 @@ def normalize_candidate(data, design):
             if not isinstance(raw, dict):
                 result["parts"].append(raw)
                 continue
-            p = {k: v for k, v in raw.items() if k not in ("radius", "direction")}
+            p = {k: v for k, v in raw.items() if k not in ("radius", "direction", "group")}
             if data["revision"] != current and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None:
                 p.update(width=width, height=height, cap="1.5U")
             result["parts"].append(p)
@@ -62,7 +62,7 @@ def normalize_candidate(data, design):
 
 def validate_candidate(data, design):
     data = normalize_candidate(data, design)
-    if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "guides", "view"}:
+    if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "view"}:
         raise ValueError("invalid candidate format")
     if type(data["version"]) not in (int, float) or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
         raise ValueError("candidate version or source revision mismatch")
@@ -93,8 +93,6 @@ def validate_candidate(data, design):
         for k in ("row", "column"):
             if item[k] is not None and (type(item[k]) not in (int, float) or not 0 <= item[k] <= 99 or item[k] % 1 != 0):
                 raise ValueError("invalid row or column")
-        if not isinstance(item["group"], str) or len(item["group"]) > 64:
-            raise ValueError("invalid group")
         original = expected.get(ident)
         if original is None or any(item[k] != original[k] for k in ("side", "kind", "pair", "row", "column")):
             raise ValueError("invalid fixed layout")
@@ -144,15 +142,6 @@ def validate_candidate(data, design):
     ball = next(p for p in raw if p["kind"] == "ball")
     if any(p["side"] == "right" and p["kind"] == "thumb" and p["x"] >= ball["x"] for p in raw):
         raise ValueError("invalid right thumb order")
-    guides = data["guides"]
-    if not isinstance(guides, list) or len(guides) > 100:
-        raise ValueError("invalid guides")
-    for g in guides:
-        if not isinstance(g, dict) or set(g) != {"side", "kind", "name", "x", "y", "radius"} or g["side"] not in ("left", "right") or g["kind"] not in ("home", "reach") or not isinstance(g["name"], str) or len(g["name"]) > 80:
-            raise ValueError("invalid guide")
-        bounded(g["x"], "guide x", -1000, 1000)
-        bounded(g["y"], "guide y", -1000, 1000)
-        bounded(g["radius"], "guide radius", 0, 200)
     v = data["view"]
     if not isinstance(v, dict) or set(v) != {"px_per_mm", "zoom"}:
         raise ValueError("invalid view")
@@ -194,11 +183,14 @@ def shape_dimensions(raw, design):
         raise ValueError("invalid dimensions")
     # Historical defaults are independent of later standard-design edits.
     raw = {"wall": 2, "left_rotation": 0, "right_rotation": 0, **raw}
-    d = {name: bounded(raw.get(name), name, lo, hi)
-         for name, (lo, hi, _) in SHAPE_BOUNDS.items()}
-    if not d["side"] == d["front"] == d["back"]:
-        raise ValueError("equal outer margins required")
-    return d
+    legacy = ("side", "front", "back")
+    if any(k in raw for k in legacy):
+        values = [bounded(raw.get(k), k, 1, 20) for k in legacy]
+        if not values[0] == values[1] == values[2] or ("margin" in raw and raw["margin"] != values[0]):
+            raise ValueError("equal outer margins required")
+        raw["margin"] = values[0]
+    return {name: bounded(raw.get(name), name, lo, hi)
+            for name, (lo, hi, _) in SHAPE_BOUNDS.items()}
 
 
 def manual_outlines(data):
@@ -282,7 +274,6 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": electronics_placement(default),
                        "electronics_spec": electrical["c4_placement"],
-                       "matrix_candidate": electrical["matrix_candidate"],
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
                        "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},

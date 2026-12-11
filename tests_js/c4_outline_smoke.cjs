@@ -113,7 +113,7 @@ if(!low.warnings.some(w=>w.includes("センサー保持部")))throw Error("senso
 const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]) => {
   const shape = structuredClone(standard);
   if (wall != null) shape.dimensions.wall=wall;
-  if (margin != null) for (const key of ["side","front","back"]) shape.dimensions[key] = margin;
+  if (margin != null) shape.dimensions.margin=margin;
   if (palmShift) for (const p of shape.candidate.parts) if (p.kind === "palm") p.y += palmShift;
   Object.assign(shape.electronics.controller, controller);
   Object.assign(shape.electronics.battery, battery);
@@ -145,7 +145,7 @@ for (const [name, edit, draftValid, cadValid] of [
   ["broken mirror", s => s.candidate.parts[0].y+=.1, false, false],
   ["wrong keycap type", s => {const p=s.candidate.parts.find(p=>p.cap==="1U");p.cap=["1U"];}, false, false],
   ["invalid row", s => s.candidate.parts[0].row=99, false, false],
-  ["unequal margins", s => s.dimensions.front+=1, false, false],
+  ["unequal margins", s => Object.assign(s.dimensions,{side:s.dimensions.margin,front:s.dimensions.margin+1,back:s.dimensions.margin}), false, false],
   ["exposure exceeds ball", s => s.dimensions.exposure=41, false, false],
   ["invalid electronics", s => s.electronics.controller.header_gap=0, false, false],
   ["self crossing outline", s => s.outlines={case:[[0,0],[10,10],[0,10],[10,0]]}, false, false],

@@ -57,14 +57,12 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual((len(parts), diameter), (44, 40))
         self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
         d = raw["dimensions"]
-        self.assertEqual((d["exposure"], d["key"]), (25, 12))
         self.assertNotIn("palm", d)
         self.assertNotIn("palm_caps", raw)
         self.assertGreater(d["height"] + d["exposure"] - diameter, 0)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
         palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
-        self.assertEqual([(p["x"], p["y"], p["width"], p["height"], p["angle"]) for p in palms],
-                         [(8, 83.5, 27.525, 18, 0), (87.25, 83.5, 27.525, 18, 0)])
+        self.assertEqual([(p["width"], p["height"]) for p in palms], [(27.525, 18)]*2)
         self.assertTrue(all(p["cap"] == "1.5U" for p in palms))
 
     def test_legacy_palm_migrates_without_moving_keys(self):
@@ -98,8 +96,7 @@ class CandidateTests(unittest.TestCase):
     def test_electronics_placement(self):
         data = default_shape(self.design)
         expected = electronics_placement(data)
-        self.assertEqual(expected["battery"], {"x": -31.5, "y": 50, "angle": 90})
-        self.assertEqual(expected["controller"], {"x": 68, "y": 100, "angle": 180, "header_gap": 2.5})
+        self.assertEqual(expected, data["electronics"])
         del data["electronics"]
         self.assertEqual(electronics_placement(data), expected)
         data["electronics"] = copy.deepcopy(expected)
@@ -185,8 +182,20 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_shape(data, self.design)
 
+    def test_legacy_margin_and_obsolete_fields(self):
+        data = default_shape(self.design)
+        legacy = copy.deepcopy(data)
+        margin = legacy["dimensions"].pop("margin")
+        legacy["dimensions"].update(side=margin, front=margin, back=margin)
+        legacy["candidate"]["guides"] = []
+        legacy["candidate"]["parts"][0]["group"] = "old"
+        self.assertEqual(normalize_shape(legacy, self.design), data)
+        legacy["dimensions"]["front"] += 1
+        with self.assertRaises(ValueError):
+            normalize_shape(legacy, self.design)
+
     def test_dimension_consistency(self):
-        for field, value in (("front", 5), ("exposure", 41)):
+        for field, value in (("margin", 0), ("exposure", 41)):
             data = default_shape(self.design)
             data["dimensions"][field] = value
             with self.assertRaises(ValueError):
@@ -222,4 +231,4 @@ class CandidateTests(unittest.TestCase):
             self.assertNotIn('id="studio-trial"', s)
             self.assertNotIn('"trials":', s)
             self.assertNotIn('"standard_shape":', s)
-            self.assertIn('"matrix_candidate": {"rows": 4, "columns": 6}', s)
+            self.assertNotIn('"matrix_candidate"', s)

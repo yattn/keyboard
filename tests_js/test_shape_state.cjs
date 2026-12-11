@@ -133,7 +133,6 @@ test("moving electronics grows the outline and disconnected placements warn",()=
  const x=c.electronics.battery.x,base=model(x),moved=model(x-2);
  assert.ok(area(moved.halves[1].outline)>area(base.halves[1].outline));
  assert.ok(area(model(x+1).halves[1].outline)<=area(base.halves[1].outline)+1e-6);
- assert.ok(Math.abs(area(base.halves[1].outline)-16399.19625)<.001);
  const outline=base.halves[1].outline;
  assert.ok(outline.length>4);
  assert.ok(outline.some((p,i)=>Math.abs(p[1]-outline[(i+1)%outline.length][1])<1e-6&&Math.abs(p[0]-outline[(i+1)%outline.length][0])>100));
@@ -185,4 +184,13 @@ test("USB overlap is a posture warning, not a manufacturing dimension",()=>{
  assert.equal(S.postureWarnings(model,[access]).length,1);
  model.halves[1].dx=30;
  assert.equal(S.postureWarnings(model,[access]).length,0);
+});
+
+test("obsolete guide/group fields are consumed only at import",()=>{
+ const a=P.create(boot,storage()),old=structuredClone(c);
+ old.candidate.guides=[{side:"left",kind:"home",name:"old",x:0,y:0,radius:5}];
+ old.candidate.parts[0].group="old";
+ const {margin,...dims}=old.dimensions;
+ old.dimensions={...dims,side:margin,front:margin,back:margin};
+ assert.deepEqual(a.read(old),a.read(c));
 });

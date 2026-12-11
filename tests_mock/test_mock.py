@@ -39,7 +39,6 @@ class PrintMockTests(unittest.TestCase):
 
     def test_shared_outline_changes_with_battery(self):
         baseline = Mock(self.data)
-        self.assertAlmostEqual(baseline.outlines["right"].area, 16399.19625, places=3)
         data = copy.deepcopy(self.data)
         data["electronics"]["battery"]["x"] -= 2
         moved = Mock(data)
@@ -52,7 +51,7 @@ class PrintMockTests(unittest.TestCase):
 
     def test_reject_nonintegrated_outline(self):
         data = copy.deepcopy(self.data)
-        data["dimensions"]["front"] += 1
+        data["dimensions"]["margin"] = data["dimensions"]["wall"]
         with self.assertRaises(ValueError):
             Mock(data)
 

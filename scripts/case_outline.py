@@ -88,9 +88,9 @@ def case_plan(parts, axis, d, e, case, manual=None):
     manual = manual or {}
     wall = d["wall"]
     pcb_gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
-    margin = d["side"]
-    if not 0 < wall or not 0 < pcb_gap or not d["front"] == d["back"] == margin or margin <= wall+pcb_gap:
-        raise ValueError("C4 requires equal margins greater than wall and PCB clearance")
+    margin = d["margin"]
+    if not 0 < wall or not 0 < pcb_gap or margin <= wall+pcb_gap:
+        raise ValueError("C4 requires margin greater than wall and PCB clearance")
     hull = part_hull(parts, axis)
     base = round_offset(hull, margin)
     inner = round_offset(hull, margin-wall)

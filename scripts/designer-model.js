@@ -82,13 +82,13 @@ function shapeCheck(data,base,cat,axis){
   const exact=(obj,fields)=>obj&&Object.keys(obj).sort().join(",")===fields.split(" ").sort().join(",");
   const validId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(x);
   const num=(x,l,h)=>typeof x==="number"&&Number.isFinite(x)&&x>=l&&x<=h;
-  if(!exact(data,"version revision name parts guides view")||data.version!==2||data.revision!==base.revision||typeof data.name!=="string"||!data.name.length||data.name.length>100||
-    !Array.isArray(data.parts)||data.parts.length!==base.parts.length||!Array.isArray(data.guides)||data.guides.length>100)throw Error("試作案の形式または元設計が一致しません");
+  if(!exact(data,"version revision name parts view")||data.version!==2||data.revision!==base.revision||typeof data.name!=="string"||!data.name.length||data.name.length>100||
+    !Array.isArray(data.parts)||data.parts.length!==base.parts.length)throw Error("試作案の形式または元設計が一致しません");
   const ids=new Set(),standard=new Map(base.parts.map(p=>[p.id,p]));
   for(const p of data.parts){
-    if(!exact(p,"id side kind x y width height angle pair row column group cap diameter")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
+    if(!exact(p,"id side kind x y width height angle pair row column cap diameter")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
       !num(p.x,-1000,1000)||!num(p.y,-1000,1000)||!num(p.width,1,200)||!num(p.height,1,200)||!num(p.angle,-360,360)||
-      ![p.row,p.column].every(v=>v===null||Number.isInteger(v)&&num(v,0,99))||typeof p.group!=="string"||p.group.length>64)throw Error("不正な部品");
+      ![p.row,p.column].every(v=>v===null||Number.isInteger(v)&&num(v,0,99)))throw Error("不正な部品");
     ids.add(p.id);
     const original=standard.get(p.id);
     if(!original||["side","kind","pair","row","column"].some(k=>p[k]!==original[k]))throw Error("43キーの固定配列に反しています");
@@ -114,7 +114,6 @@ function shapeCheck(data,base,cat,axis){
   }
   const ball=data.parts.find(p=>p.kind==="ball");
   if(data.parts.some(p=>p.side==="right"&&p.kind==="thumb"&&p.x>=ball.x))throw Error("右親指はキー・キー・球の順に配置してください");
-  for(const g of data.guides)if(!exact(g,"side kind name x y radius")||!["left","right"].includes(g.side)||!["home","reach"].includes(g.kind)||typeof g.name!=="string"||g.name.length>80||!num(g.x,-1000,1000)||!num(g.y,-1000,1000)||!num(g.radius,0,200))throw Error("不正なガイド");
   const v=data.view;if(!exact(v,"px_per_mm zoom")||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
   return data;
 }
@@ -130,11 +129,11 @@ function repairLegacyThumbPairs(parts) {
 function upgradeRevision(data,base,cat,compatible,axis) {
   if(data?.revision!==base.revision && !compatible.includes(data?.revision))throw Error("試作案の元設計が一致しません");
   // Validate using the current catalog before accepting the migration.
-  const next=clone(data);next.revision=base.revision;
+  const next=clone(data);next.revision=base.revision;delete next.guides;
   if(next.view&&typeof next.view==="object"&&!Array.isArray(next.view))delete next.view.gap;
   if(Array.isArray(next.parts))for(const p of next.parts){
     if(!p||typeof p!=="object"||Array.isArray(p))continue;
-    delete p.radius;delete p.direction;
+    delete p.radius;delete p.direction;delete p.group;
     if(data.revision!==base.revision&&p.kind==="palm"&&p.cap===null){const [width,height]=cat.keycaps["1.5U"];Object.assign(p,{width,height,cap:"1.5U"})}
   }
   if(Array.isArray(next.parts))repairLegacyThumbPairs(next.parts);

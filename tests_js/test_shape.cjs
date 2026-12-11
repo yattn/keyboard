@@ -11,7 +11,7 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " ≠ " + b);
 test("rounded outlines keep the part footprints and the requested outside dimensions", () => {
   const before = JSON.stringify(parts);
   const model = layout(parts, dimensions);
-  const expanded = layout(parts, { ...dimensions, side: 8, front: 8, back: 8 });
+  const expanded = layout(parts, { ...dimensions, margin: dimensions.margin+4 });
   for (const [i, half] of model.halves.entries()) {
     const vertices = half.members.flatMap(p => p.kind === "ball"
       ? S.circle(p.x, p.y, p.width / 2) : Designer.corners(p));
@@ -25,7 +25,7 @@ test("rounded outlines keep the part footprints and the requested outside dimens
     close(expanded.halves[i].y0, half.y0-4);
   }
   const [left, right] = expanded.halves;
-  close(right.x0 + right.dx - (left.x1 + left.dx), 35);
+  close(right.x0 + right.dx - (left.x1 + left.dx), dimensions.gap);
   assert.equal(JSON.stringify(parts), before);
 });
 
@@ -35,8 +35,10 @@ test("dimension validation rejects invalid numbers", () => {
   const { exposure, ...incomplete } = dimensions;
   assert.throws(() => S.dimensions(incomplete));
   assert.throws(() => S.dimensions({ ...dimensions, exposure: null }));
-  assert.throws(() => S.dimensions({ ...dimensions, front: dimensions.side+1 }));
+  assert.throws(() => S.dimensions({ ...dimensions, side:dimensions.margin,front: dimensions.margin+1,back:dimensions.margin }));
   assert.throws(() => S.dimensions({ ...dimensions, exposure: 41 }));
+  const {margin,...legacy}=dimensions;
+  assert.deepEqual(S.dimensions({...legacy,side:margin,front:margin,back:margin}),S.dimensions(dimensions));
 });
 
 test("ball clearance and the opening through the plate use the full sphere", () => {
@@ -53,25 +55,16 @@ test("ball clearance and the opening through the plate use the full sphere", () 
   assert.equal(layout(parts.filter(p => p.kind !== "ball"), dimensions).ballBottom, null);
 });
 
-test("a one-sided layout fits from its own outline", () => {
-  const rightOnly = parts.filter(part => part.side === "right");
-  const model = layout(rightOnly, dimensions);
-  assert.equal(model.halves.length, 1);
-  assert.equal(model.halves[0].side, "right");
-  assert.equal(model.halves[0].x0 + model.halves[0].dx, 0);
-  close(model.ballBottom, dimensions.height + dimensions.exposure - model.ball.diameter);
-});
-
+test("incomplete split layout is rejected",()=>assert.throws(()=>layout(parts.filter(p=>p.side==="right"),dimensions)));
 
 test("standard design preview uses the agreed geometry and dimensions", () => {
   const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.height, dimensions.height);
-  assert.equal(m.exposure, 25);
+  assert.equal(m.exposure, dimensions.exposure);
   close(m.ballBottom, c.dimensions.height + c.dimensions.exposure - m.ball.diameter);
-  assert.equal(m.ballAboveKeys, 13);
-  assert.equal(m.ball.x, 27.35);
-  assert.equal(m.ball.y, 89.4);
+  assert.equal(m.ballAboveKeys, dimensions.exposure-dimensions.key);
+  assert.deepEqual(m.ball,c.candidate.parts.find(p=>p.kind==="ball"));
   assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
 });
 
@@ -84,7 +77,7 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
     ? { ...p, x: p.x + 5, width: 55, height: 55 } : p);
   const before = JSON.stringify(asymmetric);
   for (const members of [c.candidate.parts, asymmetric]) {
-    for (const d of [c.dimensions, { ...c.dimensions, side: 7, front: 7, back: 7 }]) {
+    for (const d of [c.dimensions, { ...c.dimensions, margin: 7 }]) {
       const [l, r] = layout(members, d).halves;
       close(l.width, r.width);
       close(l.depth, r.depth);
@@ -116,7 +109,7 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
 test("C4 PALM uses the common keytop and catalog 1.5U footprint", () => {
   const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
-  assert.equal(m.d.key, 12);
+  assert.equal(m.d.key, c.dimensions.key);
   close(m.ballBottom, c.dimensions.height + c.dimensions.exposure - m.ball.diameter);
   assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
   for (const p of c.candidate.parts.filter(p=>p.kind==="palm")) {

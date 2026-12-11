@@ -11,13 +11,19 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
 function dimensions(input) {
+  const legacy=["side","front","back"];
+  if(legacy.some(k=>Object.hasOwn(input??{},k))){
+    const [min,max]=spec.margin,values=legacy.map(k=>input[k]);
+    if(values.some(v=>!Number.isFinite(v)||v<min||v>max||v!==values[0])||
+      (Object.hasOwn(input,"margin")&&input.margin!==values[0]))throw Error("外周余白は同じ値にしてください");
+    input={...input,margin:values[0]};
+  }
   const out = {};
   for (const [key, [min, max, label]] of Object.entries(spec)) {
     const n = Object.hasOwn(legacyDefaults,key)&&!Object.hasOwn(input??{},key)?legacyDefaults[key]:input?.[key];
     if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
     out[key] = n;
   }
-  if(out.side!==out.front||out.side!==out.back)throw Error("外周余白は同じ値にしてください");
   return out;
 }
 
@@ -177,7 +183,7 @@ function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics
   if(JSON.stringify(manualOutlines(manual))!==JSON.stringify(manualOutlines(boot.default_outlines??{})))return null;
   if (boot.default_electronics && JSON.stringify(electronicsPlacement(electronics)) !==
       JSON.stringify(electronicsPlacement(boot.default_electronics))) return null;
-  if (!boot.cad_outlines || ["height", "wall", "side", "front", "back", "key", "exposure"]
+  if (!boot.cad_outlines || ["height", "wall", "margin", "key", "exposure"]
     .some(key => dims[key] !== boot.default_dimensions[key])) return null;
   if (candidate.parts.length !== boot.initial.parts.length) return null;
   const byId = new Map(boot.initial.parts.map(part => [part.id, part]));
@@ -262,20 +268,18 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       if(low<orbit.sensor_case_floor_mm+clearance-1e-6||high>dims.height-clearance+1e-6)
         warnings.push("センサー保持部の上下離隔が不足");
     }
-    if(dims.side<=minimumMargin)warnings.push(`外周余白は${minimumMargin}mm超が必要`);
+    if(dims.margin<=minimumMargin)warnings.push(`外周余白は${minimumMargin}mm超が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
-    const {rows,columns}=boot.matrix_candidate;
-    if(raw.halves.some(h=>h.members.filter(designer.keys).length>rows*columns))warnings.push(`片側${rows}×${columns}マトリクスの容量を超過`);
   }
   let outlines=exact,innerOutlines,pcbOutlines;
   if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
     const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]));
     const footprintHull=hull(points);
-    const inset=n=>roundOffset(footprintHull,dims.side-n);
+    const inset=n=>roundOffset(footprintHull,dims.margin-n);
     const base=inset(0);
     let right=base;
-    let inner=dims.side>minimumMargin?inset(wall):null;
+    let inner=dims.margin>minimumMargin?inset(wall):null;
     let pcb=inner?inset(minimumMargin):null;
     if(inner&&pcb){
       const margin=Math.max(0,boot.battery_lid_web-wall);
@@ -345,23 +349,20 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
   const halves = [];
   const left = parts.filter(part => part.side === "left");
   const right = parts.filter(part => part.side === "right");
+  if(!left.length||!right.length)throw Error("左右の配列が必要です");
   let leftOutline, rightOutline;
   if (outlines) {
     ({ left: leftOutline, right: rightOutline } = outlines);
-  } else if (left.length && right.length) {
+  } else {
     if (!Number.isFinite(mirrorAxis)) throw Error("mirror axis is required");
     // Use the same reflection as the 2D designer. Include both halves so
     // asymmetric keys or a larger holder can never be clipped by the case.
     const reflect = points => points.map(([x, y]) => [mirrorAxis - x, y]);
-    leftOutline = roundOffset(hull([...footprints(left), ...reflect(footprints(right))]), d.side);
+    leftOutline = roundOffset(hull([...footprints(left), ...reflect(footprints(right))]), d.margin);
     rightOutline = reflect(leftOutline).reverse(); // keep counterclockwise winding
-  } else {
-    if (left.length) leftOutline = roundOffset(hull(footprints(left)), d.side);
-    if (right.length) rightOutline = roundOffset(hull(footprints(right)), d.side);
   }
   let x = 0;
   for (const [side, members, outline] of [["left", left, leftOutline], ["right", right, rightOutline]]) {
-    if (!members.length) continue;
     const outer = bounds(outline);
     const rotation=d[side+"_rotation"];
     const turned=bounds(outline.map(([u,v])=>rotatePoint(u,v,rotation)));
