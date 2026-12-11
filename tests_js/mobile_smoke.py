@@ -53,11 +53,11 @@ try {
  pose.value=90;pose.dispatchEvent(new Event("change"));
  $("fitLeft").click();a=point("L_C0_R2");
  const local=part("L_C0_R2"),oldX=local.x,oldY=local.y;
- // Move 2 mm along the displayed vertical axis, which is local +X at 90°.
- const delta=svg.createSVGPoint();delta.x=worldPart(local).x;delta.y=worldPart(local).y+2;
+ // Move 8 mm along the displayed vertical axis, which is local +X at 90°.
+ const delta=svg.createSVGPoint();delta.x=worldPart(local).x;delta.y=worldPart(local).y+8;
  const dest=delta.matrixTransform(svg.getScreenCTM());
  fire("pointerdown",1,a.x,a.y,node("L_C0_R2"));fire("pointermove",1,dest.x,dest.y);fire("pointerup",1,dest.x,dest.y);
- check(Math.abs(part("L_C0_R2").x-oldX-2)<.001&&Math.abs(part("L_C0_R2").y-oldY)<.001,"rotated touch inverse coordinates");
+ check(Math.abs(part("L_C0_R2").x-oldX-8)<.001&&Math.abs(part("L_C0_R2").y-oldY)<.001,"rotated touch inverse coordinates");
  $("undo").click();$("undo").click();check(JSON.stringify(data.parts)===before&&dimensions.left_rotation===boot.default_dimensions.left_rotation,"rotated touch undo");
  $("outlineTools").querySelector("summary").click();
  outlineText();

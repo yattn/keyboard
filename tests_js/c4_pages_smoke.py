@@ -68,9 +68,9 @@ check(JSON.stringify(snapshot())===before,"gap undo");
  const q=worldPart(part("R_BALL"));
  check(q.angle===25&&JSON.stringify(data.parts)===JSON.stringify(registered.candidate.parts),"2D posture keeps geometry");
  // Actual 2D pointer move under a rotated posture, with native capture stubbed.
- const key=part("R_C0_R2"),startKey=DesignerModel.clone(key),screen=(x,y)=>{const t=svg.createSVGPoint();t.x=x;t.y=y;return t.matrixTransform(svg.getScreenCTM())};
- const w0=worldPart(key),[wx,wy]=worldPoint("right",key.x+2,key.y);
- const a0=screen(w0.x,w0.y),a1=screen(wx,wy);
+ const key=part("R_C0_R2"),startKey=DesignerModel.clone(key),keyScreen=(x,y)=>{const t=svg.createSVGPoint();t.x=x;t.y=y;return t.matrixTransform(svg.getScreenCTM())};
+ const w0=worldPart(key),[wx,wy]=ShapeModel.worldPoint(frames.right,key.x+2,key.y);
+ const a0=keyScreen(w0.x,w0.y),a1=keyScreen(wx,wy);
  const targetKey=drawing.querySelector('[data-id="R_C0_R2"]');
  svg.setPointerCapture=()=>{};svg.hasPointerCapture=()=>false;
  const eventAt=(point,target)=>({target,clientX:point.x,clientY:point.y,button:0,pointerType:"mouse",pointerId:888,shiftKey:false,preventDefault(){}});
