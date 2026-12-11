@@ -19,12 +19,12 @@ let touchStart=null,pinch=null,touchBlocked=false;
 function notice(t){$("notice").textContent=t}
 function part(id){return data.parts.find(p=>p.id===id)}
 function act(){return part(active)||data.parts.find(p=>selected.has(p.id))}
-let offsets={left:0,right:0};
+let frames={left:{dx:0,dy:0,rotation:0},right:{dx:0,dy:0,rotation:0}};
 function updateOffsets(model=preview()){
  // Freeze the displayed coordinate frame during a drag.
  if(drag)return;
- const left=model.halves.find(h=>h.side==="left"),right=model.halves.find(h=>h.side==="right");
- offsets={left:0,right:left&&right?right.dx-left.dx:0};
+ const left=model.halves.find(h=>h.side==="left");
+ for(const h of model.halves)frames[h.side]={rotation:h.rotation,dx:h.dx-(left?.dx??0),dy:h.dy};
 }
 let previewKey,previewValue;
 function preview(){
@@ -32,8 +32,10 @@ function preview(){
  if(key!==previewKey){previewValue=ShapeModel.previewModel(boot,data,dimensions,electronics);previewKey=key}
  return previewValue;
 }
-function dx(side){return offsets[side]}
-function worldPart(p){return {...p,x:p.x+dx(p.side)}}
+function dx(side){return frames[side].dx}
+function worldPoint(side,x,y){return ShapeModel.worldPoint(frames[side],x,y)}
+function localVector(side,x,y){return ShapeModel.localVector(frames[side],x,y)}
+function worldPart(p){const [x,y]=worldPoint(p.side,p.x,p.y);return {...p,x,y,angle:p.angle+frames[p.side].rotation}}
 function element(tag,attrs,parent){
  const n=document.createElementNS(ns,tag);
  Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));
@@ -83,7 +85,7 @@ function bounds(side=null){
  const pts=data.parts.filter(p=>!side||p.side===side).map(worldPart);
  const outlines=Object.fromEntries(model.halves.map(h=>[h.side,h.outline]));
  for(const [half,points] of Object.entries(outlines)){
-  if(!side||side===half)pts.push(...points.map(([x,y])=>({x:x+dx(half),y,width:0,height:0,angle:0})));
+  if(!side||side===half)pts.push(...points.map(([x,y])=>{const [u,v]=worldPoint(half,x,y);return {x:u,y:v,width:0,height:0,angle:0}}));
  }
  if(studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(studio.visibleLayer))for(const half of ["left","right"].filter(h=>(!side||h===side)&&data.parts.some(p=>p.side===h)))
   pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half,boot.plate_thickness).map(worldPart));
@@ -131,7 +133,8 @@ function drawRuler(){
  for(let i=0;i<=100;i++){element("path",{d:"M"+i+" 1 v"+(i%10===0?3:i%5===0?2:1),stroke:"#eee","stroke-width":.2},r);if(i%10===0)element("text",{x:i,y:6,"font-size":2,"text-anchor":"middle",fill:"#eee"},r).textContent=i}
 }
 function drawPart(root,p,{bad=false,chosen=false}={}){
- const g=element("g",{transform:"translate("+(p.x+dx(p.side))+" "+p.y+") rotate("+p.angle+")",class:"part"+(bad?" invalid":"")+(chosen?" selected":"")},root);
+ const q=worldPart(p);
+ const g=element("g",{transform:"translate("+q.x+" "+q.y+") rotate("+q.angle+")",class:"part"+(bad?" invalid":"")+(chosen?" selected":"")},root);
  g.dataset.id=p.id;
  const color=colors[p.kind],fill=fills[p.kind];
  const common={class:"outline",stroke:color,fill,"stroke-width":.48};
@@ -149,7 +152,7 @@ function drawPart(root,p,{bad=false,chosen=false}={}){
  }
 }
 function drawCaseOutline(root,side,points){
- element("polygon",{points:points.map(([x,y])=>[x+dx(side),y].join(",")).join(" "),
+ element("polygon",{points:points.map(([x,y])=>worldPoint(side,x,y).join(",")).join(" "),
   "data-case-side":side,fill:"none",stroke:"#797979","stroke-width":.5,"pointer-events":"none"},root);
 }
 function draw(){
@@ -171,7 +174,8 @@ function draw(){
   const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side,boot.plate_thickness);
   for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name)&&show(studio.boxLayer(p.name)))){
    const active=studio.electronicKind()===b.kind,main=["battery","board"].includes(b.name),color=b.kind==="battery"?"#ffe500":"#009dff";
-   const g=element("g",{transform:"translate("+(b.x+dx(side))+" "+b.y+") rotate("+b.angle+")"},drawing);
+   const q=worldPart(b);
+   const g=element("g",{transform:"translate("+q.x+" "+q.y+") rotate("+q.angle+")"},drawing);
    const attrs={x:-b.width/2,y:-b.height/2,width:b.width,height:b.height,rx:.6,stroke:color,"stroke-width":active?.8:.45,fill:color,"fill-opacity":main?.45:.06};
    if(main&&studio.electronicsVisible()){g.dataset.electronic=b.kind;g.dataset.side=side}
    else if(main){g.setAttribute("pointer-events","none");g.dataset.electronicsView=b.kind}
@@ -222,7 +226,7 @@ function coordinate(e){
  const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());
 }
 function snap(v){const s=Number($("snap").value);return M.round(s?Math.round(v/s)*s:v)}
-function selectedPivot(side){const ps=data.parts.filter(p=>selected.has(p.id)&&p.side===side);return {x:ps.reduce((n,p)=>n+p.x,0)/ps.length+dx(side),y:ps.reduce((n,p)=>n+p.y,0)/ps.length}}
+function selectedPivot(side){const ps=data.parts.filter(p=>selected.has(p.id)&&p.side===side);const [x,y]=worldPoint(side,ps.reduce((n,p)=>n+p.x,0)/ps.length,ps.reduce((n,p)=>n+p.y,0)/ps.length);return {x,y}}
 function beginPointer(e,additive=e.shiftKey){
  if(drag)return;
  if(e.button===1){e.preventDefault();drag={kind:"pan",id:e.pointerId,x:e.clientX,y:e.clientY,left:canvas.scrollLeft,top:canvas.scrollTop};svg.setPointerCapture(e.pointerId);return}
@@ -250,12 +254,12 @@ function movePointer(e){
  if(drag.kind==="pan"){canvas.scrollLeft=drag.left-(e.clientX-drag.x);canvas.scrollTop=drag.top-(e.clientY-drag.y);return}
  const at=coordinate(e);if(drag.kind==="box"){drag.end=at;draw();return}
  if(drag.kind==="electronic"){
-  electronics=ShapeModel.moveElectronics(drag.electronicBefore.electronics,drag.part,drag.side,
-    snap(at.x-drag.start.x),snap(at.y-drag.start.y));
+  const [u,v]=localVector(drag.side,at.x-drag.start.x,at.y-drag.start.y);
+  electronics=ShapeModel.moveElectronics(drag.electronicBefore.electronics,drag.part,drag.side,snap(u),snap(v));
   draw();studio?.refresh();return;
  }
  data=M.clone(drag.before);
- if(drag.kind==="move"){M.move(data.parts,[...selected],snap(at.x-drag.start.x),snap(at.y-drag.start.y));sync()}
+ if(drag.kind==="move"){perSide(ids=>{const [u,v]=localVector(part(ids[0]).side,at.x-drag.start.x,at.y-drag.start.y);M.move(data.parts,ids,snap(u),snap(v))});sync()}
  if(drag.kind==="rotate"){
   const p=drag.pivot,a=Math.atan2(drag.start.y-p.y,drag.start.x-p.x),b=Math.atan2(at.y-p.y,at.x-p.x);
   const deg=Math.round((b-a)*180/Math.PI);perSide(ids=>M.rotate(data.parts,ids,deg));sync();

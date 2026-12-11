@@ -288,7 +288,8 @@ const ShapeView = (() => {
 
       for (const half of this.halves) {
         const group = new T.Group();
-        group.position.x = half.dx;
+        group.position.set(half.dx,0,section?0:half.dy);
+        group.rotation.y=section?0:-S.radians(half.rotation);
         if (exact) {
           for (const name of layers) this.addCAD(group, half.side, name);
           this.assembly.add(group);
@@ -485,18 +486,18 @@ const ShapeView = (() => {
         ctx.fillText("キートップ", labelX, y - 10);
       } else if (view === "top") {
         for (const half of this.halves) {
-          const x0 = half.x0 + half.dx, x1 = half.x1 + half.dx;
+          const at=(x,y)=>{const [u,v]=S.worldPoint(half,x,y);return [u,d.height,v]};
           const side = half.side === "left" ? -1 : 1;
-          const x = side === -1 ? x0 : x1;
-          this.measure([x0, d.height, half.y1], [x1, d.height, half.y1], [0, 17], mm(half.width));
-          this.measure([x, d.height, half.y0], [x, d.height, half.y1], [side * 23, 0], mm(half.depth));
+          const x = side === -1 ? half.x0 : half.x1;
+          this.measure(at(half.x0,half.y1),at(half.x1,half.y1),[0,17],mm(half.width));
+          this.measure(at(x,half.y0),at(x,half.y1),[side*23,0],mm(half.depth));
         }
       } else if (view === "front" || view === "right") {
         const half = this.halves[0];
-        const x = half.x0 + half.dx, z = half.y1;
-        this.measure([x, 0, z], [x, d.height, z], [-26, 0], mm(d.height));
-        if (view === "right" && this.halves.length === 1) {
-          this.measure([x, 0, half.y0], [x, 0, half.y1], [0, 17], mm(half.depth));
+        const [x,z]=S.worldPoint(half,half.x0,half.y1);
+        this.measure([x,0,z],[x,d.height,z],[-26,0],mm(d.height));
+        if(view==="right"&&this.halves.length===1&&half.rotation===0){
+          this.measure([x,0,half.y0+half.dy],[x,0,z],[0,17],mm(half.depth));
         }
       }
     }

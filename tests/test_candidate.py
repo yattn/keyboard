@@ -158,7 +158,12 @@ class CandidateTests(unittest.TestCase):
         wall = data["dimensions"].pop("wall")
         self.assertEqual(normalize_shape(data, self.design)["dimensions"]["wall"], wall)
         data["dimensions"]["wall"] = 2.1
-        self.assertEqual(normalize_shape(data, self.design)["dimensions"]["wall"], 2.1)
+        data["dimensions"].pop("left_rotation")
+        data["dimensions"]["right_rotation"] = 25
+        normalized = normalize_shape(data, self.design)["dimensions"]
+        self.assertEqual(normalized["wall"], 2.1)
+        self.assertEqual(normalized["left_rotation"], 0)
+        self.assertEqual(normalized["right_rotation"], 25)
         data["dimensions"]["wall"] = None
         with self.assertRaises(ValueError):
             validate_shape(data, self.design)

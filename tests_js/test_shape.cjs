@@ -125,3 +125,16 @@ test("C4 PALM uses the common keytop and catalog 1.5U footprint", () => {
   }
   assert.ok(!Object.hasOwn(m.d,"palm")&&!Object.hasOwn(c,"palm_caps"));
 });
+
+test("posture transforms preserve manufacturing dimensions and horizontal separation",()=>{
+ const before=JSON.stringify(parts),a=layout(parts,dimensions),b=layout(parts,{...dimensions,left_rotation:-25,right_rotation:40});
+ for(const [i,h] of b.halves.entries()){
+   assert.deepEqual(h.outline,a.halves[i].outline);
+   assert.equal(h.width,a.halves[i].width);assert.equal(h.depth,a.halves[i].depth);
+   const [x,y]=S.worldPoint(h,10,20),[u,v]=S.localVector(h,x-h.dx,y-h.dy);
+   close(u,10);close(v,20);
+ }
+ const ranges=b.halves.map(h=>h.outline.map(([x,y])=>S.worldPoint(h,x,y)[0]));
+ close(Math.min(...ranges[1])-Math.max(...ranges[0]),dimensions.gap);
+ assert.equal(JSON.stringify(parts),before);
+});

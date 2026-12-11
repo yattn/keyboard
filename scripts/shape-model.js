@@ -5,14 +5,15 @@
 const designer = typeof module === "undefined" ? root.DesignerModel : require("./designer-model.js");
 const embedded = typeof module === "undefined" ? JSON.parse(document.getElementById("design-data").textContent) : null;
 const spec = embedded ? embedded.dimension_spec : require("../design/shape-bounds.json");
-const standardWall = embedded ? embedded.standard_wall : require("../design/keyboard-shape.json").dimensions.wall;
+const standard = embedded ? embedded.standard_dimensions : require("../design/keyboard-shape.json").dimensions;
+const legacyDefaults = ["wall","left_rotation","right_rotation"];
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
 function dimensions(input) {
   const out = {};
   for (const [key, [min, max, label]] of Object.entries(spec)) {
-    const n = key==="wall"&&!Object.hasOwn(input??{},key)?standardWall:input?.[key];
+    const n = legacyDefaults.includes(key)&&!Object.hasOwn(input??{},key)?standard[key]:input?.[key];
     if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
     out[key] = n;
   }
@@ -274,6 +275,18 @@ function previewModel(boot,candidate,dims,electronics){
   return model;
 }
 
+function rotatePoint(x,y,angle){
+  const a=radians(angle),c=Math.cos(a),s=Math.sin(a);
+  return [x*c-y*s,x*s+y*c];
+}
+function worldPoint(half,x,y){
+  const [u,v]=rotatePoint(x,y,half.rotation);
+  return [u+half.dx,v+half.dy];
+}
+function localVector(half,x,y){
+  return rotatePoint(x,y,-half.rotation);
+}
+
 function layout(parts, raw, mirrorAxis, outlines = null) {
   const d = dimensions(raw);
   const halves = [];
@@ -297,8 +310,12 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
   for (const [side, members, outline] of [["left", left, leftOutline], ["right", right, rightOutline]]) {
     if (!members.length) continue;
     const outer = bounds(outline);
-    halves.push({ side, members, ...outer, dx: x - outer.x0 });
-    x += outer.width + d.gap;
+    const rotation=d[side+"_rotation"];
+    const turned=bounds(outline.map(([u,v])=>rotatePoint(u,v,rotation)));
+    const [,cy]=rotatePoint((outer.x0+outer.x1)/2,(outer.y0+outer.y1)/2,rotation);
+    const dx=x-turned.x0,dy=(outer.y0+outer.y1)/2-cy;
+    halves.push({ side, members, ...outer, rotation, dx, dy });
+    x += turned.width + d.gap;
   }
   const ball = parts.find(part => part.kind === "ball");
   const exposure = ball ? d.exposure : 0;
@@ -319,7 +336,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec,
-  clamp, radians, dimensions, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
+  clamp, radians, dimensions, worldPoint, localVector, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

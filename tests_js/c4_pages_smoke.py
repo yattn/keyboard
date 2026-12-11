@@ -61,6 +61,13 @@ check(Math.abs(right.x0+right.dx-left.x1-left.dx-newGap)<1e-6,"3D uses same gap"
 check(Math.abs(dx("right")-(right.dx-left.dx))<1e-6,"same relative translation");
 $("undo").click();document.querySelector('[data-studio-view="2d"]').click();
 check(JSON.stringify(snapshot())===before,"gap undo");
+ const rotation=document.querySelector('[data-studio-dimension="right_rotation"]');
+ rotation.value=25;rotation.dispatchEvent(new Event("change"));
+ check(dimensions.right_rotation===25&&studio.model.halves[1].rotation===25,"independent rotation");
+ check(! $("studio-download-panel").hidden,"rotation keeps CAD available");
+ const ball=part("R_BALL"),q=worldPart(ball);
+ check(q.angle===25&&JSON.stringify(data.parts)===JSON.stringify(registered.candidate.parts),"2D posture keeps geometry");
+ $("undo").click();check(JSON.stringify(snapshot())===before,"rotation undo");
 document.querySelector('[data-studio-view="cad"]').click();
 await new Promise((resolve,reject)=>{
  let tries=0;const timer=setInterval(()=>{

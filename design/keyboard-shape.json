@@ -718,6 +718,8 @@
   },
   "dimensions": {
     "wall": 2,
+    "left_rotation": 0,
+    "right_rotation": 0,
     "height": 18.4,
     "side": 4,
     "front": 4,

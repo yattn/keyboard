@@ -53,10 +53,11 @@ function createStudioView(boot, edit) {
         edit.dimensions(dimensionEdit(key,n));
       refresh();
     });
-    labelInput($("studio-dimensions"), label + " mm", input);
+    const unit=key.endsWith("_rotation")?" °":" mm";
+    labelInput($("studio-dimensions"), label + unit, input);
     const slider=document.createElement("input");
     slider.type="range";slider.min=lo;slider.max=hi;slider.step=".1";
-    slider.setAttribute("aria-label",label+" mm");
+    slider.setAttribute("aria-label",label+unit);
     let before;
     slider.addEventListener("input",()=>{
       before??=edit.read();
@@ -268,8 +269,8 @@ function createStudioView(boot, edit) {
     const {kind,side}=hit.object.userData,before=edit.read(),height=hit.point.y;
     const start=viewer.planePoint(event,height);if(!start)return;
     const pose=before.electronics[kind],half=model.halves.find(h=>h.side===side);
-    electronicDrag={id:event.pointerId,before,kind,side,height,start,rotate:event.shiftKey,
-      originX:(side==="left"?boot.mirror_axis-pose.x:pose.x)+half.dx,originY:pose.y};
+    const [originX,originY]=S.worldPoint(half,side==="left"?boot.mirror_axis-pose.x:pose.x,pose.y);
+    electronicDrag={id:event.pointerId,before,kind,side,height,start,rotate:event.shiftKey,half,originX,originY};
     $("electronics-kind").value=kind;
     viewer.controls.enabled=false;
     event.preventDefault();event.stopImmediatePropagation();
@@ -285,7 +286,10 @@ function createStudioView(boot, edit) {
       next=S.electronicsPlacement(d.before.electronics);
       const angle=(Math.atan2(p.z-d.originY,p.x-d.originX)-Math.atan2(d.start.z-d.originY,d.start.x-d.originX))*180/Math.PI;
       next[d.kind].angle=DesignerModel.angle(next[d.kind].angle+(d.side==="left"?-angle:angle));
-    }else next=S.moveElectronics(d.before.electronics,d.kind,d.side,DesignerModel.round(p.x-d.start.x),DesignerModel.round(p.z-d.start.z));
+    }else{
+      const [u,v]=S.localVector(d.half,p.x-d.start.x,p.z-d.start.z);
+      next=S.moveElectronics(d.before.electronics,d.kind,d.side,DesignerModel.round(u),DesignerModel.round(v));
+    }
     edit.previewElectronics(next);refresh();
   },true);
   for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,event=>{

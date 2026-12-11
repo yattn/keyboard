@@ -67,11 +67,12 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  assert.deepEqual(opened.variants.edited.electronics,next.electronics);
  assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,next.electronics),null);
  assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,c4.electronics),b.cad_outlines);
- assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,gap:50},c4.electronics),b.cad_outlines);
+ assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,gap:50,left_rotation:-25,right_rotation:40},c4.electronics),b.cad_outlines);
  assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,key:13},c4.electronics),null);
  assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,wall:2.1},c4.electronics),null);
- const legacyWall=structuredClone(c4);delete legacyWall.dimensions.wall;
+ const legacyWall=structuredClone(c4);delete legacyWall.dimensions.wall;delete legacyWall.dimensions.left_rotation;delete legacyWall.dimensions.right_rotation;
  assert.equal(a.read(legacyWall).dimensions.wall,c4.dimensions.wall);
+ assert.equal(a.read(legacyWall).dimensions.left_rotation,0);assert.equal(a.read(legacyWall).dimensions.right_rotation,0);
  assert.deepEqual(a.read(c4.candidate,next).electronics,next.electronics);
  assert.throws(()=>a.read({...c4,electronics:null}));
  assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));

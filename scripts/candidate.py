@@ -178,9 +178,10 @@ def electronics_placement(data):
 def shape_dimensions(raw, design):
     if not isinstance(raw, dict):
         raise ValueError("invalid dimensions")
-    if "wall" not in raw:
-        # Legacy files predate editable wall thickness.
-        raw = {**raw, "wall": json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["dimensions"]["wall"]}
+    missing = [k for k in ("wall", "left_rotation", "right_rotation") if k not in raw]
+    if missing:
+        standard = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["dimensions"]
+        raw = {**raw, **{k: standard[k] for k in missing}}
     d = {name: bounded(raw.get(name), name, lo, hi)
          for name, (lo, hi, _) in SHAPE_BOUNDS.items()}
     if not d["side"] == d["front"] == d["back"]:
@@ -231,7 +232,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": SHAPE_BOUNDS, "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
-                       "standard_wall": standard["dimensions"]["wall"],
+                       "standard_dimensions": standard["dimensions"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
                        "battery_lid_web": case["mechanical_trial"]["lid_recess_margin_mm"]+case["prototype_plate"]["min_web_mm"],
                        "orbit": orbit,
