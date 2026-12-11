@@ -79,11 +79,16 @@ check(JSON.stringify(snapshot())===before,"gap undo");
  $("undo").click();
  $("undo").click();check(JSON.stringify(snapshot())===before,"rotation undo");
  $("outlineTools").open=true;outlineText();
+ // On a registered manual design, make a real edit rather than reapplying it.
+ if(registered.outlines?.case){
+   const points=registered.outlines.case.map(([x,y])=>[x+.1,y]);
+   $("outlinePoints").value=points.map(p=>p.join(" ")).join("\\n");
+ }
  $("outlineApply").click();
  check(snapshot().outlines?.case?.length>=3,"manual outline saved");
  check($("studio-download-panel").hidden,"manual outline invalidates registered CAD");
  const savedManual=snapshot();
- $("outlineAuto").click();check(!snapshot().outlines,"automatic reset");
+ $("outlineAuto").click();check(!snapshot().outlines?.case,"automatic reset");
  importShape(savedManual);check(JSON.stringify(snapshot().outlines)===JSON.stringify(savedManual.outlines),"manual outline import");
  importShape(registered);check(JSON.stringify(snapshot())===before,"manual outline reset round trip");
  $("outlineTools").open=false;
@@ -101,7 +106,8 @@ check(JSON.stringify(snapshot()) === before, "view layers are not design edits")
 document.querySelector('[data-studio-view="2d"]').click();
 check(document.querySelector('[data-layer="ref-bmp"]').checked &&
  document.querySelectorAll('[data-electronics-view="controller"]').length===2,"CAD layer preserved in 2D");
-check(document.querySelector('[data-layer="ref-pcb"]').disabled,"CAD-only layers unavailable in 2D");
+check(document.querySelector('[data-layer="fit-board"]').disabled,"CAD-only layers unavailable in 2D");
+check(!document.querySelector('[data-layer="ref-pcb"]').disabled,"PCB envelope available in 2D");
 document.querySelector('[data-layer="ref-caps"]').click();
 check(!document.querySelector(capSelector),"2D cap layer hidden");
 document.querySelector('[data-layer="ref-caps"]').click();

@@ -21,7 +21,7 @@ function createStudioView(boot, edit) {
   const layers = new Set(["plate", "bottom", "lid", "ref-caps", "ref-ball"]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["lid","fit-board","ref-pcb","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
+  const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
@@ -245,7 +245,7 @@ function createStudioView(boot, edit) {
     viewer.controls.enableRotate = !section;
     viewer.setModel(model, focus, section, fit, mode === "cad", layers);
     viewer.resize();
-    updateMetrics(draft);
+    updateMetrics(draft,boxes);
     status.textContent = mode === "cad"
       ? (viewer.bounds.isEmpty() ? "表示する部品を選択してください。" : "生成CAD · 寸法包絡（製造用ではありません）")
       : viewer.bounds.isEmpty()?"表示する部品を選択してください。":showBoxes?"編集中 · 電子部品の寸法包絡":"編集中 · 外形プレビュー";

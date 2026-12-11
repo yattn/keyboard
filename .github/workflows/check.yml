@@ -121,13 +121,17 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          data = json.loads(Path("design/keyboard-shape.json").read_text())
-          data["electronics"]["controller"]["x"] += .2
-          data["dimensions"]["gap"] += 5
-          data["dimensions"]["key"] += 1
+          cases = json.loads(Path("generated/c4-outline-cases.json").read_text())
+          data = next(item["shape"] for item in cases if item["name"] == "manual PCB reduced")
+          assert set(data["outlines"]) == {"case", "pcb"}
           Path("generated/edited-c4.json").write_text(json.dumps(data))
           PY
           KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration --input generated/edited-c4.json --output generated/edited-c4
+          for part in c4-{left,right}-{plate,bottom,lid,fit-board,ref-pcb}; do
+            test -s "generated/edited-c4/$part.stl"
+            test -s "generated/edited-c4/$part.step"
+          done
+          test -s generated/edited-c4/c4-clearance-assembly.step
           sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --output generated/edited-pages
           python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4
       - name: Upload editor and CAD preview

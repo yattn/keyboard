@@ -1,4 +1,5 @@
 """Shared C4 planar enclosure geometry (CAD coordinates, millimetres)."""
+from dataclasses import replace
 from math import cos, sin, pi, radians, hypot
 from shapely.affinity import scale, translate
 from shapely.geometry import MultiPoint, Polygon, box
@@ -118,8 +119,15 @@ def case_plan(parts, axis, d, e, case, manual=None):
         raise ValueError("manual case excludes required component envelope")
     if "pcb" in manual:
         edited = polygon("pcb")
-        if pcb.difference(edited).area > 1e-6:
-            raise ValueError("manual PCB excludes required board envelope")
+        # The trial board needs switch support, not the whole keycap/ball hull.
+        # Use the fit-board opening and its existing minimum web as a conservative
+        # mounting envelope; detailed header/control pads are checked in CAD.
+        width = case["mechanical_trial"]["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
+        switch_region = part_hull([replace(p, width=width, height=width)
+                                   for p in parts if p.kind != "ball"], axis)
+        required_board = switch_region.union(controller.buffer(-pcb_gap, join_style=2))
+        if required_board.difference(edited).area > 1e-6:
+            raise ValueError("manual PCB excludes required switch/controller support")
         if edited.difference(inner).area > 1e-6 or inner.boundary.distance(edited) < pcb_gap*cos(pi/20)-1e-6:
             raise ValueError("manual PCB lacks case clearance")
         pcb = edited

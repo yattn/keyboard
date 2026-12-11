@@ -293,7 +293,11 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         if(required.some(p=>!inside(p,profile)))warnings.push("手動筐体外形が部品包絡を含みません");
       }
       if(connected&&manual.pcb){
-        if(pcbRequired.some(p=>!inside(p,manual.pcb)))warnings.push("手動PCB外形が必要包絡を含みません");
+        const width=boot.pcb_switch_support;
+        const switchPoints=candidate.parts.filter(designer.keys).flatMap(p=>
+          designer.corners({...p,width,height:width}).map(([x,y])=>[p.side==="right"?x:axis-x,y]));
+        if([...switchPoints,...pcbRegions.flat()].some(p=>!inside(p,manual.pcb)))
+          warnings.push("手動PCB外形がスイッチ・マイコンの必要包絡を含みません");
         if(profile&&manual.pcb.some(p=>profile.some((a,i)=>{
           const v=sub(profile[(i+1)%profile.length],a);
           return cross(v,sub(p,a))/Math.hypot(...v)<pcbGap*Math.cos(Math.PI/20)-1e-6;
@@ -329,6 +333,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
   model.plateThickness=boot.plate_thickness;
   model.caseWall=wall;
+  if(e){model.pcbThickness=e.pcb_thickness_mm;model.pcbTop=dims.height-e.pcb_top_below_plate_mm;}
   return model;
 }
 

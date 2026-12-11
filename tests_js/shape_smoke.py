@@ -42,6 +42,14 @@ try{
  check(JSON.stringify(data.parts)===original,"layout unchanged");
  if(gpu){
   const viewer=studio.viewer;
+  const pcbLayer=document.querySelector('[data-layer="ref-pcb"]');
+  check(!pcbLayer.disabled,"editable PCB layer available");
+  pcbLayer.click();
+  for(const half of viewer.assembly.children){
+   const mesh=half.children.find(m=>m.userData.previewPCB);
+   check(mesh&&Math.abs(mesh.position.y-(studio.model.pcbTop-studio.model.pcbThickness))<1e-8,"PCB preview at board height");
+  }
+  pcbLayer.click();
   document.querySelector('[data-studio-camera="top"]').click();viewer.draw();
   check(viewer.renderer.info.render.triangles>1000,"WebGL triangles");
   document.querySelector('[data-studio-side="left"]').click();check(viewer.halves.length===1&&viewer.halves[0].side==="left","left view");

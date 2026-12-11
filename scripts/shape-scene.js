@@ -27,6 +27,7 @@ const ShapeView = (() => {
     result.ball = new T.MeshPhysicalMaterial({
       color: color.ball, roughness: .25, metalness: .08, clearcoat: .75, clearcoatRoughness: .18,
     });
+    result.pcb = new T.MeshStandardMaterial({color:0x00bd64,roughness:.72,transparent:true,opacity:.36,depthWrite:false});
     result.section = new T.MeshBasicMaterial({ color: 0x126191, toneMapped: false });
     result.sectionEdge = new T.MeshBasicMaterial({ color: 0x53c8ff, toneMapped: false });
     result.cut = new T.MeshBasicMaterial({ color: 0x70777e, toneMapped: false });
@@ -111,6 +112,11 @@ const ShapeView = (() => {
     const holeRadius = ball && S.ballOpening(model, plateBase, d.height);
     const hole = ball && S.circle(ball.x, ball.y, holeRadius);
     if(show("plate"))group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
+    // This is the editable planar envelope, before detailed CAD cutouts.
+    if(show("ref-pcb")&&half.pcbOutline&&model.pcbThickness>0){
+      const mesh=extrude(half.pcbOutline,model.pcbThickness,model.pcbTop-model.pcbThickness,mat.pcb);
+      mesh.userData.previewPCB=true;mesh.castShadow=false;group.add(mesh);
+    }
 
     if (ball) {
       if (section) {

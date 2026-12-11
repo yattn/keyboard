@@ -124,14 +124,17 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]
 });
 // Manual case profile is derived from the automatic inner profile and
 // adjusted by a small expansion, retaining all required envelopes.
-for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual case too small",false],["manual PCB too small",false],["manual PCB clearance",false]]){
+for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual PCB reduced",true],["manual case too small",false],["manual PCB too small",false],["manual PCB clearance",false]]){
  const shape=structuredClone(standard);
+ if(name==="manual PCB reduced"){
+   shape.electronics.controller.x+=.2;shape.dimensions.gap+=5;shape.dimensions.key+=1;
+ }
  const initial=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,{});
  const h=initial.halves.find(h=>h.side==="right");
  const key=name.includes("PCB")?"pcb":"case",poly=key==="case"?h.innerOutline:h.pcbOutline;
- const scale=name==="manual PCB"?1:name==="manual PCB clearance"?1.1:valid?1.001:.5;
+ const scale=name==="manual PCB reduced"?.999:name==="manual PCB"?1:name==="manual PCB clearance"?1.1:valid?1.001:.5;
  const resize=(points,s)=>{const x=points.reduce((n,p)=>n+p[0],0)/points.length,y=points.reduce((n,p)=>n+p[1],0)/points.length;return points.map(([u,v])=>[x+(u-x)*s,y+(v-y)*s])};
- shape.outlines=S.manualOutlines({[key]:resize(poly,scale)});
+ shape.outlines=S.manualOutlines({[key]:resize(poly,scale),...(name==="manual PCB reduced"?{case:resize(h.innerOutline,1.001)}:{})});
  const model=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,shape.outlines);
  if(key==="case"&&JSON.stringify(model.halves.find(h=>h.side==="right").innerOutline)!==JSON.stringify(shape.outlines.case))throw Error("manual case not shown");
  results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline}))});
