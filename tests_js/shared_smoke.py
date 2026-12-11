@@ -45,7 +45,8 @@ try{importShape({...next,electronics:null});throw Error("invalid file accepted")
 if(JSON.stringify(before)!==JSON.stringify(snapshot()))throw Error("invalid import modified state");
 change(()=>{const p=data.parts[0];p.x+=.5;M.sync(data.parts,[p.id],axis,p.side)});
 if(data.name!=="edited design"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D import");
-$("saveVariant").click();
+// Seed an old saved variant to verify migration without creating new ones in the UI.
+const raw=JSON.parse(localStorage.getItem(storageKey));raw.variants["edited design"]=snapshot();localStorage.setItem(storageKey,JSON.stringify(raw));
 """),
     ("3d", three, """
 if(data.name!=="edited design"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D to 3D");

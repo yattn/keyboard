@@ -58,8 +58,6 @@ try {
  $("fitLeft").click();$("touchBox").click();const b=point("L_C0_R2"),c=point("L_C1_R2");
  fire("pointerdown",1,b.x-3,Math.min(b.y,c.y)-3);fire("pointermove",1,c.x+3,Math.max(b.y,c.y)+3);fire("pointerup",1,c.x+3,Math.max(b.y,c.y)+3);
  check(selected.has("L_C0_R2")&&selected.has("L_C1_R2"),"range select");
- $("home").click();const count=data.parts.length;check(!$("placement").hidden,"cancel placement");
- $("cancelTool").click();check(!tool&&data.parts.length===count,"cancel placement no edit");
  $("fitRight").click();tap("R_BALL");check(act().id==="R_BALL","right focus and ball selection");
  check(!document.querySelector('[data-prop="diameter"]')&&!document.querySelector('[data-prop="width"]').disabled,"fixed ball, envelope enabled");
  check(getComputedStyle(document.querySelector('[data-prop="angle"]').closest("label")).display==="none","irrelevant props hidden");

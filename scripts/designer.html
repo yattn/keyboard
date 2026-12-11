@@ -30,9 +30,7 @@ __EDITOR_CSS__
 #scene .part.selected .outline { stroke: var(--accent); stroke-width: 1.05; }
 #scene .part.invalid .outline { stroke: #ff5252; stroke-width: 1.15; }
 #scene .handle { cursor: crosshair; }
-#scene .guide { cursor: pointer; }
 .touch-tools, .touch-hint { display: none; }
-.placement { display: flex; flex: 1 0 100%; gap: 8px; align-items: center; color: #ffbc7e; }
 #notice { flex: 1 0 100%; overflow-wrap: anywhere; }
 #notice:empty { display: none; }
 #status { overflow-wrap: anywhere; }
@@ -78,7 +76,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
 .list button.bad { border-color: #ff5252; }
 .ruler-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
 #ruler { display: block; }
-.print-only { display: none; }
 
 @media (any-pointer: coarse), (max-width: 800px) {
   .touch-tools { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 5px; }
@@ -117,17 +114,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
   .editor-stage .zoom button { min-width: 32px; padding-inline: 5px; }
   #zoomText { min-width: 34px; }
 }
-@media print {
-  @page { size: A4 portrait; margin: 10mm; }
-  :root { color-scheme: light; background: #fff; color: #000; }
-  body { min-width: 0; background: #fff; color: #000; }
-  .header, .workspace { display: none !important; }
-  .print-only { display: block; }
-  .print-page { break-after: page; color: #000; }
-  .print-page:last-child { break-after: auto; }
-  .print-page svg { display: block; max-width: none; max-height: none; }
-  .print-page p { margin: 6px 0; font-size: 10pt; }
-}
+
 #studio-tabs { flex-wrap: wrap; }
 #studio-canvas, #studio-guides { position:absolute; inset:0; width:100%; height:100%; }
 #studio-canvas { touch-action:none; cursor:grab; }
@@ -183,10 +170,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
             <button id="touchBox" aria-pressed="false">範囲選択</button>
           </div>
           <button id="touchMulti" aria-pressed="false">複数</button>
-        </div>
-        <div class="placement" id="placement" hidden>
-          <span id="placementLabel" role="status"></span>
-          <button id="cancelTool" type="button">取消</button>
         </div>
       </div>
       <div id="canvas" tabindex="0" aria-label="配列編集領域">
@@ -297,7 +280,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <label class="field">キーサイズ <select data-prop="cap" id="cap"></select></label>
         <label class="field"><span id="widthLabel">幅</span><span class="measure"><input data-prop="width" type="number" min="1" max="200" step=".5"><span class="units">mm</span></span></label>
         <button id="applyProps" class="primary">変更を反映</button>
-        <label class="field">グループ <input data-prop="group" type="text" maxlength="64"></label>
         <details>
           <summary>選択範囲を一括調整</summary>
           <div class="stack">
@@ -308,7 +290,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
             <button id="stretch">中心間隔を拡縮</button>
             <label class="field">間隔 mm <input id="pitch" type="number" min="1" max="200" step=".05" value="19.05"></label>
             <div class="inline"><button id="pitchX">横等間隔</button><button id="pitchY">縦等間隔</button></div>
-            <div class="inline"><button id="alignX">X整列</button><button id="alignY">Y整列</button></div>
           </div>
         </details>
       </div>
@@ -322,44 +303,28 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <summary>配列設定</summary>
       <div class="stack">
         <label class="field">スナップ <select id="snap"><option value=".5">0.5 mm</option><option value=".1">0.1 mm</option><option value="1">1 mm</option><option value="0">なし</option></select></label>
-        <label class="field">ゴースト <select id="ghost"><option value="">なし</option><option value="initial">初期配置</option></select></label>
       </div>
     </details>
     <details class="panel" id="fileTools">
-      <summary>案の管理</summary>
+      <summary>設計名・旧保存案</summary>
       <div class="stack">
         <label class="stack">案名 <input type="text" id="name" maxlength="100" value="無題の設計"></label>
-        <button id="saveVariant">案を記録</button>
-        <select id="variants" aria-label="保存した案"><option value="">保存案を選択</option></select>
-        <div class="inline"><button id="restoreVariant">復元</button><button id="deleteVariant" class="danger">消去</button></div>
-      </div>
-    </details>
-    <details class="panel">
-      <summary>手のガイド</summary>
-      <div class="stack">
-        <label class="field">側 <select id="guideSide"><option value="left">左</option><option value="right">右</option></select></label>
-        <label class="field">指 <select id="guideName"><option>小指</option><option>薬指</option><option>中指</option><option>人差し指</option><option>親指</option><option>手のひら</option></select></label>
-        <label class="field">半径 <span class="measure"><input id="guideRadius" type="number" min="0" max="200" step=".5" value="25"><span class="units">mm</span></span></label>
-        <button id="home">基準位置を置く</button>
-        <button id="reach">可動範囲を置く</button>
-        <select id="guideList" aria-label="ガイド一覧"><option value="">ガイドを選択</option></select>
-        <button id="deleteGuide">選択ガイド削除</button>
-        <label class="check"><input type="checkbox" id="showGuides" checked>ガイド表示</label>
+        <div class="stack" id="legacyVariants" hidden>
+          <p class="hint">旧保存案を復元し、JSON保存で退避できます。</p>
+          <select id="variants" aria-label="旧保存案"><option value="">旧保存案を選択</option></select>
+          <button id="restoreVariant">旧保存案を復元</button>
+        </div>
       </div>
     </details>
     <details class="panel" id="printTools">
-      <summary>実寸・印刷</summary>
+      <summary>実寸校正</summary>
       <div class="stack">
         <label class="stack">ズーム <input id="zoom" type="range" min=".1" max="5" step=".05" value="1"></label>
-        <label class="stack">画面プロファイル <select id="profiles"><option value="">選択</option></select></label>
-        <label class="stack">名前 <input type="text" id="profileName" maxlength="64" value="Monitor"></label>
-        <div class="inline"><button id="profileSave">記録</button><button id="profileLoad">切替</button><button id="profileDelete" class="danger">削除</button></div>
         <label class="field">px/mm <input id="cal" type="number" min=".5" max="30" step=".01"></label>
         <p class="hint">下の100 mmの線を実物の定規で測って補正します。</p>
         <div class="ruler-scroll"><svg id="ruler" xmlns="http://www.w3.org/2000/svg"></svg></div>
         <label class="field">実測 <span class="measure"><input id="measured" type="number" min="1" step=".1" value="100"><span class="units">mm</span></span></label>
         <button id="calibrate">実測から補正</button>
-        <button id="print">A4で実寸印刷</button>
       </div>
     </details>
     <details class="panel">
@@ -368,7 +333,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
     </details>
   </aside>
 </main>
-<div id="printArea" class="print-only"></div>
 <script id="design-data" type="application/json">__DESIGN_DATA__</script>
 <script>__MODEL_JS__</script>
 <script>__SHAPE_JS__</script>

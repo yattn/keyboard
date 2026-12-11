@@ -50,7 +50,7 @@ function sync(parts,ids,axis,activeSide) {
     const q=counterpart(parts,p);
     if(!q||set.has(q.id)&&p.side!==activeSide)continue;
     Object.assign(q,{x:round(axis-p.x),y:p.y,angle:angle(-p.angle),width:p.width,height:p.height,
-      cap:p.cap,row:p.row,column:p.column,group:p.group});
+      cap:p.cap});
   }
 }
 function move(parts,ids,dx,dy) {

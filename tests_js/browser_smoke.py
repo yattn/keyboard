@@ -51,10 +51,8 @@ try {
   const invalid=snapshot();invalid.candidate.parts.pop();
   let rejected=false;try{importShape(invalid)}catch{rejected=true}
   check(rejected&&data.parts.length===44,"reject missing ball");
-  let printing=false;
-  window.print=()=>{printing=true};
-  $("print").click();
-  check(printing && $("printArea").querySelectorAll(".print-page svg").length===2,"two print pages");
+  for(const id of ["print","printArea","ghost","profiles","home","reach","saveVariant","deleteVariant","alignX","alignY"])check(!$(id),"removed control "+id);
+  check($("legacyVariants").hidden,"no legacy variants");
   const legacy=M.clone(base);legacy.revision=boot.compatible_revisions[0];
   const updated=M.upgradeRevision(legacy,base,cat,boot.compatible_revisions,axis);
   check(updated.revision===base.revision&&JSON.stringify(updated.parts)===JSON.stringify(legacy.parts),"legacy revision");

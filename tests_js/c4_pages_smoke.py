@@ -24,9 +24,6 @@ assert not (pages/"cad-viewer.js").exists()
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
-window.print = () => {};
-$("print").click();
-check(document.querySelectorAll("#printArea [data-case-side]").length === 2, "print outlines");
 const original = snapshot();
 change(() => {const p=data.parts[0];p.y += .2;M.sync(data.parts,[p.id],axis,p.side)});
 check(document.querySelectorAll("#drawing [data-case-side]").length===2, "edited outline present");
