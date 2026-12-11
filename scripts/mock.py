@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 import trimesh
 from shapely import constrained_delaunay_triangles
-from shapely.affinity import rotate, scale, translate
-from shapely.geometry import box, MultiPoint, Polygon
+from shapely.affinity import rotate, translate
+from shapely.geometry import box, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
@@ -35,10 +35,6 @@ def rect(p, w, h):
 def circle(p, r, n=N):
     return Polygon([(p["x"] + r*math.cos(2*math.pi*i/n),
                      -p["y"] + r*math.sin(2*math.pi*i/n)) for i in range(n)])
-
-
-def footprint(p):
-    return circle(p, p["width"]/2, 64) if p["kind"] == "ball" else rect(p, p["width"], p["height"])
 
 
 # Each planar face is triangulated with its hole boundaries intact.
@@ -124,27 +120,10 @@ class Mock:
         # bounds all radii above the lip; the cone must be outside that tangent.
         require(slope >= (self.ball_z-self.seat_z)/self.seat and slope <= 1,
                 "ball cone would intersect sphere or exceed 45 degree print slope")
-        # Use the integrated CAD outline when its margin constraints are met.
-        if d["side"] == d["front"] == d["back"] and d["side"] > (case["mechanical_trial"]["wall_mm"]+case["mechanical_trial"]["pcb_edge_clearance_mm"]):
-            parts, _ = validate_shape(data, design)
-            e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
-            plan = case_plan(parts, self.axis, d, e, case)
-            outer = plan["outer"]
-            self.outlines = {"right": outer, "left": mirror(outer, self.axis)}
-            return
-        rad = min(4, d["side"], (d["front"]+d["back"])/2)
-        centers = [(d["side"]-rad, d["back"]-rad), (-d["side"]+rad, d["back"]-rad),
-                   (-d["side"]+rad, -d["front"]+rad), (d["side"]-rad, -d["front"]+rad)]
-        offsets = [(x+rad*math.cos((q+i/5)*math.pi/2), y+rad*math.sin((q+i/5)*math.pi/2))
-                   for q, (x, y) in enumerate(centers) for i in range(6)]
-        base = unary_union([footprint(p) if p["side"] == "left" else self.mirror(footprint(p))
-                            for p in self.parts]).convex_hull
-        outer = MultiPoint([(x+u, y+v) for x, y in list(base.exterior.coords)[:-1]
-                            for u, v in offsets]).convex_hull
-        self.outlines = {"left": orient(outer, 1), "right": orient(self.mirror(outer), 1)}
-
-    def mirror(self, g):
-        return translate(scale(g, xfact=-1, yfact=1, origin=(0, 0)), self.axis, 0)
+        parts, _ = validate_shape(data, design)
+        e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
+        outer = case_plan(parts, self.axis, d, e, case)["outer"]
+        self.outlines = {"right": outer, "left": mirror(outer, self.axis)}
 
     def shell(self, side):
         o = self.outlines[side]
@@ -203,8 +182,7 @@ def generate(data, out, profile="standard"):
         check(loaded, model.limits)
         require(np.allclose(mesh.extents, loaded.extents, atol=.001), "STL extent mismatch")
         stats[name] = {"size_mm": mesh.extents.round(3).tolist(),
-                       "volume_mm3": round(float(mesh.volume), 3),
-                       "estimated_g_at_1_30": round(float(mesh.volume)*.0013, 2)}
+                       "volume_mm3": round(float(mesh.volume), 3)}
     (out/"keyboard-shape.json").write_text(json.dumps(data, indent=2)+"\n", encoding="utf-8")
     (out/"report.json").write_text(json.dumps({
         "parts": stats, "outer_xy_mm": {side: [[x,-y] for x,y in poly.exterior.coords[:-1]] for side,poly in model.outlines.items()},
@@ -214,7 +192,6 @@ def generate(data, out, profile="standard"):
         "mx_cutout_mm": model.cut, "deck_mm": model.t, "wall_mm": model.wall,
         "profile": model.profile,
         "total_volume_mm3": round(sum(mesh.volume for mesh in meshes.values()), 3),
-        "total_estimated_g_at_1_30": round(sum(mesh.volume for mesh in meshes.values())*.0013, 2),
     }, indent=2)+"\n", encoding="utf-8")
     (out/"README.txt").write_text((ROOT/"docs/print-mock.md").read_text(encoding="utf-8"), encoding="utf-8")
     print(json.dumps(stats, indent=2))

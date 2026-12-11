@@ -23,6 +23,8 @@ class PrintMockTests(unittest.TestCase):
             report = json.loads((out/"report.json").read_text())
             self.assertEqual(json.loads((out/"keyboard-shape.json").read_text()), self.data)
             self.assertEqual(set(report["parts"]), {"shell-left", "shell-right"})
+            self.assertNotIn("total_estimated_g_at_1_30", report)
+            self.assertTrue(all("estimated_g_at_1_30" not in part for part in report["parts"].values()))
             self.assertAlmostEqual(report["ball_bottom_mm"], self.data["dimensions"]["height"]+self.data["dimensions"]["exposure"]-40)
             self.assertEqual(report["ball_mouth_mm"], 41.5)
             for name in report["parts"]:
@@ -45,6 +47,12 @@ class PrintMockTests(unittest.TestCase):
         data["electronics"]["battery"]["x"] += 4
         self.assertLessEqual(Mock(data).outlines["right"].area, baseline.outlines["right"].area+1e-6)
         data["electronics"]["battery"]["x"] = -1000
+        with self.assertRaises(ValueError):
+            Mock(data)
+
+    def test_reject_nonintegrated_outline(self):
+        data = copy.deepcopy(self.data)
+        data["dimensions"]["front"] += 1
         with self.assertRaises(ValueError):
             Mock(data)
 

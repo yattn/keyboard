@@ -67,7 +67,7 @@ function createStudioView(boot, edit) {
   const electronicsFields = $("electronics-fields");
   for (const [key,lo,hi,label] of [
     ["x",-1000,1000,"右 X mm"],["y",-1000,1000,"右 Y mm"],
-    ["angle",-360,360,"角度 °"],["header_gap",.5,8,"コンスルー mm"]
+    ["angle",-360,360,"角度 °"]
   ]) {
     const input=document.createElement("input");
     input.type="number";input.min=lo;input.max=hi;input.step=".1";
