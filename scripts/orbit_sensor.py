@@ -12,7 +12,7 @@ from scripts.orbit_support import geometry, seats, seat_post, seat_coupon, coupo
 from scripts.plate import check_solid, save, settings
 
 
-def holder_parts(web):
+def holder_parts(data):
     """Shared blank and stepped clearances in the optical coordinate system."""
     # x: cross-slot, y: insertion, z: optical axis. Both insertion ends open.
     # Common reference recesses: 2.8mm, 2.5mm, 7.8mm, aperture 5x12mm.
@@ -22,11 +22,12 @@ def holder_parts(web):
 
     # Module is 14x8 mm. The 12mm aperture plus one web at each end
     # determines length; the fit-tested cross-section is unchanged.
-    half = 6 + web
-    return block(-7, 8.2, -half, half, 0, 7.7), (
+    aperture = data["sensor_aperture_length_mm"]/2
+    half = aperture + data["min_web_mm"]
+    return block(-7, 8.2, -half, half, 0, data["sensor_holder_depth_mm"]), (
         block(-8, 6.7, -half-1, half+1, 1.2, 4.0),
         block(-3.9, 3.9, -half-1, half+1, 4.0, 6.5),
-        block(-2.5, 2.5, -6, 6, 6.5, 8.7),
+        block(-2.5, 2.5, -aperture, aperture, 6.5, data["sensor_holder_depth_mm"]+1),
     )
 
 
@@ -40,7 +41,7 @@ def integrated_holder(data, g, s):
     a = radians(angle)
     radius = g["radius"]
     distance = radius + gap
-    blank, cuts = holder_parts(data["min_web_mm"])
+    blank, cuts = holder_parts(data)
     local = blank.bounding_box()
     thickness = local.size.Z
     zc = g["ball_center_z"]
@@ -48,7 +49,8 @@ def integrated_holder(data, g, s):
              * Rot(Z=-90) * Rot(X=angle) * Pos(0, 0, -thickness))
     blank = place * blank
     bb = blank.bounding_box()
-    if bb.min.Z < floor+.5-1e-6 or bb.max.Z > g["case_height"]-.5+1e-6:
+    clearance = data["sensor_vertical_clearance_mm"]
+    if bb.min.Z < floor+clearance-1e-6 or bb.max.Z > g["case_height"]-clearance+1e-6:
         raise ValueError("sensor holder exceeds provisional case clearance")
 
     # Support the inclined underside all the way to the common floor; 0.2mm

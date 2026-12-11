@@ -30,7 +30,16 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     }
     return result;
   }
-  let seen=null, blocked=false, unreadable=Object.create(null);
+  let seen=null, blocked=false, unreadable=Object.create(null),legacyUnreadable=false;
+  function backup(){
+    const result=Object.create(null);
+    for(const revision of [base.revision,...compatible])
+      for(const prefix of ["keyboard-project-v1:","keyboard-shape-v1:","keyboard-designer-v2:"]){
+        const key=prefix+revision,value=storage.getItem(key);
+        if(value!==null)result[key]=value;
+      }
+    return result;
+  }
   function parse(raw) {
     const saved=JSON.parse(raw);
     const draft=read(saved.draft);
@@ -59,7 +68,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       function legacy(prefix,decode) {
         for(const revision of [base.revision,...compatible]){
           const raw=storage.getItem(prefix+revision);
-          if(raw!==null)try{return decode(JSON.parse(raw))}catch{}
+          if(raw!==null)try{return decode(JSON.parse(raw))}catch{legacyUnreadable=true}
         }
         return null;
       }
@@ -76,6 +85,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
         }else result.notice="旧保存案を共通形式に移行しました。";
         save(result.draft,result.variants);
       }
+      if(legacyUnreadable)result.notice+=(result.notice?" ":"")+"読めない旧保存案は変更せず保持しています。";
       return result;
     } catch(error) {
       blocked=true;
@@ -83,7 +93,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       return result;
     }
   }
-  return {key,defaults,read,shape,open,save};
+  return {key,defaults,read,shape,open,save,backup,needsBackup:()=>blocked||legacyUnreadable||Object.keys(unreadable).length>0};
 }
 const api={create};
 if(typeof module==="undefined")root.ShapeState=api;else module.exports=api;

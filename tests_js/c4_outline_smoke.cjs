@@ -108,6 +108,8 @@ cases.push(["controller 190 degrees", {angle:190}, {}, true],
            ["wide margin", {}, {}, true, 7],
            ["edited PALM", {}, {}, true, null, 2],
            ["wall change", {}, {}, true, null, null, 2.1]);
+const low=S.previewModel(boot,standard.candidate,{...standard.dimensions,height:18},standard.electronics,{});
+if(!low.warnings.some(w=>w.includes("センサー保持部")))throw Error("sensor height warning missing");
 const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]) => {
   const shape = structuredClone(standard);
   if (wall != null) shape.dimensions.wall=wall;

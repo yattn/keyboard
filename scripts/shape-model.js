@@ -243,6 +243,14 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   if(orbit){
     if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
     if(raw.ball&&raw.ballBottom<=orbit.sensor_case_floor_mm)warnings.push("球がケース底面に干渉");
+    if(raw.ball&&orbit.sensor_holder_depth_mm!==undefined){
+      const a=radians(orbit.sensor_tilt_deg),r=raw.ball.diameter/2,zc=raw.ballBottom+r;
+      const distance=r+orbit.sensor_roof_gap_mm,half=orbit.sensor_aperture_length_mm/2+orbit.min_web_mm;
+      const low=zc-(distance+orbit.sensor_holder_depth_mm)*Math.cos(a)-half*Math.sin(a);
+      const high=zc-distance*Math.cos(a)+half*Math.sin(a),clearance=orbit.sensor_vertical_clearance_mm;
+      if(low<orbit.sensor_case_floor_mm+clearance-1e-6||high>dims.height-clearance+1e-6)
+        warnings.push("センサー保持部の上下離隔が不足");
+    }
     if(dims.side<=minimumMargin)warnings.push(`外周余白は${minimumMargin}mm超が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
     const {rows,columns}=boot.matrix_candidate;

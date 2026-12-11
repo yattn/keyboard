@@ -154,6 +154,7 @@ test("incompatible saved draft is preserved without overwrite",()=>{
  const raw=JSON.stringify({draft,variants:{}});mem.setItem(a.key,raw);
  const recovered=a.open();assert.ok(recovered.notice);assert.equal(recovered.draft.candidate.parts.length,44);
  assert.throws(()=>a.save(recovered.draft,{}));assert.equal(mem.getItem(a.key),raw);
+ assert.ok(a.needsBackup());assert.equal(a.backup()[a.key],raw);
 });
 
 test("manual outline round trip preserves vertices and resets to automatic",()=>{
@@ -169,4 +170,10 @@ test("manual outline round trip preserves vertices and resets to automatic",()=>
  const b={...boot,cad_outlines:{left:[[0,0]],right:[[1,0]]},default_outlines:edited.outlines};
  assert.equal(S.cadOutlines(b,c.candidate,c.dimensions,c.electronics,edited.outlines),b.cad_outlines);
  assert.equal(S.cadOutlines(b,c.candidate,c.dimensions,c.electronics,{}),null);
+});
+
+test("invalid legacy browser state can be exported unchanged",()=>{
+ const mem=storage(),key="keyboard-shape-v1:"+c.candidate.revision;
+ mem.setItem(key,"not json");const a=P.create(boot,mem),opened=a.open();
+ assert.ok(opened.notice);assert.ok(a.needsBackup());assert.equal(a.backup()[key],"not json");
 });

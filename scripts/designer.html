@@ -321,6 +321,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <summary>設計名・旧保存案</summary>
       <div class="stack">
         <label class="stack">案名 <input type="text" id="name" maxlength="100" value="無題の設計"></label>
+        <button id="backupStorage" type="button" hidden>旧ブラウザ保存データを退避</button>
         <div class="stack" id="legacyVariants" hidden>
           <p class="hint">旧保存案を復元し、JSON保存で退避できます。</p>
           <select id="variants" aria-label="旧保存案"><option value="">旧保存案を選択</option></select>

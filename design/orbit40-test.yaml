@@ -12,3 +12,6 @@ min_web_mm: 1
 sensor_tilt_deg: 58.5 # 床・上面の離隔を確保
 sensor_roof_gap_mm: 2 # 保持部天面と球面の距離（光学距離ではない）
 sensor_case_floor_mm: 1.2
+sensor_aperture_length_mm: 12
+sensor_holder_depth_mm: 7.7
+sensor_vertical_clearance_mm: 0.5

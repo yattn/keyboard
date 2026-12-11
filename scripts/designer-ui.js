@@ -75,9 +75,14 @@ function select(id,shift=false){
  for(const x of ids){if(remove)selected.delete(x);else selected.add(x)}
  active=selected.has(id)?id:[...selected][0]||null;dirty.clear();
 }
+function downloadJSON(value,name){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+"\n"],{type:"application/json"}));
+ const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function showSavedVariants(){
  const names=Object.keys(variants).sort();
  $("legacyVariants").hidden=!names.length;
+ $("backupStorage").hidden=!project.needsBackup();
  for(const name of names)option($("variants"),"v:"+name,name);
 }
 function bounds(side=null){
@@ -401,10 +406,14 @@ on("zoomOut",()=>setZoom(data.view.zoom/1.25));on("zoomIn",()=>setZoom(data.view
 on("actual",()=>{world=bounds();setZoom(1);canvas.scrollLeft=0;canvas.scrollTop=0;draw()});
 $("cal").onchange=()=>change(()=>{data.view.px_per_mm=finite("cal",.5,30);updateSize()});
 on("calibrate",()=>change(()=>{data.view.px_per_mm=M.round(data.view.px_per_mm*100/finite("measured",1,1000));updateSize()}));
+on("backupStorage",()=>{
+ try{downloadJSON(project.backup(),"keyboard-browser-backup.json");notice("旧ブラウザ保存データを退避しました。元の保存内容は変更していません。")}
+ catch(e){notice("退避失敗: "+e.message)}
+});
 on("save",()=>{
  const out=M.clone(data);out.name=$("name").value.trim()||"無題の設計";
  try{M.shapeCheck(out,base,cat,axis)}catch(e){notice(e.message);return}
- const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot(out),null,2)+"\n"],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="keyboard-shape.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ downloadJSON(snapshot(out),"keyboard-shape.json");
  notice("JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
 });
 on("load",()=>$("file").click());
