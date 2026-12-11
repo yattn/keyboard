@@ -194,3 +194,12 @@ test("obsolete guide/group fields are consumed only at import",()=>{
  old.dimensions={...dims,side:margin,front:margin,back:margin};
  assert.deepEqual(a.read(old),a.read(c));
 });
+
+test("unreadable legacy variants remain exportable after migration and reload",()=>{
+ const mem=storage(),key="keyboard-designer-v2:"+c.candidate.revision;
+ const raw=JSON.stringify({draft:c.candidate,variants:{invalid:{version:999}}});
+ mem.setItem(key,raw);
+ const a=P.create(boot,mem),opened=a.open();
+ assert.ok(opened.notice.includes("読めない"));assert.ok(a.needsBackup());assert.equal(a.backup()[key],raw);
+ const b=P.create(boot,mem);b.open();assert.ok(b.needsBackup());assert.equal(b.backup()[key],raw);
+});

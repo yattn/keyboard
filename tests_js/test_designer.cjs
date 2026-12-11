@@ -67,3 +67,9 @@ test("fixed topology is enforced even with a corrupted baseline",()=>{
  const d=M.clone(base);const pair=d.parts[0].pair;d.parts=d.parts.filter(p=>p.pair!==pair);
  assert.throws(()=>M.shapeCheck(d,d,cat,axis));
 });
+
+test("same-side grid completeness cannot hide mismatched mirror rows",()=>{
+ const d=M.clone(base),a=d.parts.find(p=>p.id==="R_C0_R1"),b=d.parts.find(p=>p.id==="R_C0_R2");
+ [a.row,b.row]=[b.row,a.row];
+ assert.throws(()=>M.shapeCheck(d,d,cat,axis));
+});

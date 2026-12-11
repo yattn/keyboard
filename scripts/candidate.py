@@ -123,7 +123,7 @@ def validate_candidate(data, design):
     if diameter != 40:
         raise ValueError("trackball diameter must be 40 mm")
     pairs = [p["pair"] for p in raw if p["pair"] is not None]
-    if any(not isinstance(pair, str) for pair in pairs) or len(set(pairs)) != 21 or any(
+    if any(not isinstance(pair, str) or not pair for pair in pairs) or len(pairs) != 42 or len(set(pairs)) != 21 or any(
             sum(p["pair"] == pair and p["side"] == side for p in raw) != 1
             for pair in set(pairs) for side in ("left", "right")):
         raise ValueError("invalid fixed mirror pairs")
@@ -133,11 +133,13 @@ def validate_candidate(data, design):
     axis = read_yaml(design / "case.yaml")["mirror_axis_mm"]
     by_pair = {p["pair"]: p for p in raw if p["side"] == "right" and p["pair"] is not None}
     for p in raw:
+        if p["pair"] is None and not (p["kind"] == "ball" or p["side"] == "left" and p["kind"] == "thumb") or p["kind"] == "ball" and p["pair"] is not None:
+            raise ValueError("invalid unpaired part")
         if p["side"] == "left" and p["pair"] is not None:
             q = by_pair[p["pair"]]
             if (abs(p["x"]+q["x"]-axis) > .0001 or abs(p["y"]-q["y"]) > .0001
                     or abs((p["angle"]+q["angle"]+180) % 360-180) > .0001
-                    or any(p[k] != q[k] for k in ("cap", "width", "height"))):
+                    or any(p[k] != q[k] for k in ("kind", "row", "column", "cap", "width", "height"))):
                 raise ValueError("invalid mirrored layout")
     ball = next(p for p in raw if p["kind"] == "ball")
     if any(p["side"] == "right" and p["kind"] == "thumb" and p["x"] >= ball["x"] for p in raw):
@@ -185,7 +187,7 @@ def shape_dimensions(raw, design):
     raw = {"wall": 2, "left_rotation": 0, "right_rotation": 0, **raw}
     legacy = ("side", "front", "back")
     if any(k in raw for k in legacy):
-        values = [bounded(raw.get(k), k, 1, 20) for k in legacy]
+        values = [bounded(raw.get(k), k, *SHAPE_BOUNDS["margin"][:2]) for k in legacy]
         if not values[0] == values[1] == values[2] or ("margin" in raw and raw["margin"] != values[0]):
             raise ValueError("equal outer margins required")
         raw["margin"] = values[0]

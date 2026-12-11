@@ -26,7 +26,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
   function readVariants(raw, fallback) {
     const result=Object.create(null);
     for(const [name,value] of Object.entries(raw||{})) {
-      try {result[name]=read(value,fallback)} catch { /* old invalid variants remain in their original storage */ }
+      try {result[name]=read(value,fallback)} catch { legacyUnreadable=true; /* retain original storage */ }
     }
     return result;
   }
@@ -93,7 +93,12 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       return result;
     }
   }
-  return {key,defaults,read,shape,open,save,backup,needsBackup:()=>blocked||legacyUnreadable||Object.keys(unreadable).length>0};
+  function needsBackup(){
+    if(blocked||legacyUnreadable||Object.keys(unreadable).length)return true;
+    // Old storage remains available for export after the first migration/reload.
+    try{return Object.keys(backup()).some(k=>k!==key)}catch{return false}
+  }
+  return {key,defaults,read,shape,open,save,backup,needsBackup};
 }
 const api={create};
 if(typeof module==="undefined")root.ShapeState=api;else module.exports=api;

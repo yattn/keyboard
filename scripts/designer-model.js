@@ -107,10 +107,11 @@ function shapeCheck(data,base,cat,axis){
   const pairs=data.parts.filter(p=>p.pair!==null);
   if(pairs.some(p=>typeof p.pair!=="string"||!p.pair)||new Set(pairs.map(p=>p.pair)).size!==21||
     pairs.some(p=>pairs.filter(q=>q.pair===p.pair&&q.side===p.side).length!==1)||pairs.length!==42)throw Error("固定鏡映ペアに反しています");
+  if(data.parts.some(p=>p.pair===null?!(p.kind==="ball"||p.side==="left"&&p.kind==="thumb"):p.kind==="ball"))throw Error("不正な独立部品");
   for(const p of data.parts.filter(p=>p.side==="left"&&p.pair)){
     const q=counterpart(data.parts,p);
     if(!q||Math.abs(p.x+q.x-axis)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||
-      p.cap!==q.cap||p.width!==q.width||p.height!==q.height)throw Error("左右鏡映に反しています");
+      ["kind","row","column","cap","width","height"].some(k=>p[k]!==q[k]))throw Error("左右鏡映に反しています");
   }
   const ball=data.parts.find(p=>p.kind==="ball");
   if(data.parts.some(p=>p.side==="right"&&p.kind==="thumb"&&p.x>=ball.x))throw Error("右親指はキー・キー・球の順に配置してください");

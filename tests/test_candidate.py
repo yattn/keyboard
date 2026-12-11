@@ -1,6 +1,7 @@
 import copy
 import json
 import tempfile
+import shutil
 import unittest
 from pathlib import Path
 
@@ -36,6 +37,18 @@ class CandidateTests(unittest.TestCase):
             self.assertAlmostEqual(p["x"]+q["x"], axis, places=3)
             self.assertAlmostEqual(p["y"], q["y"], places=3)
             self.assertAlmostEqual(p["angle"], -q["angle"], places=3)
+
+    def test_corrupted_standard_mirror_grid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            design = Path(tmp)/"design"
+            shutil.copytree(self.design, design)
+            data = default_shape(self.design)
+            a, b = (next(p for p in data["candidate"]["parts"] if p["id"] == ident)
+                    for ident in ("R_C0_R1", "R_C0_R2"))
+            a["row"], b["row"] = b["row"], a["row"]
+            (design/"keyboard-shape.json").write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "mirrored layout"):
+                validate_candidate(data["candidate"], design)
 
     def test_thumb_mirror_pairs(self):
         by_id = {p["id"]: p for p in self.data["parts"]}
