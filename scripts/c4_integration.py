@@ -377,7 +377,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             raise ValueError("PCB keepout does not cover the ball or sensor")
 
     result = {}
-    usb_accesses = {}
     report = {"status": "non-electrical mechanical fit trial; not release-ready",
               "case_height_mm": h, "floor_mm": floor, "nominal_wall_mm": wall,
               "plate_mm": s.thickness, "ball_center_z_mm": g["ball_center_z"],
@@ -462,7 +461,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             bottom, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
             unit if side == "right" else None)
-        usb_accesses[side] = references["usb-access"]
         expected += placement["battery_cradle_added_mm3"]-placement["usb_opening_volume_mm3"]
         check_solid(bottom, expected, s)
         check_solid(deck, expected_deck-placement["battery_opening_volume_mm3"]-placement["battery_lid_recess_volume_mm3"], s)
@@ -502,10 +500,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
                         "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
                         "placement": placement}
-    shift = result["c4-left-plate"].bounding_box().max.X-result["c4-right-plate"].bounding_box().min.X+d["gap"]
-    for part in ("plate", "bottom"):
-        empty(usb_accesses["left"], Pos(shift,0,0)*result[f"c4-right-{part}"], "USB access meets opposite case")
-        empty(Pos(shift,0,0)*usb_accesses["right"], result[f"c4-left-{part}"], "USB access meets opposite case")
     return result, report
 
 

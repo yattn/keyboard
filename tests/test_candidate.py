@@ -16,6 +16,12 @@ class CandidateTests(unittest.TestCase):
     def test_standard_geometry(self):
         parts, diameter = validate_candidate(self.data, self.design)
         self.assertEqual((len(parts), diameter), (44, 40))
+        for side, count in (("left", 3), ("right", 2)):
+            raw = [p for p in self.data["parts"] if p["side"] == side]
+            self.assertEqual({(p["row"], p["column"]) for p in raw if p["kind"] == "key"},
+                             {(r, c) for r in range(1, 4) for c in range(6)})
+            self.assertEqual(sum(p["kind"] == "thumb" for p in raw), count)
+            self.assertEqual(sum(p["kind"] == "palm" for p in raw), 1)
         self.assertEqual([sum(p.side == side and p.kind != "ball" for p in parts)
                           for side in ("left", "right")], [22, 21])
         right = sorted((p for p in parts if p.side == "right" and p.kind in ("thumb", "ball")),

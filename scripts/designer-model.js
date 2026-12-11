@@ -96,9 +96,17 @@ function shapeCheck(data,base,cat,axis){
     if(keys(p)){const dims=typeof p.cap==="string"&&cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
     else if(p.cap!==null)throw Error("不正なキーサイズ");
     if(p.kind==="ball"){
-      if(p.diameter!==original.diameter||p.width!==p.height||p.width<p.diameter||p.angle!==0)throw Error("不正なボール径またはホルダー");
+      if(p.diameter!==40||p.diameter!==original.diameter||p.width!==p.height||p.width<p.diameter||p.angle!==0)throw Error("不正なボール径またはホルダー");
     }else if(p.diameter!==null)throw Error("不正なボール径");
   }
+  for(const [side,thumbs,balls] of [["left",3,0],["right",2,1]]){
+    const members=data.parts.filter(p=>p.side===side),grid=members.filter(p=>p.kind==="key");
+    if(grid.length!==18||new Set(grid.map(p=>p.row+":"+p.column)).size!==18||grid.some(p=>![1,2,3].includes(p.row)||![0,1,2,3,4,5].includes(p.column))||
+      [["thumb",thumbs],["palm",1],["ball",balls]].some(([kind,count])=>members.filter(p=>p.kind===kind).length!==count))throw Error("固定3×6配列に反しています");
+  }
+  const pairs=data.parts.filter(p=>p.pair!==null);
+  if(pairs.some(p=>typeof p.pair!=="string"||!p.pair)||new Set(pairs.map(p=>p.pair)).size!==21||
+    pairs.some(p=>pairs.filter(q=>q.pair===p.pair&&q.side===p.side).length!==1)||pairs.length!==42)throw Error("固定鏡映ペアに反しています");
   for(const p of data.parts.filter(p=>p.side==="left"&&p.pair)){
     const q=counterpart(data.parts,p);
     if(!q||Math.abs(p.x+q.x-axis)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||

@@ -103,7 +103,8 @@ const cases = [
   ]
 ];
 // Also exercise the shared margin calculation and current key-derived front.
-cases.push(["narrow margin", {}, {}, true, 3],
+cases.push(["controller 190 degrees", {angle:190}, {}, true],
+           ["narrow margin", {}, {}, true, 3],
            ["wide margin", {}, {}, true, 7],
            ["edited PALM", {}, {}, true, null, 2],
            ["wall change", {}, {}, true, null, null, 2.1]);
@@ -116,7 +117,7 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]
   Object.assign(shape.electronics.battery, battery);
   const model = S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics);
   return {name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({
-    side:h.side,outer:h.outline,inner:h.innerOutline
+    side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline
   }))};
 });
 // Manual case profile is derived from the automatic inner profile and
@@ -128,8 +129,9 @@ for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual cas
  const key=name.includes("PCB")?"pcb":"case",poly=key==="case"?h.innerOutline:h.pcbOutline;
  const scale=name==="manual PCB"?1:name==="manual PCB clearance"?1.1:valid?1.001:.5;
  const resize=(points,s)=>{const x=points.reduce((n,p)=>n+p[0],0)/points.length,y=points.reduce((n,p)=>n+p[1],0)/points.length;return points.map(([u,v])=>[x+(u-x)*s,y+(v-y)*s])};
- shape.outlines=S.manualOutlines({[key]:resize(poly,scale),...(name==="manual PCB"?{case:resize(h.innerOutline,1.04)}:{})});
+ shape.outlines=S.manualOutlines({[key]:resize(poly,scale)});
  const model=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,shape.outlines);
+ if(key==="case"&&JSON.stringify(model.halves.find(h=>h.side==="right").innerOutline)!==JSON.stringify(shape.outlines.case))throw Error("manual case not shown");
  results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline}))});
 }
 // Draft input and manufacturing gate are separate: overlaps may be saved,

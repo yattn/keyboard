@@ -5,15 +5,15 @@
 const designer = typeof module === "undefined" ? root.DesignerModel : require("./designer-model.js");
 const embedded = typeof module === "undefined" ? JSON.parse(document.getElementById("design-data").textContent) : null;
 const spec = embedded ? embedded.dimension_spec : require("../design/shape-bounds.json");
-const standard = embedded ? embedded.standard_dimensions : require("../design/keyboard-shape.json").dimensions;
-const legacyDefaults = ["wall","left_rotation","right_rotation"];
+// Values in use before these fields existed, not the mutable standard design.
+const legacyDefaults = {wall:2,left_rotation:0,right_rotation:0};
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
 function dimensions(input) {
   const out = {};
   for (const [key, [min, max, label]] of Object.entries(spec)) {
-    const n = legacyDefaults.includes(key)&&!Object.hasOwn(input??{},key)?standard[key]:input?.[key];
+    const n = Object.hasOwn(legacyDefaults,key)&&!Object.hasOwn(input??{},key)?legacyDefaults[key]:input?.[key];
     if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
     out[key] = n;
   }
@@ -273,7 +273,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         if(pcbRequired.some(p=>!inside(p,manual.pcb)))warnings.push("手動PCB外形が必要包絡を含みません");
         if(profile&&manual.pcb.some(p=>profile.some((a,i)=>{
           const v=sub(profile[(i+1)%profile.length],a);
-          return cross(v,sub(p,a))/Math.hypot(...v)<pcbGap-1e-6;
+          return cross(v,sub(p,a))/Math.hypot(...v)<pcbGap*Math.cos(Math.PI/20)-1e-6;
         })))warnings.push("手動PCB外形と内壁の組立余裕が不足");
       }
       pcb=manual.pcb??pcbRequired;
@@ -293,6 +293,9 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
       }
     }
+    // A rejected draft must still depict the geometry the user entered.
+    if(manual.case){inner=manual.case;right=roundOffset(inner,wall);}
+    if(manual.pcb)pcb=manual.pcb;
     if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");
     if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
     if(pcb)pcbOutlines={right:pcb,left:pcb.slice().reverse().map(([x,y])=>[axis-x,y])};

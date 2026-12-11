@@ -49,7 +49,7 @@ def main(path):
         assert plan["minimum_wall_mm"] >= shape["dimensions"]["wall"]*cos(pi/20)-1e-4
         assert {h["side"] for h in item["halves"]} == {"left", "right"}
         for half in item["halves"]:
-            for region in ("outer", "inner", "pcb") if "pcb" in shape.get("outlines", {}) else ("outer", "inner"):
+            for region in ("outer", "inner", "pcb"):
                 expected = plan[region]
                 if half["side"] == "left":
                     expected = mirror(expected, axis)

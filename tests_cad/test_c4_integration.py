@@ -149,7 +149,7 @@ class C4IntegrationTests(unittest.TestCase):
         same = extend_region(base, box(2, -20, 5, -10))
         self.assertTrue(same.equals(base))
         grown = extend_region(base, box(8, -20, 12, -10))
-        self.assertAlmostEqual(grown.area-base.area, 20)
+        self.assertTrue(grown.equals(base.union(box(8, -20, 12, -10)).convex_hull))
         self.assertTrue(grown.covers(base))
         front = extend_region(base, box(8, -90, 12, -79))
         self.assertTrue(front.covers(base))

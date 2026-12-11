@@ -115,6 +115,20 @@ def validate_candidate(data, design):
         p = Part(**{k: item[k] for k in asdict(Part("", "", "", 0, 0, 1, 1))})
         p.check()
         parts.append(p)
+    for side, thumbs, balls in (("left", 3, 0), ("right", 2, 1)):
+        members = [p for p in raw if p["side"] == side]
+        grid = [(p["row"], p["column"]) for p in members if p["kind"] == "key"]
+        if len(grid) != 18 or set(grid) != {(r, c) for r in range(1, 4) for c in range(6)} or any(
+                sum(p["kind"] == kind for p in members) != count
+                for kind, count in (("thumb", thumbs), ("palm", 1), ("ball", balls))):
+            raise ValueError("invalid fixed 3x6 layout")
+    if diameter != 40:
+        raise ValueError("trackball diameter must be 40 mm")
+    pairs = [p["pair"] for p in raw if p["pair"] is not None]
+    if any(not isinstance(pair, str) for pair in pairs) or len(set(pairs)) != 21 or any(
+            sum(p["pair"] == pair and p["side"] == side for p in raw) != 1
+            for pair in set(pairs) for side in ("left", "right")):
+        raise ValueError("invalid fixed mirror pairs")
     for a, b in combinations(parts, 2):
         if a.side == b.side and overlaps(a, b):
             raise ValueError(f"overlap: {a.id} / {b.id}")
@@ -178,10 +192,8 @@ def electronics_placement(data):
 def shape_dimensions(raw, design):
     if not isinstance(raw, dict):
         raise ValueError("invalid dimensions")
-    missing = [k for k in ("wall", "left_rotation", "right_rotation") if k not in raw]
-    if missing:
-        standard = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["dimensions"]
-        raw = {**raw, **{k: standard[k] for k in missing}}
+    # Historical defaults are independent of later standard-design edits.
+    raw = {"wall": 2, "left_rotation": 0, "right_rotation": 0, **raw}
     d = {name: bounded(raw.get(name), name, lo, hi)
          for name, (lo, hi, _) in SHAPE_BOUNDS.items()}
     if not d["side"] == d["front"] == d["back"]:

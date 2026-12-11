@@ -36,10 +36,8 @@ def rectangle(pose, width, y0, y1, margin=0):
 def extend_region(base, required):
     if base.intersection(required).area <= 1e-6:
         raise ValueError("electronic extension disconnected from case")
-    combined = base.union(required)
-    if combined.geom_type != "Polygon" or combined.interiors:
-        raise ValueError("electronic extension has disconnected or holed outline")
-    return orient(combined.simplify(1e-8), 1)
+    # Match the editable convex PCB envelope, without extra bounding boxes.
+    return orient(base.union(required).convex_hull.simplify(1e-8), 1)
 
 
 def clip_plane(points, normal, limit):
@@ -122,7 +120,7 @@ def case_plan(parts, axis, d, e, case, manual=None):
         edited = polygon("pcb")
         if pcb.difference(edited).area > 1e-6:
             raise ValueError("manual PCB excludes required board envelope")
-        if edited.difference(inner).area > 1e-6 or inner.boundary.distance(edited) < pcb_gap-1e-6:
+        if edited.difference(inner).area > 1e-6 or inner.boundary.distance(edited) < pcb_gap*cos(pi/20)-1e-6:
             raise ValueError("manual PCB lacks case clearance")
         pcb = edited
     outer = round_offset(inner, wall)

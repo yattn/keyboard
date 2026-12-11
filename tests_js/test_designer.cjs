@@ -62,3 +62,8 @@ test("catalog revision migration preserves geometry",()=>{
  assert.ok(!Object.hasOwn(out.view,"gap"));
  assert.throws(()=>M.upgradeRevision(old,base,cat,[],axis));
 });
+
+test("fixed topology is enforced even with a corrupted baseline",()=>{
+ const d=M.clone(base);const pair=d.parts[0].pair;d.parts=d.parts.filter(p=>p.pair!==pair);
+ assert.throws(()=>M.shapeCheck(d,d,cat,axis));
+});
