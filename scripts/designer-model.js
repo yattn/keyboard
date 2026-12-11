@@ -93,7 +93,7 @@ function shapeCheck(data,base,cat,axis){
     const original=standard.get(p.id);
     if(!original||["side","kind","pair","row","column"].some(k=>p[k]!==original[k]))throw Error("43キーの固定配列に反しています");
     if(p.kind==="palm"&&p.cap!=="1.5U")throw Error("PALMは既製1.5Uキーキャップを使用");
-    if(keys(p)){const dims=cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
+    if(keys(p)){const dims=typeof p.cap==="string"&&cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
     else if(p.cap!==null)throw Error("不正なキーサイズ");
     if(p.kind==="ball"){
       if(p.diameter!==original.diameter||p.width!==p.height||p.width<p.diameter||p.angle!==0)throw Error("不正なボール径またはホルダー");

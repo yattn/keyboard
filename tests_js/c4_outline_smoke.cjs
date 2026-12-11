@@ -1,6 +1,7 @@
 /* Compare the actual editor outline with the planar CAD calculation. */
 const fs = require("node:fs");
 const S = require("../scripts/shape-model.js");
+const M = require("../scripts/designer-model.js");
 const html = fs.readFileSync("generated/pages/index.html", "utf8");
 const boot = JSON.parse(html.match(/<script id="design-data" type="application\/json">([^]*?)<\/script>/)[1]);
 const standard = require("../design/keyboard-shape.json");
@@ -116,4 +117,34 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift]) => 
     side:h.side,outer:h.outline,inner:h.innerOutline
   }))};
 });
+// Draft input and manufacturing gate are separate: overlaps may be saved,
+// but both languages must agree whether the layout can enter CAD generation.
+for (const [name, edit, draftValid, cadValid] of [
+  ["standard input", () => {}, true, true],
+  ["missing part", s => s.candidate.parts.pop(), false, false],
+  ["wrong ball diameter", s => s.candidate.parts.find(p=>p.kind==="ball").diameter=34, false, false],
+  ["broken mirror", s => s.candidate.parts[0].y+=.1, false, false],
+  ["wrong keycap type", s => {const p=s.candidate.parts.find(p=>p.cap==="1U");p.cap=["1U"];}, false, false],
+  ["invalid row", s => s.candidate.parts[0].row=99, false, false],
+  ["unequal margins", s => s.dimensions.front+=1, false, false],
+  ["exposure exceeds ball", s => s.dimensions.exposure=41, false, false],
+  ["invalid electronics", s => s.electronics.controller.header_gap=0, false, false],
+  ["overlapping draft", s => {
+    const a=s.candidate.parts[0],b=s.candidate.parts[1];
+    a.x=b.x;a.y=b.y;
+    M.sync(s.candidate.parts,[a.id],boot.mirror_axis,a.side);
+  }, true, false],
+]) {
+  const shape=structuredClone(standard);
+  edit(shape);
+  let draft=true;
+  try {
+    M.shapeCheck(shape.candidate,standard.candidate,boot.catalog,boot.mirror_axis);
+    S.dimensions(shape.dimensions);
+    S.electronicsPlacement(shape.electronics);
+  } catch { draft=false; }
+  const cad=draft&&!M.conflicts(shape.candidate.parts).length;
+  if(draft!==draftValid||cad!==cadValid)throw Error(name+": unexpected browser validation");
+  results.push({name,shape,input:true,valid:cad});
+}
 process.stdout.write(JSON.stringify(results));

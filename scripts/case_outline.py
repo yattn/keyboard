@@ -18,13 +18,13 @@ def round_offset(polygon, radius):
                              for i in range(20)]).convex_hull.simplify(1e-8), 1)
 
 
-def envelope(parts, axis, margin):
+def part_hull(parts, axis):
     points = []
     for p in parts:
         q = ([(p.x+p.width/2*cos(i*pi/32), p.y+p.width/2*sin(i*pi/32))
               for i in range(64)] if p.kind == "ball" else corners(p))
         points.extend((x if p.side == "right" else axis-x, -y) for x, y in q)
-    return round_offset(MultiPoint(points).convex_hull, margin)
+    return MultiPoint(points).convex_hull
 
 def rectangle(pose, width, y0, y1, margin=0):
     a = radians(pose["angle"])
@@ -92,9 +92,10 @@ def case_plan(parts, axis, d, e, case):
     margin = d["side"]
     if not 0 < wall or not 0 < pcb_gap or not d["front"] == d["back"] == margin or margin <= wall+pcb_gap:
         raise ValueError("C4 requires equal margins greater than wall and PCB clearance")
-    base = envelope(parts, axis, margin)
-    inner = envelope(parts, axis, margin-wall)
-    pcb = envelope(parts, axis, margin-wall-pcb_gap)
+    hull = part_hull(parts, axis)
+    base = round_offset(hull, margin)
+    inner = round_offset(hull, margin-wall)
+    pcb = round_offset(hull, margin-wall-pcb_gap)
     bw, bl = e["battery_hatch_mm"]
     # Preserve plate web around the lid; the outer wall supplies part of it.
     margin = max(0, case["mechanical_trial"]["lid_recess_margin_mm"]

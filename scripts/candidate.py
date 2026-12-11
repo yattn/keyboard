@@ -64,7 +64,7 @@ def validate_candidate(data, design):
     data = normalize_candidate(data, design)
     if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "guides", "view"}:
         raise ValueError("invalid candidate format")
-    if type(data["version"]) is not int or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
+    if type(data["version"]) not in (int, float) or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
         raise ValueError("candidate version or source revision mismatch")
     if not isinstance(data["name"], str) or not 1 <= len(data["name"]) <= 100:
         raise ValueError("invalid candidate name")
@@ -91,7 +91,7 @@ def validate_candidate(data, design):
             bounded(item[k], k, 1, 200)
         bounded(item["angle"], "angle", -360, 360)
         for k in ("row", "column"):
-            if item[k] is not None and (type(item[k]) is not int or not 0 <= item[k] <= 99):
+            if item[k] is not None and (type(item[k]) not in (int, float) or not 0 <= item[k] <= 99 or item[k] % 1 != 0):
                 raise ValueError("invalid row or column")
         if not isinstance(item["group"], str) or len(item["group"]) > 64:
             raise ValueError("invalid group")
@@ -176,7 +176,7 @@ def electronics_placement(data):
 
 
 def validate_shape(data, design):
-    if (not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1
+    if (not isinstance(data, dict) or type(data.get("version")) not in (int, float) or data["version"] != 1
             or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
         raise ValueError("use common keyboard-shape.json (shape v1)")
     parts, diameter = validate_candidate(data["candidate"], design)

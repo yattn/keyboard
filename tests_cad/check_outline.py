@@ -24,6 +24,16 @@ def main(path):
     cases = json.loads(Path(path).read_text())
     for item in cases:
         name, shape = item["name"], item["shape"]
+        if item.get("input"):
+            try:
+                validate_shape(shape, design)
+            except ValueError:
+                accepted = False
+            else:
+                accepted = True
+            assert accepted == item["valid"], f"{name}: input validation differs"
+            print(f"{name}: both manufacturing input checks agree")
+            continue
         parts, _ = validate_shape(shape, design)
         electronics = {**spec, **electronics_placement(shape)}
         try:

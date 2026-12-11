@@ -56,10 +56,9 @@ function footprints(parts) {
     ? circle(part.x, part.y, part.width / 2) : designer.corners(part));
 }
 
-function envelope(points, d) {
-  const base = hull(points);
-  // Minkowski sum with a rounded margin keeps the specified X/Y extents.
-  const margin = circle(0,0,d.side,20);
+function roundOffset(base, radius) {
+  // Same 20-sided disk offset as case_outline.py.
+  const margin = circle(0,0,radius,20);
   return hull(base.flatMap(([x, y]) => margin.map(([u, v]) => [x + u, y + v])));
 }
 
@@ -236,9 +235,10 @@ function previewModel(boot,candidate,dims,electronics){
   if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
     const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]));
-    const base=envelope(points,dims);
+    const footprintHull=hull(points);
+    const inset=n=>roundOffset(footprintHull,dims.side-n);
+    const base=inset(0);
     let right=base;
-    const inset=n=>envelope(points,{side:dims.side-n,front:dims.front-n,back:dims.back-n});
     let inner=dims.side>minimumMargin?inset(wall):null;
     let pcb=inner?inset(minimumMargin):null;
     if(inner&&pcb){
@@ -246,7 +246,7 @@ function previewModel(boot,candidate,dims,electronics){
       const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,pcbGap).slice(1);
       const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
       const profile=connected&&supportProfile([...inner,...regions.flat()]);
-      const designed=profile&&hull(profile.flatMap(([x,y])=>circle(x,y,wall,20)));
+      const designed=profile&&roundOffset(profile,wall);
       const volume=boot.build_volume||[180,180,180];
       if(!designed||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
         base.some(p=>!inside(p,designed))||[...pcb,...pcbRegions.flat()].some(p=>!inside(p,profile)))
@@ -287,11 +287,11 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
     // Use the same reflection as the 2D designer. Include both halves so
     // asymmetric keys or a larger holder can never be clipped by the case.
     const reflect = points => points.map(([x, y]) => [mirrorAxis - x, y]);
-    leftOutline = envelope([...footprints(left), ...reflect(footprints(right))], d);
+    leftOutline = roundOffset(hull([...footprints(left), ...reflect(footprints(right))]), d.side);
     rightOutline = reflect(leftOutline).reverse(); // keep counterclockwise winding
   } else {
-    if (left.length) leftOutline = envelope(footprints(left), d);
-    if (right.length) rightOutline = envelope(footprints(right), d);
+    if (left.length) leftOutline = roundOffset(hull(footprints(left)), d.side);
+    if (right.length) rightOutline = roundOffset(hull(footprints(right)), d.side);
   }
   let x = 0;
   for (const [side, members, outline] of [["left", left, leftOutline], ["right", right, rightOutline]]) {
