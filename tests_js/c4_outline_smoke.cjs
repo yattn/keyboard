@@ -119,6 +119,19 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]
     side:h.side,outer:h.outline,inner:h.innerOutline
   }))};
 });
+// Manual case profile is derived from the automatic inner profile and
+// adjusted by a small expansion, retaining all required envelopes.
+for(const [name,valid] of [["manual case",true],["manual case too small",false],["manual PCB too small",false]]){
+ const shape=structuredClone(standard);
+ const initial=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,{});
+ const h=initial.halves.find(h=>h.side==="right");
+ const key=name.includes("PCB")?"pcb":"case",poly=key==="case"?h.innerOutline:h.pcbOutline;
+ const cx=poly.reduce((n,p)=>n+p[0],0)/poly.length,cy=poly.reduce((n,p)=>n+p[1],0)/poly.length;
+ const scale=valid?1.001:.5;
+ shape.outlines=S.manualOutlines({[key]:poly.map(([x,y])=>[cx+(x-cx)*scale,cy+(y-cy)*scale])});
+ const model=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,shape.outlines);
+ results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline}))});
+}
 // Draft input and manufacturing gate are separate: overlaps may be saved,
 // but both languages must agree whether the layout can enter CAD generation.
 for (const [name, edit, draftValid, cadValid] of [

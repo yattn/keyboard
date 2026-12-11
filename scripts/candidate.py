@@ -189,6 +189,32 @@ def shape_dimensions(raw, design):
     return d
 
 
+def manual_outlines(data):
+    """Optional right-hand convex profiles in layout coordinates (mm)."""
+    raw = data.get("outlines", {})
+    if not isinstance(raw, dict) or not set(raw) <= {"case", "pcb"}:
+        raise ValueError("invalid manual outlines")
+    result = {}
+    for key, points in raw.items():
+        if not isinstance(points, list) or not 3 <= len(points) <= 256:
+            raise ValueError("outline requires 3..256 vertices")
+        poly = []
+        for point in points:
+            if not isinstance(point, list) or len(point) != 2:
+                raise ValueError("invalid outline vertex")
+            poly.append([bounded(v, "outline coordinate", -1000, 1000) for v in point])
+        # Every other vertex must be strictly left of each directed edge.
+        # This rejects self intersections, duplicates, concavity and collinearity.
+        for i, a in enumerate(poly):
+            j = (i+1) % len(poly)
+            b = poly[j]
+            if any((b[0]-a[0])*(q[1]-a[1])-(b[1]-a[1])*(q[0]-a[0]) <= 1e-8
+                   for k, q in enumerate(poly) if k not in (i, j)):
+                raise ValueError("outline must be a counterclockwise convex polygon")
+        result[key] = poly
+    return result
+
+
 def validate_shape(data, design):
     if (not isinstance(data, dict) or type(data.get("version")) not in (int, float) or data["version"] != 1
             or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
@@ -197,14 +223,19 @@ def validate_shape(data, design):
     shape_dimensions(data["dimensions"], design)
 
     electronics_placement(data)
+    manual_outlines(data)
     return parts, diameter
 
 
 def normalize_shape(data, design):
     validate_shape(data, design)
-    return {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
-            "dimensions": shape_dimensions(data["dimensions"], design),
-            "electronics": electronics_placement(data)}
+    result = {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
+              "dimensions": shape_dimensions(data["dimensions"], design),
+              "electronics": electronics_placement(data)}
+    outlines = manual_outlines(data)
+    if outlines:
+        result["outlines"] = outlines
+    return result
 
 
 def default_shape(design):
@@ -242,7 +273,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "electronics_spec": electrical["c4_placement"],
                        "matrix_candidate": electrical["matrix_candidate"],
                        "electronics_floor": orbit["sensor_case_floor_mm"],
-                       "cad_outlines": outlines, "cad_meshes": meshes,
+                       "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
                        "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"

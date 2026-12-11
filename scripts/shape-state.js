@@ -6,9 +6,11 @@ const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
 function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
   const base=boot.initial, cat=boot.catalog, compatible=boot.compatible_revisions||[];
   const key="keyboard-project-v1:"+base.revision;
-  function shape(candidate, dimensions, electronics=boot.default_electronics) {
+  function shape(candidate, dimensions, electronics=boot.default_electronics, manual=boot.default_outlines??{}) {
     const result={version:1,candidate,dimensions};
     if(electronics!==undefined)result.electronics=S.electronicsPlacement(electronics);
+    const outlines=S.manualOutlines(manual);
+    if(Object.keys(outlines).length)result.outlines=outlines;
     return result;
   }
   const defaults=shape(M.clone(base),S.dimensions(boot.default_dimensions));
@@ -18,7 +20,8 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       throw Error("寸法JSONの形式が違います");
     const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible,boot.mirror_axis);
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},
-      full?(Object.hasOwn(raw,"electronics")?raw.electronics:(boot.standard_electronics??defaults.electronics)):fallback.electronics);
+      full?(Object.hasOwn(raw,"electronics")?raw.electronics:(boot.standard_electronics??defaults.electronics)):fallback.electronics,
+      full?(Object.hasOwn(raw,"outlines")?raw.outlines:{}):(fallback.outlines??{}));
   }
   function readVariants(raw, fallback) {
     const result=Object.create(null);

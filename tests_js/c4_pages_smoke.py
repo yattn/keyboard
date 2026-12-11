@@ -68,6 +68,12 @@ check(JSON.stringify(snapshot())===before,"gap undo");
  const q=worldPart(part("R_BALL"));
  check(q.angle===25&&JSON.stringify(data.parts)===JSON.stringify(registered.candidate.parts),"2D posture keeps geometry");
  $("undo").click();check(JSON.stringify(snapshot())===before,"rotation undo");
+ $("outlineTools").open=true;outlineText();
+ $("outlineApply").click();
+ check(snapshot().outlines?.case?.length>=3,"manual outline saved");
+ check($("studio-download-panel").hidden,"manual outline invalidates registered CAD");
+ $("undo").click();check(JSON.stringify(snapshot())===before,"manual outline undo");
+ $("outlineTools").open=false;
 document.querySelector('[data-studio-view="cad"]').click();
 await new Promise((resolve,reject)=>{
  let tries=0;const timer=setInterval(()=>{

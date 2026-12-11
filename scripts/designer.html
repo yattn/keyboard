@@ -251,6 +251,18 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <div id="studio-metrics" class="stack"></div>
         <p id="studio-warning" role="status"></p>
       </div>
+      <details id="outlineTools">
+        <summary>手動外形調整</summary>
+        <div class="stack">
+          <label class="field">対象 <select id="outlineKind"><option value="case">筐体内周</option><option value="pcb">PCB外形包絡</option></select></label>
+          <p class="hint">右側の製造座標（mm）。1行にX Y、画面上で時計回り。左は自動鏡映。橙は内周、緑はPCB包絡。筐体外周は側壁厚から生成します。PCBの必要包絡は保護します。</p>
+          <p id="outlineMode" role="status"></p>
+          <textarea id="outlinePoints" rows="7" aria-label="外形頂点 X Y"></textarea>
+          <button id="outlineLoad" type="button">現在の頂点を読み込む</button>
+          <div class="inline"><button id="outlineApply" type="button">手動外形を適用</button><button id="outlineAuto" type="button">自動生成に戻す</button></div>
+          <p class="hint">不成立の外形は警告されます。製造時の精密検証が必要です。</p>
+        </div>
+      </details>
       <div class="stack" id="studio-preview-controls" hidden>
         <label class="check"><input id="studio-section" type="checkbox">球の断面</label>
         <label class="check"><input id="studio-measures" type="checkbox" checked>寸法線</label>

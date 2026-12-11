@@ -194,7 +194,7 @@ function createStudioView(boot, edit) {
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
     $("studio-info").textContent=mode==="2d"?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。":"";
-    const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics);
+    const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics,draft.outlines??{});
     const cadMatches = Boolean(outlines && boot.cad_meshes);
     model = {...edit.preview()};
     const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));

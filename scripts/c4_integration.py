@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape, shape_dimensions
+from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
@@ -393,7 +393,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                              "dummy-cell fit, terminal retention and insulation",
                              "USB/FPC routing", "case fasteners", "ball retention",
                              "printability and physical tests"]}
-    plan = case_plan(parts, axis, d, e, case)
+    plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]
     for side in ("left", "right"):
         def polygon(name):

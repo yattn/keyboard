@@ -8,7 +8,7 @@ const fills={key:"#363940",thumb:"#402758",palm:"#163d2c",ball:"#0d4b72"};
 const kindNames={key:"メインキー",thumb:"親指キー",palm:"PALM"};
 const project=ShapeState.create(boot),storageKey=project.key;
 const loaded=project.open();
-let dimensions=loaded.draft.dimensions,electronics=loaded.draft.electronics;
+let dimensions=loaded.draft.dimensions,electronics=loaded.draft.electronics,manual=loaded.draft.outlines??{};
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,drag=null,undo=[],redo=[],dirty=new Set(),variants=loaded.variants,world={x:-35,y:-35,w:350,h:180};
 let studio;
@@ -28,8 +28,8 @@ function updateOffsets(model=preview()){
 }
 let previewKey,previewValue;
 function preview(){
- const key=JSON.stringify([data.parts,dimensions,electronics]);
- if(key!==previewKey){previewValue=ShapeModel.previewModel(boot,data,dimensions,electronics);previewKey=key}
+ const key=JSON.stringify([data.parts,dimensions,electronics,manual]);
+ if(key!==previewKey){previewValue=ShapeModel.previewModel(boot,data,dimensions,electronics,manual);previewKey=key}
  return previewValue;
 }
 function dx(side){return frames[side].dx}
@@ -43,8 +43,8 @@ function element(tag,attrs,parent){
 }
 function option(select,value,label=value){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o)}
 function on(id,fn){$(id).addEventListener("click",fn)}
-function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,electronics))}
-function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;electronics=next.electronics}
+function snapshot(candidate=data){return M.clone(project.shape(candidate,dimensions,electronics,manual))}
+function setShape(shape){const next=M.clone(shape);data=next.candidate;dimensions=next.dimensions;electronics=next.electronics;manual=next.outlines??{}}
 function persist(){
  try{project.save(snapshot(),variants);return true}
  catch(e){notice(e.message);return false}
@@ -161,6 +161,11 @@ function draw(){
  const show=name=>!studio||studio.visibleLayer(name);
  const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
  const visibleOutline=Object.fromEntries(model.halves.map(h=>[h.side,h.outline]));
+ if($("outlineTools").open)for(const h of model.halves){
+  for(const [points,color] of [[h.innerOutline,"#ff9a00"],[h.pcbOutline,"#00f050"]]){
+   if(points)element("polygon",{points:points.map(([x,y])=>worldPoint(h.side,x,y).join(",")).join(" "),fill:"none",stroke:color,"stroke-width":.5,"stroke-dasharray":"2 1","pointer-events":"none"},drawing);
+  }
+ }
  if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
@@ -220,6 +225,7 @@ function render(){
   input.value=p&&enabled&&ps.every(q=>q[k]===p[k])?(p[k]??""):"";
  }
  dirty.clear();$("applyProps").disabled=!p;
+ if($("outlineTools").open)outlineText();
  studio?.refresh();
 }
 function coordinate(e){
@@ -349,6 +355,20 @@ function finite(id,min,max){const raw=$(id).value,v=Number(raw);if(!raw.trim()||
 function undoIt(){if(!undo.length)return;redo.push(snapshot());setShape(undo.pop());trimSelection();expand();persist();render()}
 function redoIt(){if(!redo.length)return;undo.push(snapshot());setShape(redo.pop());trimSelection();expand();persist();render()}
 on("undo",undoIt);on("redo",redoIt);
+function outlineText(){
+ const key=$("outlineKind").value,h=preview().halves.find(h=>h.side==="right");
+ const poly=manual[key]??(key==="case"?h?.innerOutline:h?.pcbOutline);
+ $("outlinePoints").value=poly?poly.map(p=>p.join(" ")).join("\n"):"";
+ $("outlineMode").textContent=Object.hasOwn(manual,key)?"手動":"自動";
+}
+$("outlineKind").onchange=outlineText;
+$("outlineTools").addEventListener("toggle",()=>{if($("outlineTools").open)outlineText();draw()});
+on("outlineLoad",outlineText);
+on("outlineApply",()=>change(()=>{
+ const key=$("outlineKind").value,poly=$("outlinePoints").value.trim().split(/\n+/).map(line=>line.trim().split(/\s+/).map(Number));
+ manual=ShapeModel.manualOutlines({...manual,[key]:poly});
+},true));
+on("outlineAuto",()=>change(()=>{delete manual[$("outlineKind").value]},true));
 on("reset",()=>{if(confirm("登録時の配列・寸法・電子部品配置に戻しますか？"))change(()=>{const view=data.view;setShape(project.defaults);data.view=view;selected.clear();active=null},true)});
 for(const k of Object.keys(cat.keycaps))option($("cap"),k);
 for(const input of document.querySelectorAll("[data-prop]"))input.addEventListener("input",()=>dirty.add(input.dataset.prop));

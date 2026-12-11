@@ -5,7 +5,7 @@ import sys
 
 from shapely.geometry import Polygon
 
-from scripts.candidate import electronics_placement, validate_shape
+from scripts.candidate import electronics_placement, validate_shape, manual_outlines
 from scripts.case_outline import case_plan, mirror
 from math import cos, pi
 from scripts.layout import ROOT, read_yaml
@@ -37,7 +37,7 @@ def main(path):
         parts, _ = validate_shape(shape, design)
         electronics = {**spec, **electronics_placement(shape)}
         try:
-            plan = case_plan(parts, axis, shape["dimensions"], electronics, case)
+            plan = case_plan(parts, axis, shape["dimensions"], electronics, case, manual_outlines(shape))
         except ValueError as error:
             assert not item["valid"], f"{name}: unexpected CAD rejection: {error}"
             assert item["warnings"], f"{name}: editor missed CAD rejection"

@@ -13,7 +13,7 @@ from shapely.geometry import box, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from scripts.candidate import default_shape, normalize_shape, validate_shape, electronics_placement
+from scripts.candidate import default_shape, normalize_shape, validate_shape, electronics_placement, manual_outlines
 from scripts.case_outline import case_plan, mirror
 from scripts.layout import ROOT, read_yaml
 
@@ -122,7 +122,7 @@ class Mock:
                 "ball cone would intersect sphere or exceed 45 degree print slope")
         parts, _ = validate_shape(data, design)
         e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
-        outer = case_plan(parts, self.axis, d, e, case)["outer"]
+        outer = case_plan(parts, self.axis, d, e, case, manual_outlines(data))["outer"]
         self.outlines = {"right": outer, "left": mirror(outer, self.axis)}
 
     def shell(self, side):

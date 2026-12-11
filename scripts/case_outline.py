@@ -85,8 +85,9 @@ def support_profile(polygon):
     return orient(result, 1)
 
 
-def case_plan(parts, axis, d, e, case):
+def case_plan(parts, axis, d, e, case, manual=None):
     """Recalculate the case from the actual editable part footprints."""
+    manual = manual or {}
     wall = d["wall"]
     pcb_gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
     margin = d["side"]
@@ -109,8 +110,21 @@ def case_plan(parts, axis, d, e, case):
         if inner.intersection(region).area <= 1e-6:
             raise ValueError("electronic extension disconnected from case")
     pcb = extend_region(pcb, controller.buffer(-pcb_gap, join_style=2))
-    inner = support_profile(MultiPoint([*inner.exterior.coords[:-1],
-        *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull)
+    required = MultiPoint([*inner.exterior.coords[:-1],
+        *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull
+    def polygon(key):
+        return orient(Polygon([(x, -y) for x, y in manual[key]]), 1)
+
+    inner = polygon("case") if "case" in manual else support_profile(required)
+    if required.difference(inner).area > 1e-6:
+        raise ValueError("manual case excludes required component envelope")
+    if "pcb" in manual:
+        edited = polygon("pcb")
+        if pcb.difference(edited).area > 1e-6:
+            raise ValueError("manual PCB excludes required board envelope")
+        if edited.difference(inner).area > 1e-6 or inner.boundary.distance(edited) < pcb_gap-1e-6:
+            raise ValueError("manual PCB lacks case clearance")
+        pcb = edited
     outer = round_offset(inner, wall)
     if base.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
         raise ValueError("case profile does not contain required geometry")
