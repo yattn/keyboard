@@ -230,7 +230,7 @@ function render(){
   input.value=p&&enabled&&ps.every(q=>q[k]===p[k])?(p[k]??""):"";
  }
  dirty.clear();$("applyProps").disabled=!p;
- if($("outlineTools").open)outlineText();
+ if($("outlineTools").open&&!outlineDirty)outlineText();
  studio?.refresh();
 }
 function coordinate(e){
@@ -360,20 +360,23 @@ function finite(id,min,max){const raw=$(id).value,v=Number(raw);if(!raw.trim()||
 function undoIt(){if(!undo.length)return;redo.push(snapshot());setShape(undo.pop());trimSelection();expand();persist();render()}
 function redoIt(){if(!redo.length)return;undo.push(snapshot());setShape(redo.pop());trimSelection();expand();persist();render()}
 on("undo",undoIt);on("redo",redoIt);
+let outlineDirty=false;
 function outlineText(){
+ outlineDirty=false;
  const key=$("outlineKind").value,h=preview().halves.find(h=>h.side==="right");
  const poly=manual[key]??(key==="case"?h?.innerOutline:h?.pcbOutline);
  $("outlinePoints").value=poly?poly.map(p=>p.join(" ")).join("\n"):"";
  $("outlineMode").textContent=Object.hasOwn(manual,key)?"手動":"自動";
 }
 $("outlineKind").onchange=outlineText;
+$("outlinePoints").oninput=()=>{outlineDirty=true};
 $("outlineTools").addEventListener("toggle",()=>{if($("outlineTools").open)outlineText();draw()});
 on("outlineLoad",outlineText);
 on("outlineApply",()=>change(()=>{
  const key=$("outlineKind").value,poly=$("outlinePoints").value.trim().split(/\n+/).map(line=>line.trim().split(/\s+/).map(Number));
- manual=ShapeModel.manualOutlines({...manual,[key]:poly});
+ manual=ShapeModel.manualOutlines({...manual,[key]:poly});outlineDirty=false;
 },true));
-on("outlineAuto",()=>change(()=>{delete manual[$("outlineKind").value]},true));
+on("outlineAuto",()=>change(()=>{delete manual[$("outlineKind").value];outlineDirty=false},true));
 on("reset",()=>{if(confirm("登録時の配列・寸法・電子部品配置に戻しますか？"))change(()=>{const view=data.view;setShape(project.defaults);data.view=view;selected.clear();active=null},true)});
 for(const k of Object.keys(cat.keycaps))option($("cap"),k);
 for(const input of document.querySelectorAll("[data-prop]"))input.addEventListener("input",()=>dirty.add(input.dataset.prop));

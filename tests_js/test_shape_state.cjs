@@ -177,3 +177,12 @@ test("invalid legacy browser state can be exported unchanged",()=>{
  mem.setItem(key,"not json");const a=P.create(boot,mem),opened=a.open();
  assert.ok(opened.notice);assert.ok(a.needsBackup());assert.equal(a.backup()[key],"not json");
 });
+
+test("USB overlap is a posture warning, not a manufacturing dimension",()=>{
+ const S=require("../scripts/shape-model.js");
+ const model={d:{height:20},halves:[{side:"left",outline:[[0,0],[10,0],[10,10],[0,10]],rotation:0,dx:0,dy:0},{side:"right",outline:[[0,0],[10,0],[10,10],[0,10]],rotation:0,dx:15,dy:0}]};
+ const access={side:"left",name:"usb",x:13,y:5,width:8,height:2,angle:0,z0:1,z1:3};
+ assert.equal(S.postureWarnings(model,[access]).length,1);
+ model.halves[1].dx=30;
+ assert.equal(S.postureWarnings(model,[access]).length,0);
+});

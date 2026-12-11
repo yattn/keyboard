@@ -149,8 +149,8 @@ function createStudioView(boot, edit) {
     }
   }
 
-  function updateMetrics(draft) {
-    const rows=[], warnings=[...(model.warnings||[])], mm=n=>n.toFixed(2)+" mm";
+  function updateMetrics(draft,boxes) {
+    const rows=[], warnings=[...(model.warnings||[]),...S.postureWarnings(model,boxes??[])], mm=n=>n.toFixed(2)+" mm";
     for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
     if(model.ball){
@@ -202,7 +202,7 @@ function createStudioView(boot, edit) {
     if(showBoxes||!visibleLayer("ref-ball")||!model.ball)sectionInput.checked=false;
     sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ball;
     $("studio-download-panel").hidden=!cadMatches;
-    updateMetrics(draft);
+    updateMetrics(draft,boxes);
     if (mode === "2d") return;
 
     $("studio-info").textContent = mode === "cad"

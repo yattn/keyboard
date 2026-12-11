@@ -220,6 +220,17 @@ function bayConnected(poly,region){
   }
   return Math.abs(area(poly))>1e-6;
 }
+function postureWarnings(model,boxes){
+  for(const half of model.halves){
+    const other=model.halves.find(h=>h.side!==half.side);
+    if(!other)continue;
+    const outline=hull(other.outline.map(([x,y])=>worldPoint(other,x,y)));
+    const access=boxes.find(p=>p.side===half.side&&p.name==="usb");
+    if(access&&access.z1>0&&access.z0<model.d.height&&bayConnected(outline,hull(designer.corners(access).map(([x,y])=>worldPoint(half,x,y)))))
+      return ["現在の使用姿勢ではUSB挿入範囲が反対側筐体に重なります"];
+  }
+  return [];
+}
 function supportProfile(points){
   const required=hull(points),b=bounds(required);
   const normals=[[-1,0],[1,0],[0,-1],[1,-1]];
@@ -378,7 +389,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec,
-  clamp, radians, dimensions, worldPoint, localVector, manualOutlines, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, cadOutlines, previewModel, layout, ballOpening };
+  clamp, radians, dimensions, worldPoint, localVector, manualOutlines, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, postureWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);
