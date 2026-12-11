@@ -153,6 +153,17 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trackball"):
             validate_candidate(self.data, self.design)
 
+    def test_manual_outlines_roundtrip(self):
+        data = default_shape(self.design)
+        data["outlines"] = {"case": [[0, 0], [100, 0], [100, 100], [0, 100]]}
+        self.assertEqual(normalize_shape(data, self.design)["outlines"], data["outlines"])
+        for poly in ([[0, 0], [10, 10], [0, 10], [10, 0]],
+                     [[0, 0], [1, 0], [2, 0]],
+                     [[0, 0], [1, 0], [0, None]]):
+            data["outlines"]["case"] = poly
+            with self.assertRaises(ValueError):
+                validate_shape(data, self.design)
+
     def test_wall_legacy_and_validation(self):
         data = default_shape(self.design)
         wall = data["dimensions"].pop("wall")

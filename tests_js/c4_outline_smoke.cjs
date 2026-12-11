@@ -121,16 +121,16 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]
 });
 // Manual case profile is derived from the automatic inner profile and
 // adjusted by a small expansion, retaining all required envelopes.
-for(const [name,valid] of [["manual case",true],["manual case too small",false],["manual PCB too small",false]]){
+for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual case too small",false],["manual PCB too small",false],["manual PCB clearance",false]]){
  const shape=structuredClone(standard);
  const initial=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,{});
  const h=initial.halves.find(h=>h.side==="right");
  const key=name.includes("PCB")?"pcb":"case",poly=key==="case"?h.innerOutline:h.pcbOutline;
- const cx=poly.reduce((n,p)=>n+p[0],0)/poly.length,cy=poly.reduce((n,p)=>n+p[1],0)/poly.length;
- const scale=valid?1.001:.5;
- shape.outlines=S.manualOutlines({[key]:poly.map(([x,y])=>[cx+(x-cx)*scale,cy+(y-cy)*scale])});
+ const scale=name==="manual PCB"?1:name==="manual PCB clearance"?1.1:valid?1.001:.5;
+ const resize=(points,s)=>{const x=points.reduce((n,p)=>n+p[0],0)/points.length,y=points.reduce((n,p)=>n+p[1],0)/points.length;return points.map(([u,v])=>[x+(u-x)*s,y+(v-y)*s])};
+ shape.outlines=S.manualOutlines({[key]:resize(poly,scale),...(name==="manual PCB"?{case:resize(h.innerOutline,1.04)}:{})});
  const model=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,shape.outlines);
- results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline}))});
+ results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline}))});
 }
 // Draft input and manufacturing gate are separate: overlaps may be saved,
 // but both languages must agree whether the layout can enter CAD generation.
@@ -144,6 +144,8 @@ for (const [name, edit, draftValid, cadValid] of [
   ["unequal margins", s => s.dimensions.front+=1, false, false],
   ["exposure exceeds ball", s => s.dimensions.exposure=41, false, false],
   ["invalid electronics", s => s.electronics.controller.header_gap=0, false, false],
+  ["self crossing outline", s => s.outlines={case:[[0,0],[10,10],[0,10],[10,0]]}, false, false],
+  ["invalid outline coordinate", s => s.outlines={pcb:[[0,0],[10,0],[0,null]]}, false, false],
   ["overlapping draft", s => {
     const a=s.candidate.parts[0],b=s.candidate.parts[1];
     a.x=b.x;a.y=b.y;
@@ -157,6 +159,7 @@ for (const [name, edit, draftValid, cadValid] of [
     M.shapeCheck(shape.candidate,standard.candidate,boot.catalog,boot.mirror_axis);
     S.dimensions(shape.dimensions);
     S.electronicsPlacement(shape.electronics);
+    S.manualOutlines(shape.outlines);
   } catch { draft=false; }
   const cad=draft&&!M.conflicts(shape.candidate.parts).length;
   if(draft!==draftValid||cad!==cadValid)throw Error(name+": unexpected browser validation");

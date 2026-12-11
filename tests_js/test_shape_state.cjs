@@ -155,3 +155,18 @@ test("incompatible saved draft is preserved without overwrite",()=>{
  const recovered=a.open();assert.ok(recovered.notice);assert.equal(recovered.draft.candidate.parts.length,44);
  assert.throws(()=>a.save(recovered.draft,{}));assert.equal(mem.getItem(a.key),raw);
 });
+
+test("manual outline round trip preserves vertices and resets to automatic",()=>{
+ const S=require("../scripts/shape-model.js"),mem=storage(),a=P.create(boot,mem);
+ a.open();
+ const edited={...c,outlines:{case:[[0,0],[100,0],[100,100],[0,100]]}};
+ const draft=a.read(edited);
+ a.save(draft,{});
+ assert.deepEqual(P.create(boot,mem).open().draft.outlines,edited.outlines);
+ assert.equal(a.read(c).outlines,undefined);
+ for(const outlines of [{case:[[0,0],[100,100],[0,100],[100,0]]},{pcb:[[0,0],[1,0],[2,0]]},{case:[[0,0],[1,0],[0,null]]}])
+   assert.throws(()=>a.read({...c,outlines}));
+ const b={...boot,cad_outlines:{left:[[0,0]],right:[[1,0]]},default_outlines:edited.outlines};
+ assert.equal(S.cadOutlines(b,c.candidate,c.dimensions,c.electronics,edited.outlines),b.cad_outlines);
+ assert.equal(S.cadOutlines(b,c.candidate,c.dimensions,c.electronics,{}),null);
+});

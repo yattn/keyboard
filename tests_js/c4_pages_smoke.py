@@ -72,7 +72,10 @@ check(JSON.stringify(snapshot())===before,"gap undo");
  $("outlineApply").click();
  check(snapshot().outlines?.case?.length>=3,"manual outline saved");
  check($("studio-download-panel").hidden,"manual outline invalidates registered CAD");
- $("undo").click();check(JSON.stringify(snapshot())===before,"manual outline undo");
+ const savedManual=snapshot();
+ $("outlineAuto").click();check(!snapshot().outlines,"automatic reset");
+ importShape(savedManual);check(JSON.stringify(snapshot().outlines)===JSON.stringify(savedManual.outlines),"manual outline import");
+ importShape(registered);check(JSON.stringify(snapshot())===before,"manual outline reset round trip");
  $("outlineTools").open=false;
 document.querySelector('[data-studio-view="cad"]').click();
 await new Promise((resolve,reject)=>{
