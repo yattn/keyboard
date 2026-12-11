@@ -87,7 +87,7 @@ def support_profile(polygon):
 
 def case_plan(parts, axis, d, e, case):
     """Recalculate the case from the actual editable part footprints."""
-    wall = case["mechanical_trial"]["wall_mm"]
+    wall = d["wall"]
     pcb_gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
     margin = d["side"]
     if not 0 < wall or not 0 < pcb_gap or not d["front"] == d["back"] == margin or margin <= wall+pcb_gap:

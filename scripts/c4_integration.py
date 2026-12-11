@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape
+from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape, shape_dimensions
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
@@ -332,7 +332,7 @@ def trial_controls(side, axis, trial, bottom, deck, refs, outside, cavity, floor
 def models(design=ROOT/"design", include_references=False, shape=None):
     data = default_shape(design) if shape is None else shape
     parts, diameter = validate_shape(data, design)
-    d = data["dimensions"]
+    d = shape_dimensions(data["dimensions"], design)
     s = settings(design)
     orbit = read_yaml(design/"orbit40-test.yaml")
     g = geometry(orbit, d)
@@ -349,7 +349,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
     trial = case["mechanical_trial"]
-    wall = trial["wall_mm"]
+    wall = d["wall"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     rows, columns = (electrical["matrix_candidate"][key] for key in ("rows", "columns"))

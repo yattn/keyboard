@@ -175,16 +175,25 @@ def electronics_placement(data):
     return result
 
 
+def shape_dimensions(raw, design):
+    if not isinstance(raw, dict):
+        raise ValueError("invalid dimensions")
+    if "wall" not in raw:
+        # Legacy files predate editable wall thickness.
+        raw = {**raw, "wall": json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["dimensions"]["wall"]}
+    d = {name: bounded(raw.get(name), name, lo, hi)
+         for name, (lo, hi, _) in SHAPE_BOUNDS.items()}
+    if not d["side"] == d["front"] == d["back"]:
+        raise ValueError("equal outer margins required")
+    return d
+
+
 def validate_shape(data, design):
     if (not isinstance(data, dict) or type(data.get("version")) not in (int, float) or data["version"] != 1
             or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
         raise ValueError("use common keyboard-shape.json (shape v1)")
     parts, diameter = validate_candidate(data["candidate"], design)
-    for name, (lo, hi, _) in SHAPE_BOUNDS.items():
-        bounded(data["dimensions"].get(name), name, lo, hi)
-    d = data["dimensions"]
-    if not d["side"] == d["front"] == d["back"]:
-        raise ValueError("equal outer margins required")
+    shape_dimensions(data["dimensions"], design)
 
     electronics_placement(data)
     return parts, diameter
@@ -193,7 +202,7 @@ def validate_shape(data, design):
 def normalize_shape(data, design):
     validate_shape(data, design)
     return {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
-            "dimensions": {k: data["dimensions"][k] for k in SHAPE_BOUNDS},
+            "dimensions": shape_dimensions(data["dimensions"], design),
             "electronics": electronics_placement(data)}
 
 
@@ -222,9 +231,9 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": SHAPE_BOUNDS, "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
-                       "case_wall": case["mechanical_trial"]["wall_mm"],
+                       "standard_wall": standard["dimensions"]["wall"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
-                       "battery_lid_margin": max(0, case["mechanical_trial"]["lid_recess_margin_mm"]+case["prototype_plate"]["min_web_mm"]-case["mechanical_trial"]["wall_mm"]),
+                       "battery_lid_web": case["mechanical_trial"]["lid_recess_margin_mm"]+case["prototype_plate"]["min_web_mm"],
                        "orbit": orbit,
                        "compatible_revisions": cat["compatible_revisions"],
                        "mirror_axis": case["mirror_axis_mm"],

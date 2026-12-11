@@ -153,6 +153,16 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trackball"):
             validate_candidate(self.data, self.design)
 
+    def test_wall_legacy_and_validation(self):
+        data = default_shape(self.design)
+        wall = data["dimensions"].pop("wall")
+        self.assertEqual(normalize_shape(data, self.design)["dimensions"]["wall"], wall)
+        data["dimensions"]["wall"] = 2.1
+        self.assertEqual(normalize_shape(data, self.design)["dimensions"]["wall"], 2.1)
+        data["dimensions"]["wall"] = None
+        with self.assertRaises(ValueError):
+            validate_shape(data, self.design)
+
     def test_dimension_consistency(self):
         for field, value in (("front", 5), ("exposure", 41)):
             data = default_shape(self.design)

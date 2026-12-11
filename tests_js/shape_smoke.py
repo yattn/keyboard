@@ -35,7 +35,9 @@ try{
  const width=studio.model.halves[0].width;field("side",7);
  // The AA bay determines the inner edge; a larger key margin moves the outer edge only.
  check(dimensions.side===7&&dimensions.front===7&&dimensions.back===7&&studio.model.halves[0].width>width,"width adjustment");symmetry();
- field("height",12);check($("studio-warning").textContent.includes("下に出ます"),"height warning");
+ field("wall",2.1);check(dimensions.wall===2.1&&studio.model.caseWall===2.1,"wall edit");
+  $("undo").click();check(dimensions.wall===boot.default_dimensions.wall,"wall undo");
+  field("height",12);check($("studio-warning").textContent.includes("下に出ます"),"height warning");
  field("height",18);check(studio.model.ballBottom===3,"ball bottom");
  check(JSON.stringify(data.parts)===original,"layout unchanged");
  if(gpu){

@@ -3,16 +3,16 @@
 "use strict";
 
 const designer = typeof module === "undefined" ? root.DesignerModel : require("./designer-model.js");
-const spec = typeof module === "undefined"
-  ? JSON.parse(document.getElementById("design-data").textContent).dimension_spec
-  : require("../design/shape-bounds.json");
+const embedded = typeof module === "undefined" ? JSON.parse(document.getElementById("design-data").textContent) : null;
+const spec = embedded ? embedded.dimension_spec : require("../design/shape-bounds.json");
+const standardWall = embedded ? embedded.standard_wall : require("../design/keyboard-shape.json").dimensions.wall;
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
 function dimensions(input) {
   const out = {};
   for (const [key, [min, max, label]] of Object.entries(spec)) {
-    const n = input?.[key];
+    const n = key==="wall"&&!Object.hasOwn(input??{},key)?standardWall:input?.[key];
     if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
     out[key] = n;
   }
@@ -160,7 +160,7 @@ function electronicsWarnings(boxes, spec, floor, height, plateThickness=1.5) {
 function cadOutlines(boot, candidate, dims, electronics=boot.default_electronics) {
   if (boot.default_electronics && JSON.stringify(electronicsPlacement(electronics)) !==
       JSON.stringify(electronicsPlacement(boot.default_electronics))) return null;
-  if (!boot.cad_outlines || ["height", "side", "front", "back", "key", "exposure"]
+  if (!boot.cad_outlines || ["height", "wall", "side", "front", "back", "key", "exposure"]
     .some(key => dims[key] !== boot.default_dimensions[key])) return null;
   if (candidate.parts.length !== boot.initial.parts.length) return null;
   const byId = new Map(boot.initial.parts.map(part => [part.id, part]));
@@ -222,7 +222,7 @@ function previewModel(boot,candidate,dims,electronics){
   const warnings=[];
   const raw=layout(candidate.parts,dims,boot.mirror_axis);
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
-  const wall=boot.case_wall, pcbGap=boot.pcb_edge_clearance, minimumMargin=wall+pcbGap;
+  const wall=dimensions(dims).wall, pcbGap=boot.pcb_edge_clearance, minimumMargin=wall+pcbGap;
   if(orbit){
     if(!c4)warnings.push("C4 CADには左右のキーと40mm球が必要");
     if(raw.ball&&raw.ballBottom<=orbit.sensor_case_floor_mm)warnings.push("球がケース底面に干渉");
@@ -242,7 +242,7 @@ function previewModel(boot,candidate,dims,electronics){
     let inner=dims.side>minimumMargin?inset(wall):null;
     let pcb=inner?inset(minimumMargin):null;
     if(inner&&pcb){
-      const margin=Math.max(0,boot.battery_lid_margin);
+      const margin=Math.max(0,boot.battery_lid_web-wall);
       const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,pcbGap).slice(1);
       const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
       const profile=connected&&supportProfile([...inner,...regions.flat()]);

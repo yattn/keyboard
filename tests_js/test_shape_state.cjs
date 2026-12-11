@@ -69,6 +69,9 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
  assert.equal(S.cadOutlines(b,c4.candidate,c4.dimensions,c4.electronics),b.cad_outlines);
  assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,gap:50},c4.electronics),b.cad_outlines);
  assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,key:13},c4.electronics),null);
+ assert.equal(S.cadOutlines(b,c4.candidate,{...c4.dimensions,wall:2.1},c4.electronics),null);
+ const legacyWall=structuredClone(c4);delete legacyWall.dimensions.wall;
+ assert.equal(a.read(legacyWall).dimensions.wall,c4.dimensions.wall);
  assert.deepEqual(a.read(c4.candidate,next).electronics,next.electronics);
  assert.throws(()=>a.read({...c4,electronics:null}));
  assert.throws(()=>a.read({...c4,electronics:{...c4.electronics,controller:{...c4.electronics.controller,header_gap:"2.5"}}}));
@@ -123,7 +126,7 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
- const b={mirror_axis:95.25,case_wall:2,pcb_edge_clearance:.5,battery_lid_margin:.25,electronics_spec:{battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ const b={mirror_axis:95.25,pcb_edge_clearance:.5,battery_lid_web:2.25,electronics_spec:{battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const x=c.electronics.battery.x,base=model(x),moved=model(x-2);

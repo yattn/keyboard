@@ -717,6 +717,7 @@
     }
   },
   "dimensions": {
+    "wall": 2,
     "height": 18.4,
     "side": 4,
     "front": 4,
