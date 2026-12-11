@@ -78,63 +78,34 @@ function distribute(parts,ids,axis,pitch) {
   const origin=ps[0][axis];
   ps.forEach((p,i)=>p[axis]=round(origin+i*pitch));
 }
-function newId(parts,prefix) {
-  let n=1;while(parts.some(p=>p.id===prefix+n||p.pair===prefix+n))n++;
-  return prefix+n;
-}
-function unpair(parts,p){const q=counterpart(parts,p);if(q)q.pair=null;p.pair=null}
-function remove(parts,ids,mirror) {
-  const set=new Set(ids);
-  for(const p of parts.filter(p=>set.has(p.id))){
-    const q=counterpart(parts,p);
-    if(q&&mirror)set.add(q.id);
-  }
-  const result=parts.filter(p=>!set.has(p.id));
-  for(const p of result)if(p.pair&&!counterpart(result,p))p.pair=null;
-  return result;
-}
-function add(parts,side,kind,x,y,catalog,mirror,axis,source=null) {
-  if(kind==="ball"&&(side!=="right"||parts.some(p=>p.kind==="ball")))throw Error("ボールは右に1個まで");
-  if(parts.length+(mirror&&kind!=="ball"?2:1)>200)throw Error("最大200部品");
-  const p={id:newId(parts,side==="left"?"L_NEW":"R_NEW"),side,kind,x:round(x),y:round(y),width:18,height:18,angle:0,
-    pair:null,row:null,column:null,group:kind==="thumb"?"thumb":"",cap:keys({kind})?"1U":null,diameter:null};
-  if(kind==="palm")Object.assign(p,{width:catalog.keycaps["1.5U"][0],height:catalog.keycaps["1.5U"][1],cap:"1.5U"});
-  if(kind==="ball"){const d=catalog.ball_diameters_mm[0];Object.assign(p,{diameter:d,width:d+5,height:d+5})}
-  if(source){for(const k of ["width","height","angle","row","column","group","cap","diameter"])p[k]=source[k]}
-  parts.push(p);
-  if(mirror&&kind!=="ball"){
-    const pair=newId(parts,"PAIR"),q={...p,id:newId(parts,side==="left"?"R_NEW":"L_NEW"),
-      side:side==="left"?"right":"left",pair,x:round(axis-p.x),angle:angle(-p.angle)};
-    p.pair=pair;parts.push(q);
-  }
-  return p;
-}
-function link(parts,a,b){
-  if(!a||!b||a.side===b.side||a.kind!==b.kind||a.kind==="ball")throw Error("左右の同種部品を2個選択");
-  unpair(parts,a);unpair(parts,b);
-  a.pair=b.pair=newId(parts,"PAIR");
-}
-function shapeCheck(data,base,cat){
+function shapeCheck(data,base,cat,axis){
   const exact=(obj,fields)=>obj&&Object.keys(obj).sort().join(",")===fields.split(" ").sort().join(",");
   const validId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(x);
   const num=(x,l,h)=>typeof x==="number"&&Number.isFinite(x)&&x>=l&&x<=h;
   if(!exact(data,"version revision name parts guides view")||data.version!==2||data.revision!==base.revision||typeof data.name!=="string"||!data.name.length||data.name.length>100||
-    !Array.isArray(data.parts)||!data.parts.length||data.parts.length>200||!Array.isArray(data.guides)||data.guides.length>100)throw Error("試作案の形式または元設計が一致しません");
-  const ids=new Set(),pairs=new Map();let balls=0;
+    !Array.isArray(data.parts)||data.parts.length!==base.parts.length||!Array.isArray(data.guides)||data.guides.length>100)throw Error("試作案の形式または元設計が一致しません");
+  const ids=new Set(),standard=new Map(base.parts.map(p=>[p.id,p]));
   for(const p of data.parts){
     if(!exact(p,"id side kind x y width height angle pair row column group cap diameter")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
       !num(p.x,-1000,1000)||!num(p.y,-1000,1000)||!num(p.width,1,200)||!num(p.height,1,200)||!num(p.angle,-360,360)||
       ![p.row,p.column].every(v=>v===null||Number.isInteger(v)&&num(v,0,99))||typeof p.group!=="string"||p.group.length>64)throw Error("不正な部品");
     ids.add(p.id);
-    if(p.pair!==null){if(!validId(p.pair)||p.kind==="ball")throw Error("不正なペア");if(!pairs.has(p.pair))pairs.set(p.pair,[]);pairs.get(p.pair).push(p)}
+    const original=standard.get(p.id);
+    if(!original||["side","kind","pair","row","column"].some(k=>p[k]!==original[k]))throw Error("43キーの固定配列に反しています");
     if(p.kind==="palm"&&p.cap!=="1.5U")throw Error("PALMは既製1.5Uキーキャップを使用");
     if(keys(p)){const dims=cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
     else if(p.cap!==null)throw Error("不正なキーサイズ");
     if(p.kind==="ball"){
-      if(++balls>1||p.side!=="right"||!cat.ball_diameters_mm.includes(p.diameter)||p.width!==p.height||p.width<p.diameter||p.angle!==0)throw Error("不正なボール径またはホルダー");
+      if(p.diameter!==original.diameter||p.width!==p.height||p.width<p.diameter||p.angle!==0)throw Error("不正なボール径またはホルダー");
     }else if(p.diameter!==null)throw Error("不正なボール径");
   }
-  for(const ps of pairs.values())if(ps.length!==2||ps[0].side===ps[1].side||ps[0].kind!==ps[1].kind)throw Error("不正な左右ペア");
+  for(const p of data.parts.filter(p=>p.side==="left"&&p.pair)){
+    const q=counterpart(data.parts,p);
+    if(!q||Math.abs(p.x+q.x-axis)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||
+      p.cap!==q.cap||p.width!==q.width||p.height!==q.height)throw Error("左右鏡映に反しています");
+  }
+  const ball=data.parts.find(p=>p.kind==="ball");
+  if(data.parts.some(p=>p.side==="right"&&p.kind==="thumb"&&p.x>=ball.x))throw Error("右親指はキー・キー・球の順に配置してください");
   for(const g of data.guides)if(!exact(g,"side kind name x y radius")||!["left","right"].includes(g.side)||!["home","reach"].includes(g.kind)||typeof g.name!=="string"||g.name.length>80||!num(g.x,-1000,1000)||!num(g.y,-1000,1000)||!num(g.radius,0,200))throw Error("不正なガイド");
   const v=data.view;if(!exact(v,"px_per_mm zoom")||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
   return data;
@@ -148,15 +119,7 @@ function repairLegacyThumbPairs(parts) {
   byId.L_T2.pair="_T0";
   return true;
 }
-function ballDimensions(p, values, catalog) {
-  const diameter = values.diameter ?? p.diameter;
-  if (!catalog.ball_diameters_mm.includes(diameter)) throw Error("ボール径はカタログから選択");
-  // Preserve the diametral allowance unless the holder was explicitly edited.
-  const width = Object.hasOwn(values, "width") ? values.width : round(diameter + p.width - p.diameter);
-  if (!Number.isFinite(width) || width < diameter || width > 200) throw Error("ホルダー外径はボール径以上・200mm以下にしてください");
-  return {diameter, width, height: width};
-}
-function upgradeRevision(data,base,cat,compatible) {
+function upgradeRevision(data,base,cat,compatible,axis) {
   if(data?.revision!==base.revision && !compatible.includes(data?.revision))throw Error("試作案の元設計が一致しません");
   // Validate using the current catalog before accepting the migration.
   const next=clone(data);next.revision=base.revision;
@@ -166,8 +129,9 @@ function upgradeRevision(data,base,cat,compatible) {
     delete p.radius;delete p.direction;
     if(data.revision!==base.revision&&p.kind==="palm"&&p.cap===null){const [width,height]=cat.keycaps["1.5U"];Object.assign(p,{width,height,cap:"1.5U"})}
   }
-  return shapeCheck(next,base,cat);
+  if(Array.isArray(next.parts))repairLegacyThumbPairs(next.parts);
+  return shapeCheck(next,base,cat,axis);
 }
-const api={upgradeRevision,ballDimensions,repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,newId,unpair,remove,add,link,shapeCheck};
+const api={upgradeRevision,repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,shapeCheck};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.DesignerModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

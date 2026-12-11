@@ -180,7 +180,9 @@ class C4IntegrationTests(unittest.TestCase):
     def test_edited_shape(self):
         data = default_shape(ROOT/"design")
         key = next(p for p in data["candidate"]["parts"] if p["id"] == "L_C2_R2")
-        key["y"] += .2
+        for p in data["candidate"]["parts"]:
+            if p["pair"] == key["pair"]:
+                p["y"] += .2
         data["electronics"]["battery"]["x"] += .2
         data["electronics"]["controller"]["y"] += .2
         data["electronics"]["controller"]["angle"] += .1

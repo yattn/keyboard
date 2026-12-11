@@ -59,8 +59,8 @@ try{
  importShape(legacy);check(standardPalms()&&!Object.hasOwn(snapshot(),"palm_caps"),"legacy PALM migrated");
  importShape(saved);check(JSON.stringify(snapshot())===JSON.stringify(saved),"shape round trip");
  const rightOnly=saved.candidate.parts.filter(p=>p.side==="right").map(p=>({...p,pair:null}));
- importShape({...saved.candidate,parts:rightOnly});
- check(data.parts.filter(p=>p.kind==="palm").length===1&&studio.model.halves[0].side==="right","right-only shape");
+ let rejected=false;try{importShape({...saved.candidate,parts:rightOnly})}catch{rejected=true}
+ check(rejected&&JSON.stringify(snapshot())===JSON.stringify(saved),"right-only shape rejected");
  check(persist(),"persist");
  document.body.dataset.smoke="PASS";
 }catch(e){document.body.dataset.smoke="FAIL "+e.message}
@@ -69,7 +69,7 @@ try{
 """
 restart = r"""
 <script>
-document.body.dataset.smoke = data.parts.filter(p=>p.kind==="palm").length===1&&dimensions.height===boot.default_dimensions.height
+document.body.dataset.smoke = data.parts.filter(p=>p.kind==="palm").length===2&&dimensions.height===boot.default_dimensions.height
  ? "PASS" : "FAIL shape restore after restart";
 </script>
 """

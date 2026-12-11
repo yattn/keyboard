@@ -31,8 +31,7 @@ try {
   $("undo").click(); check(act().x === old, "undo");
   $("redo").click(); check(Math.abs(act().x - (old-3)) < 1e-8, "redo");
   $("undo").click();
-  $("duplicate").click(); check(data.parts.length === 46, "duplicate");
-  $("delete").click(); check(data.parts.length === 44, "delete mirrored");
+  for(const id of ["duplicate","delete","add","mirror","link","unlink","diameter","copyLR","copyRL"])check(!$(id),"obsolete control "+id);
   $("fit").click();
   const frame=canvas.getBoundingClientRect(), clientX=frame.left+canvas.clientWidth*.43, clientY=frame.top+canvas.clientHeight*.52;
   const point=coordinate({clientX,clientY});
@@ -43,28 +42,21 @@ try {
   $("printTools").open=true;
   check(Math.abs($("ruler").getBoundingClientRect().width / 104 - data.view.px_per_mm)<.01,"ruler");
   check(Math.abs(svg.getScreenCTM().a-data.view.px_per_mm)<.01,"calibrated scene scale");
-  check([...$("diameter").options].map(o=>+o.value).join(",")==="19,25,34,36,40,55","ball catalog");
   select("R_BALL");render();
   function field(k,v){const el=document.querySelector('[data-prop="'+k+'"]');el.value=v;el.dispatchEvent(new Event("input"))}
-  field("diameter",55);$("applyProps").click();
-  check(act().diameter===55&&act().width===60&&act().height===60,"grow holder");
-  field("diameter",19);$("applyProps").click();
-  check(act().diameter===19&&act().width===24&&act().height===24,"restore holder");
-  field("width",28);$("applyProps").click();
-  field("diameter",34);$("applyProps").click();
-  check(act().width===43,"custom allowance");
-  field("diameter",19);field("width",24);$("applyProps").click();
-  check(act().diameter===19&&act().width===24,"explicit width");
-  field("width",18);$("applyProps").click();
-  check(act().width===24,"reject too small holder");
-  field("diameter",40);$("applyProps").click();
-  check(act().diameter===40&&act().width===45,"Orbit diameter");
+  field("width",46);$("applyProps").click();
+  check(act().diameter===40&&act().width===46&&act().height===46,"fixed ball, adjustable envelope");
+  field("width",39);$("applyProps").click();check(act().width===46,"reject too small holder");
+  $("undo").click();
+  const invalid=snapshot();invalid.candidate.parts.pop();
+  let rejected=false;try{importShape(invalid)}catch{rejected=true}
+  check(rejected&&data.parts.length===44,"reject missing ball");
   let printing=false;
   window.print=()=>{printing=true};
   $("print").click();
   check(printing && $("printArea").querySelectorAll(".print-page svg").length===2,"two print pages");
   const legacy=M.clone(base);legacy.revision=boot.compatible_revisions[0];
-  const updated=M.upgradeRevision(legacy,base,cat,boot.compatible_revisions);
+  const updated=M.upgradeRevision(legacy,base,cat,boot.compatible_revisions,axis);
   check(updated.revision===base.revision&&JSON.stringify(updated.parts)===JSON.stringify(legacy.parts),"legacy revision");
   document.body.dataset.smoke="PASS";
 } catch(e) { document.body.dataset.smoke="FAIL "+e.message; }

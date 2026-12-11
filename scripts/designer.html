@@ -78,10 +78,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
 .list button.bad { border-color: #ff5252; }
 .ruler-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
 #ruler { display: block; }
-#menu {
-  position: fixed; z-index: 10; display: grid; gap: 3px; padding: 5px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px #0008;
-}
 .print-only { display: none; }
 
 @media (any-pointer: coarse), (max-width: 800px) {
@@ -125,7 +121,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
   @page { size: A4 portrait; margin: 10mm; }
   :root { color-scheme: light; background: #fff; color: #000; }
   body { min-width: 0; background: #fff; color: #000; }
-  .header, .workspace, #menu { display: none !important; }
+  .header, .workspace { display: none !important; }
   .print-only { display: block; }
   .print-page { break-after: page; color: #000; }
   .print-page:last-child { break-after: auto; }
@@ -288,7 +284,6 @@ label.check { display: flex; gap: 6px; align-items: center; }
     <section class="panel" id="editPanel">
       <div class="panel-head"><h2>部品編集</h2></div>
       <div class="inline selection-tools">
-        <label class="check"><input type="checkbox" id="mirror" checked>左右連動</label>
         <label>選択 <select id="mode"><option value="single">個別</option><option value="column">列</option><option value="row">行</option><option value="group">グループ</option></select></label>
       </div>
       <p class="hint" id="selectionHint">配列上の部品を選ぶと、座標や寸法を編集できます。</p>
@@ -301,21 +296,8 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <label class="field">角度 <span class="measure"><input data-prop="angle" type="number" step="1"><span class="units">°</span></span></label>
         <label class="field">キーサイズ <select data-prop="cap" id="cap"></select></label>
         <label class="field"><span id="widthLabel">幅</span><span class="measure"><input data-prop="width" type="number" min="1" max="200" step=".5"><span class="units">mm</span></span></label>
-        <label class="field">ボール径 <select data-prop="diameter" id="diameter"></select></label>
-        <p class="hint" id="ballHelp" hidden>球径を変更すると、球径とホルダー外径の差を維持します。外径を入力した場合はその値を使います。</p>
         <button id="applyProps" class="primary">変更を反映</button>
-        <div class="inline">
-          <button id="duplicate">複製</button>
-          <button id="delete" class="danger">削除</button>
-        </div>
-        <details>
-          <summary>行・列・グループ</summary>
-          <div class="stack">
-            <label class="field">行 <input data-prop="row" type="number" min="0" max="99" step="1"></label>
-            <label class="field">列 <input data-prop="column" type="number" min="0" max="99" step="1"></label>
-            <label class="field">グループ <input data-prop="group" type="text" maxlength="64"></label>
-          </div>
-        </details>
+        <label class="field">グループ <input data-prop="group" type="text" maxlength="64"></label>
         <details>
           <summary>選択範囲を一括調整</summary>
           <div class="stack">
@@ -336,19 +318,9 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <summary>部品一覧 <span class="units" id="count"></span></summary>
       <div class="list" id="parts"></div>
     </details>
-    <details class="panel">
-      <summary>部品を追加</summary>
-      <div class="stack">
-        <label class="field">側 <select id="addSide"><option value="left">左</option><option value="right">右</option></select></label>
-        <label class="field">種類 <select id="addKind"><option value="key">メインキー</option><option value="thumb">親指キー</option><option value="palm">PALM（1.5U）</option><option value="ball">ボール</option></select></label>
-        <button id="add">追加位置を指定</button>
-      </div>
-    </details>
     <details class="panel" id="editTools">
       <summary>配列設定</summary>
       <div class="stack">
-        <div class="inline"><button id="copyLR">L → R</button><button id="copyRL">R → L</button></div>
-        <div class="inline"><button id="link">ペア設定</button><button id="unlink">連動除外</button></div>
         <label class="field">スナップ <select id="snap"><option value=".5">0.5 mm</option><option value=".1">0.1 mm</option><option value="1">1 mm</option><option value="0">なし</option></select></label>
         <label class="field">ゴースト <select id="ghost"><option value="">なし</option><option value="initial">初期配置</option></select></label>
       </div>
@@ -392,16 +364,10 @@ label.check { display: flex; gap: 6px; align-items: center; }
     </details>
     <details class="panel">
       <summary>操作メモ</summary>
-      <p class="hint">Shift＋クリックまたは「複数」で追加選択。空白をドラッグすると範囲選択。矢印キーで移動、Shift＋矢印で1 mm移動。Ctrl＋Zで元に戻す、Ctrl＋Dで複製、Deleteで削除。右クリックで編集メニューを開きます。</p>
+      <p class="hint">Shift＋クリックまたは「複数」で追加選択。空白をドラッグすると範囲選択。矢印キーで移動、Shift＋矢印で1 mm移動。Ctrl＋Zで元に戻す。左右の対応キーは常に鏡映します。</p>
     </details>
   </aside>
 </main>
-<div id="menu" hidden>
-  <button data-action="duplicate">複製</button>
-  <button data-action="delete" class="danger">削除</button>
-  <button data-action="unlink">連動除外</button>
-  <button data-action="rotate">回転</button>
-</div>
 <div id="printArea" class="print-only"></div>
 <script id="design-data" type="application/json">__DESIGN_DATA__</script>
 <script>__MODEL_JS__</script>

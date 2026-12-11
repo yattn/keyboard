@@ -45,17 +45,11 @@ class PlateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "build volume"):
             coupon(self.s.coupons[0], replace(self.s, build_volume=(10, 10, 10)))
 
-    def test_variable_trial(self):
+    def test_reject_variable_trial(self):
         data = default_shape(ROOT/"design")["candidate"]
         data["parts"] = [p for p in data["parts"] if p["pair"] != "_C0_R1"]
-        ball = next(p for p in data["parts"] if p["kind"] == "ball")
-        ball.update(x=45, y=145, diameter=34, width=39, height=39)
-        parts, diameter = validate_candidate(data, ROOT / "design")
-        for side, count in (("left", 21), ("right", 20)):
-            shape = plate(parts, diameter, side, self.s)
-            self.assertTrue(shape.is_valid)
-            face = min(shape.faces(), key=lambda f: f.center().Z)
-            self.assertEqual(len(face.wires()), count + 1)
+        with self.assertRaises(ValueError):
+            validate_candidate(data, ROOT / "design")
 
     def test_reject_invalid_common_input_before_export(self):
         data = default_shape(ROOT/"design")

@@ -5,8 +5,6 @@ compatible_revisions:
   - "30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215"
   - "72ca9ed59f15be3830e6fc621611a8cad61571cbe0542b4a928f8ac7c79df976"
 
-# 市販交換球の公称径。
-ball_diameters_mm: [19, 25, 34, 36, 40, 55]
 # キーキャップの仮外形: 1U=18mm、1U増えるごとに19.05mm。
 # 大型キーのスタビライザー穴は試作プレートの対象外。
 keycaps:

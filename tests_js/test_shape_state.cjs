@@ -2,8 +2,8 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
 const c=require("../design/keyboard-shape.json");
-const boot={initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
-  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]},ball_diameters_mm:[19,25,34,36,40,55]},compatible_revisions:[]};
+const boot={mirror_axis:95.25,initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
+  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]}},compatible_revisions:[]};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("common shape preserves settings, old layout and stale writes",()=>{
  const mem=storage(),a=P.create(boot,mem);
@@ -141,4 +141,11 @@ test("moving electronics grows the outline and disconnected placements warn",()=
  assert.notDeepEqual(edited.halves[1].outline,base.halves[1].outline);
  const old=S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{x:75,y:68,angle:0}});
  assert.ok(old.warnings.some(w=>w.includes("MXスイッチ")));
+});
+
+test("incompatible saved draft is preserved without overwrite",()=>{
+ const mem=storage(),a=P.create(boot,mem),draft=structuredClone(c);draft.candidate.parts.pop();
+ const raw=JSON.stringify({draft,variants:{}});mem.setItem(a.key,raw);
+ const recovered=a.open();assert.ok(recovered.notice);assert.equal(recovered.draft.candidate.parts.length,44);
+ assert.throws(()=>a.save(recovered.draft,{}));assert.equal(mem.getItem(a.key),raw);
 });

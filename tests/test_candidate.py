@@ -118,13 +118,34 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_candidate(path, self.design)
 
-    def test_variable_parts_and_diameter(self):
-        self.data["parts"] = [p for p in self.data["parts"] if p["pair"] != "_C0_R1"]
-        ball = next(p for p in self.data["parts"] if p["kind"] == "ball")
-        ball.update(x=45, y=145, diameter=34, width=39, height=39)
-        parts, diameter = validate_candidate(self.data, self.design)
-        self.assertEqual(len(parts), 42)
-        self.assertEqual(diameter, 34)
+    def test_fixed_layout(self):
+        for edit in ("remove", "add", "diameter", "pair", "row", "mirror", "thumb_order"):
+            with self.subTest(edit=edit):
+                data = copy.deepcopy(self.data)
+                parts = data["parts"]
+                ball = next(p for p in parts if p["kind"] == "ball")
+                if edit == "remove":
+                    parts.pop()
+                elif edit == "add":
+                    parts.append(dict(parts[0], id="extra"))
+                elif edit == "diameter":
+                    ball.update(diameter=34)
+                elif edit == "pair":
+                    parts[0]["pair"] = None
+                elif edit == "row":
+                    parts[0]["row"] = 99
+                elif edit == "mirror":
+                    parts[0]["y"] += .1
+                else:
+                    ball.update(x=-100, y=150)
+                with self.assertRaises(ValueError):
+                    validate_candidate(data, self.design)
+        parts = self.data["parts"]
+        pair = parts[0]["pair"]
+        for p in parts:
+            if p["pair"] == pair:
+                p["y"] += .1
+        validate_candidate(self.data, self.design)
 
     def test_reject_non_catalog(self):
         ball = next(p for p in self.data["parts"] if p["kind"] == "ball")

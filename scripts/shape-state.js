@@ -16,8 +16,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     const full=raw?.version===1;
     if(full&&(!raw.candidate||!raw.dimensions||typeof raw.dimensions!=="object"||Array.isArray(raw.dimensions)))
       throw Error("寸法JSONの形式が違います");
-    const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible);
-    M.repairLegacyThumbPairs(candidate.parts);
+    const candidate=M.upgradeRevision(M.clone(full?raw.candidate:raw),base,cat,compatible,boot.mirror_axis);
     return shape(candidate,full?S.dimensions(raw.dimensions):{...fallback.dimensions},
       full?(Object.hasOwn(raw,"electronics")?raw.electronics:(boot.standard_electronics??defaults.electronics)):fallback.electronics);
   }

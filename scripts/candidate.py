@@ -54,6 +54,11 @@ def normalize_candidate(data, design):
             if data["revision"] != current and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None:
                 p.update(width=width, height=height, cap="1.5U")
             result["parts"].append(p)
+        old = {"L_T0": "_T0", "L_T1": "_T1", "L_T2": None, "R_T0": "_T0", "R_T1": "_T1"}
+        by_id = {p["id"]: p for p in result["parts"] if isinstance(p, dict) and isinstance(p.get("id"), str)}
+        if all(by_id.get(k, {}).get("kind") == "thumb" and by_id[k].get("pair") == v for k, v in old.items()):
+            by_id["L_T0"]["pair"] = None
+            by_id["L_T2"]["pair"] = "_T0"
     return result
 
 
@@ -67,9 +72,11 @@ def validate_candidate(data, design):
         raise ValueError("invalid candidate name")
     cat = catalog(design)
     raw = data["parts"]
-    if not isinstance(raw, list) or not 1 <= len(raw) <= 200:
-        raise ValueError("expected 1..200 parts")
-    parts, ids, pairs = [], set(), {}
+    standard = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["candidate"]["parts"]
+    expected = {p["id"]: p for p in standard}
+    if not isinstance(raw, list) or len(raw) != len(expected):
+        raise ValueError("expected fixed 43 keys and ball")
+    parts, ids = [], set()
     diameter = 0
     for item in raw:
         if not isinstance(item, dict) or set(item) != FIELDS:
@@ -90,11 +97,9 @@ def validate_candidate(data, design):
                 raise ValueError("invalid row or column")
         if not isinstance(item["group"], str) or len(item["group"]) > 64:
             raise ValueError("invalid group")
-        pair = item["pair"]
-        if pair is not None:
-            if not isinstance(pair, str) or not ID.fullmatch(pair) or kind == "ball":
-                raise ValueError("invalid mirror pair")
-            pairs.setdefault(pair, []).append((side, kind))
+        original = expected.get(ident)
+        if original is None or any(item[k] != original[k] for k in ("side", "kind", "pair", "row", "column")):
+            raise ValueError("invalid fixed layout")
         if kind in ("key", "thumb", "palm"):
             if kind == "palm" and item["cap"] != "1.5U":
                 raise ValueError("PALM requires a standard 1.5U keycap")
@@ -104,7 +109,7 @@ def validate_candidate(data, design):
             raise ValueError("unexpected keycap")
         if kind == "ball":
             d = number(item["diameter"], "ball diameter", True)
-            if diameter or side != "right" or d not in cat["ball_diameters_mm"] or item["width"] != item["height"] or item["width"] < d or item["angle"] != 0:
+            if diameter or side != "right" or d != original["diameter"] or item["width"] != item["height"] or item["width"] < d or item["angle"] != 0:
                 raise ValueError("invalid or multiple trackballs")
             diameter = d
         elif item["diameter"] is not None:
@@ -112,15 +117,21 @@ def validate_candidate(data, design):
         p = Part(**{k: item[k] for k in asdict(Part("", "", "", 0, 0, 1, 1))})
         p.check()
         parts.append(p)
-    for pair in pairs.values():
-        if len(pair) != 2 or pair[0][0] == pair[1][0] or pair[0][1] != pair[1][1]:
-            raise ValueError("mirror pair must contain matching kinds on opposite sides")
-    for side in ("left", "right"):
-        if not any(p.side == side and p.kind in ("key", "thumb") for p in parts):
-            raise ValueError(f"{side}: at least one MX key required")
     for a, b in combinations(parts, 2):
         if a.side == b.side and overlaps(a, b):
             raise ValueError(f"overlap: {a.id} / {b.id}")
+    axis = read_yaml(design / "case.yaml")["mirror_axis_mm"]
+    by_pair = {p["pair"]: p for p in raw if p["side"] == "right" and p["pair"] is not None}
+    for p in raw:
+        if p["side"] == "left" and p["pair"] is not None:
+            q = by_pair[p["pair"]]
+            if (abs(p["x"]+q["x"]-axis) > .0001 or abs(p["y"]-q["y"]) > .0001
+                    or abs((p["angle"]+q["angle"]+180) % 360-180) > .0001
+                    or any(p[k] != q[k] for k in ("cap", "width", "height"))):
+                raise ValueError("invalid mirrored layout")
+    ball = next(p for p in raw if p["kind"] == "ball")
+    if any(p["side"] == "right" and p["kind"] == "thumb" and p["x"] >= ball["x"] for p in raw):
+        raise ValueError("invalid right thumb order")
     guides = data["guides"]
     if not isinstance(guides, list) or len(guides) > 100:
         raise ValueError("invalid guides")
@@ -206,7 +217,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     case = read_yaml(design / "case.yaml")
     orbit = read_yaml(design / "orbit40-test.yaml")
     electrical = read_yaml(design / "electronics.yaml")
-    data = json.dumps({"initial": default["candidate"], "catalog": {k: cat[k] for k in ("keycaps", "ball_diameters_mm")},
+    data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
                        "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],

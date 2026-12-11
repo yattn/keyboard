@@ -43,7 +43,7 @@ if($("file").files.length)throw Error("file input not cleared");
 const before=snapshot();
 try{importShape({...next,electronics:null});throw Error("invalid file accepted")}catch(e){if(e.message==="invalid file accepted")throw e}
 if(JSON.stringify(before)!==JSON.stringify(snapshot()))throw Error("invalid import modified state");
-change(()=>{data.parts[0].x+=.5});
+change(()=>{const p=data.parts[0];p.x+=.5;M.sync(data.parts,[p.id],axis,p.side)});
 if(data.name!=="edited design"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D import");
 $("saveVariant").click();
 """),

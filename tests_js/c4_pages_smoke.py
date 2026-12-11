@@ -28,7 +28,7 @@ window.print = () => {};
 $("print").click();
 check(document.querySelectorAll("#printArea [data-case-side]").length === 2, "print outlines");
 const original = snapshot();
-change(() => {data.parts[0].y += .2});
+change(() => {const p=data.parts[0];p.y += .2;M.sync(data.parts,[p.id],axis,p.side)});
 check(document.querySelectorAll("#drawing [data-case-side]").length===2, "edited outline present");
 importShape(original);
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "round trip");
