@@ -125,7 +125,7 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]
 });
 // Manual case profile is derived from the automatic inner profile and
 // adjusted by a small expansion, retaining all required envelopes.
-for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual PCB reduced",true],["manual case too small",false],["manual PCB too small",false],["manual PCB clearance",false]]){
+for(const [name,valid] of [["manual case",true],["manual tilted hook",false],["manual PCB",true],["manual PCB reduced",true],["manual case too small",false],["manual PCB too small",false],["manual PCB clearance",false]]){
  const shape=structuredClone(standard);
  if(name==="manual PCB reduced"){
    shape.electronics.controller.x+=.2;shape.dimensions.gap+=5;shape.dimensions.key+=1;
@@ -135,8 +135,16 @@ for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual PCB
  const key=name.includes("PCB")?"pcb":"case",poly=key==="case"?initial.caseProfile:h.pcbOutline;
  const scale=name==="manual PCB reduced"?.999:name==="manual PCB"?1:name==="manual PCB clearance"?1.1:valid?1.001:.5;
  const resize=(points,s)=>{const x=points.reduce((n,p)=>n+p[0],0)/points.length,y=points.reduce((n,p)=>n+p[1],0)/points.length;return points.map(([u,v])=>[x+(u-x)*s,y+(v-y)*s])};
- shape.outlines=S.manualOutlines({[key]:resize(poly,scale),...(name==="manual PCB reduced"?{case:resize(initial.caseProfile,1.001)}:{})});
+ // Tilt one side of the manual case without losing the part envelopes.
+ let edited=resize(poly,scale);
+ if(name==="manual tilted hook"){
+   const minX=Math.min(...poly.map(([x])=>x));
+   const frontY=Math.max(...poly.filter(([x])=>x<=minX+1e-6).map(([,y])=>y));
+   edited=poly.map(([x,y])=>[x<=minX+1e-6&&y===frontY?x-.2:x,y]);
+ }
+ shape.outlines=S.manualOutlines({[key]:edited,...(name==="manual PCB reduced"?{case:resize(initial.caseProfile,1.001)}:{})});
  const model=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,shape.outlines);
+ if(name==="manual tilted hook"&&!model.warnings.some(w=>w.includes("受けを覆う外壁")))throw Error("manual hook web warning missing");
  if(key==="case"&&JSON.stringify(model.halves.find(h=>h.side==="right").innerOutline)!==JSON.stringify(shape.outlines.case))throw Error("manual case not shown");
  results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline}))});
 }

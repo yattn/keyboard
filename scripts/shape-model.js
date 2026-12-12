@@ -325,23 +325,27 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       if(manual.pcb&&!supports(pcb))warnings.push("手動PCB外形がスイッチ・マイコンの必要包絡を含みません");
       if(manual.pcb&&!clears(pcb,profile))warnings.push("手動PCB外形と内壁の組立余裕が不足");
       const radius=manual.case?0:Math.max(0,(boot.outer_corner_radius??wall)-wall);
+      const backsPockets=outer=>{
+        const {x0,x1}=bounds(outer),spare=wall-boot.minimum_latch_wall,half=boot.latch_pocket_width/2;
+        return boot.latch_pocket_y.every((y,i)=>
+          [-half,half].every(dy=>inside([i?x1-spare:x0+spare,y+dy],outer)));
+      };
       let designed=sharp;
       if(radius){
         const core=insetConvex(profile,profile,radius);
         if(core.length>=3){
           const rounded=roundOffset(core,radius),outer=roundOffset(core,radius+wall);
-          const {x0,x1}=bounds(outer),spare=wall-boot.minimum_latch_wall,half=boot.latch_pocket_width/2;
-          const backsPockets=boot.latch_pocket_y.every((y,i)=>
-            [-half,half].every(dy=>inside([i?x1-spare:x0+spare,y+dy],outer)));
           const available=radius-pcbGap;
           const limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
           const cut=manual.pcb?pcb:insetConvex(pcb,limit);
-          if(backsPockets&&cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
+          if(backsPockets(outer)&&cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
              [...footprintHull,...regions.flat(),...cut].every(p=>inside(p,rounded))){
             designed=outer;profile=rounded;pcb=cut;
           }
         }
       }
+      if(designed===sharp&&wall>=boot.minimum_latch_wall-1e-6&&!backsPockets(sharp))
+        warnings.push("底板ラッチの受けを覆う外壁の厚みが不足");
       const volume=boot.build_volume||[180,180,180];
       if(bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
         base.some(p=>!inside(p,sharp))||pcb.some(p=>!inside(p,profile)))

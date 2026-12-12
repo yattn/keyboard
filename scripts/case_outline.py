@@ -153,6 +153,8 @@ def case_plan(parts, axis, d, e, case, manual=None):
                 radius = 0
         else:
             radius = 0
+    if not radius and not backs_pockets(outer):
+        raise ValueError("case outline leaves insufficient outer web over a latch pocket")
     if pcb.difference(inner).area > 1e-6:
         raise ValueError("case profile does not contain PCB")
     x0, y0, x1, y1 = outer.bounds
