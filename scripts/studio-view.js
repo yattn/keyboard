@@ -11,17 +11,17 @@ function createStudioView(boot, edit) {
   const inputs = new Map();
   let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
-    plate: "プレート", bottom: "底ケース", lid: "底面の電池蓋（試作）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
+    upper: "上面一体シェル", bottom: "底板", cup: "球受け", lid: "底面の電池蓋（試作）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
     "ref-top-pins": "端子", "ref-ball": "球",
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
-  const layers = new Set(["plate", "bottom", "lid", "ref-caps", "ref-ball"]);
+  const layers = new Set(["upper", "bottom", "lid", "cup", "ref-caps", "ref-ball"]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
+  const cadOnly = new Set(["cup","lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
@@ -101,7 +101,7 @@ function createStudioView(boot, edit) {
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
-      layers.delete("plate");layers.delete("lid");layers.delete("ref-caps");
+      layers.delete("upper");layers.delete("lid");layers.delete("ref-caps");
     }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });
@@ -129,9 +129,7 @@ function createStudioView(boot, edit) {
     }
   }
   if (boot.cad_meshes) {
-    download("登録組立STEP", "cad-models/c4-clearance-assembly.step");
-    download("登録設計JSON", "cad-models/keyboard-shape.json");
-    download("登録検証結果", "cad-models/integration-report.json");
+    for (const [label, url] of Object.entries(boot.cad_downloads)) download(label, url);
     $("studio-download-panel").hidden = false;
   }
 
@@ -148,7 +146,7 @@ function createStudioView(boot, edit) {
     }
   }
 
-  function updateMetrics(draft,boxes) {
+  function updateMetrics(draft,boxes,groups=[]) {
     const rows=[], warnings=[...(model.warnings||[]),...S.postureWarnings(model,boxes??[])], mm=n=>n.toFixed(2)+" mm";
     for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
@@ -164,9 +162,12 @@ function createStudioView(boot, edit) {
     const [w,d,h]=boot.build_volume;
     if(model.halves.some(p=>p.width>w||p.depth>d||draft.dimensions.height>h))warnings.push("プリンターの造形範囲を超過");
     if(DesignerModel.conflicts(draft.candidate.parts).length)warnings.push("配列に部品の重なりがあります");
-    if(mode==="cad"&&viewer&&!canvas.hidden)for(const group of viewer.assembly.children){
-      const box=new Shape3D.Box3().setFromObject(group);
-      if(!box.isEmpty())rows.push("表示部品の外寸: "+box.getSize(new Shape3D.Vector3()).toArray().map(n=>n.toFixed(2)).join(" × ")+" mm");
+    for(const [i,group] of groups.entries()){
+      const box=new Shape3D.Box3().setFromObject(group,true);
+      if(box.isEmpty())continue;
+      const {x,y,z}=box.getSize(new Shape3D.Vector3());
+      const side=viewer.halves[i].side==="left"?"左":"右";
+      rows.push(side+"表示部品の外寸: "+[x,z,y].map(n=>n.toFixed(2)).join(" × ")+" mm");
     }
     $("studio-metrics").replaceChildren(...rows.map(text=>{const p=document.createElement("div");p.textContent=text;return p}));
     $("studio-warning").textContent=warnings.join(" / ");
@@ -234,7 +235,6 @@ function createStudioView(boot, edit) {
       return;
     }
     canvas.hidden = false;
-    $("studio-guides").hidden = false;
     if(mode==="3d"&&showBoxes)model.electronicsBoxes=boxes.filter(b=>visibleLayer(boxLayer(b.name)));
     const section = mode === "3d" && !showBoxes && visibleLayer("ref-ball") && $("studio-section").checked && Boolean(model.ball);
     if(side!=="both"&&!model.halves.some(h=>h.side===side))side="both";
@@ -245,10 +245,11 @@ function createStudioView(boot, edit) {
       b.setAttribute("aria-pressed",String(b.dataset.studioSide===focus));
     }
     viewer.measures = mode === "3d" && $("studio-measures").checked;
+    $("studio-guides").hidden = !viewer.measures;
     viewer.controls.enableRotate = !section;
     viewer.setModel(model, focus, section, fit, mode === "cad", layers);
     viewer.resize();
-    updateMetrics(draft,boxes);
+    if(mode==="cad")updateMetrics(draft,boxes,viewer.assembly.children);
     status.textContent = mode === "cad"
       ? (viewer.bounds.isEmpty() ? "表示する部品を選択してください。" : "生成CAD · 寸法包絡（製造用ではありません）")
       : viewer.bounds.isEmpty()?"表示する部品を選択してください。":showBoxes?"編集中 · 電子部品の寸法包絡":"編集中 · 外形プレビュー";
@@ -305,6 +306,9 @@ function createStudioView(boot, edit) {
       button.setAttribute("aria-pressed", String(button.dataset.studioView === mode));
     $("stage").hidden = mode !== "2d";
     stage.hidden = mode === "2d";
+    $("edit-hints").hidden = mode !== "2d";
+    $("view-hint").hidden = mode === "2d";
+    $("view-hint").textContent = mode === "cad" ? "ドラッグで回転 · 登録CADは読取専用" : "近似表示 · 上縁の丸みは生成CADで確認";
     edit.viewChanged(mode!=="2d");
     if (mode === "2d") {
       canvas.hidden = true;

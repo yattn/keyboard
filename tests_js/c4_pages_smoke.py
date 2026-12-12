@@ -42,6 +42,10 @@ const broken=structuredClone(registered);broken.electronics.controller.header_ga
 importShape(broken);
 check(!$("electronics-visible").checked && $("studio-warning").textContent.includes("USB"),"electronic warning visible outside edit mode");
 importShape(registered);
+const thin=structuredClone(registered);thin.dimensions.wall=boot.minimum_latch_wall-.1;
+importShape(thin);
+check($("studio-warning").textContent.includes("底板ラッチ"),"thin wall warns without losing the editable design");
+importShape(registered);
 const calibration=$("cal"), localCalibration=calibration.valueAsNumber===5?6:5;
 calibration.value=localCalibration;calibration.dispatchEvent(new Event("change"));
 importShape(registered);check(data.view.px_per_mm===localCalibration,"import preserves screen calibration");
@@ -96,7 +100,13 @@ check(JSON.stringify(snapshot())===before,"gap undo");
  check(Math.abs(part("R_C0_R2").x-startKey.x-2)<.001&&Math.abs(part("R_C0_R2").y-startKey.y)<.001,"rotated mouse inverse coordinates");
  $("undo").click();
  $("undo").click();check(JSON.stringify(snapshot())===before,"rotation undo");
- $("outlineTools").open=true;outlineText();
+ $("outlineTools").open=true;outlineText();draw();
+ const guide=[...drawing.querySelectorAll('polygon[stroke="#ff9a00"]')].at(-1).points;
+ const coords=$("outlinePoints").value.trim().split("\\n").map(line=>line.split(" ").map(Number));
+ check(guide.length===coords.length&&coords.every(([x,y],i)=>{
+   const [u,v]=ShapeModel.worldPoint(frames.right,x,y);
+   return Math.hypot(guide[i].x-u,guide[i].y-v)<.0001;
+ }),"manual outline guide matches editable vertices");
  // On a registered manual design, make a real edit rather than reapplying it.
  if(registered.outlines?.case){
    const points=registered.outlines.case.map(([x,y])=>[x+.1,y]);
@@ -117,7 +127,22 @@ await new Promise((resolve,reject)=>{
   else if(++tries>100){clearInterval(timer);reject(Error("studio CAD load"));}
  },50);
 });
+check(!document.querySelector('[data-layer="plate"]') &&
+      document.querySelector('[data-layer="upper"]') &&
+      document.querySelector('[data-layer="cup"]'), "integrated upper and cup layers");
+check([...$("studio-downloads").querySelectorAll("a")].filter(a=>a.href.includes("c4-latch-coupon-")).length===2,
+      "two matching latch coupon downloads");
 check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");
+check([...$("studio-downloads").querySelectorAll("a")].every(a=>new URL(a.href).searchParams.get("v")),"all CAD downloads versioned");
+const stage3D=$("studio-stage");
+stage3D.style.width="296px";
+check($("studio-status").getBoundingClientRect().right<=stage3D.querySelector(".zoom").getBoundingClientRect().left,"CAD status clears zoom controls");
+stage3D.style.removeProperty("width");
+rotation.value=newAngle;rotation.dispatchEvent(new Event("change"));
+const rightGroup=studio.viewer.assembly.children[1];
+const size=new Shape3D.Box3().setFromObject(rightGroup,true).getSize(new Shape3D.Vector3());
+check($("studio-metrics").textContent.includes([size.x,size.z,size.y].map(n=>n.toFixed(2)).join(" × ")),"rotated CAD width, depth and height");
+$("undo").click();
 document.querySelector('[data-layer="ref-bmp"]').click();
 check(document.querySelector('[data-layer="ref-bmp"]').checked, "CAD layer toggle");
 check(JSON.stringify(snapshot()) === before, "view layers are not design edits");
@@ -238,7 +263,7 @@ const movedAngle=e.battery.angle===360?359:e.battery.angle+1;
 angle.value=movedAngle;angle.dispatchEvent(new Event("change"));
 check(snapshot().electronics.battery.angle===movedAngle,"3D angle edit");
 document.querySelector('[data-studio-view="cad"]').click();
-check($("studio-canvas").hidden,"changed electronics blocks stale CAD");
+check($("studio-canvas").hidden&&!$("studio-metrics").textContent.includes("表示部品"),"changed electronics blocks stale CAD and metrics");
 $("electronics-reset").click();
 check(JSON.stringify(snapshot())===before,"reset electronics only");
 check(!studio.viewer.bounds.isEmpty(),"CAD returns after reset");

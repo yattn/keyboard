@@ -108,6 +108,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
 }
 @media (min-width: 600px) and (max-width: 800px) and (max-height: 649px) {
   .stage { height: clamp(330px, 84svh, 400px); }
+  #studio-stage canvas { top: 14px; height: calc(100% - 28px); }
   .touch-tools { flex: 0 1 auto; }
 }
 @media (max-width: 360px) {
@@ -119,7 +120,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
 #studio-canvas, #studio-guides { position:absolute; inset:0; width:100%; height:100%; }
 #studio-canvas { touch-action:none; cursor:grab; }
 #studio-guides { pointer-events:none; }
-#studio-status { position:absolute; left:14px; right:14px; bottom:14px; pointer-events:none; color:#ffca8c; }
+#studio-status { flex:1; min-width:0; pointer-events:none; color:#ffca8c; }
 #studio-controls .stack + .stack { margin-top:12px; }
 #studio-downloads { max-height:230px; overflow:auto; }
 #studio-downloads a { display:block; padding:5px 0; }
@@ -213,17 +214,20 @@ label.check { display: flex; gap: 6px; align-items: center; }
         </div>
       </div>
       <div class="stage-bottom">
+        <p id="studio-status" role="status"></p>
         <div class="buttons zoom">
           <button id="studio-zoom-out" type="button">−</button>
           <button id="studio-fit" type="button">フィット</button>
           <button id="studio-zoom-in" type="button">＋</button>
         </div>
       </div>
-      <p id="studio-status" role="status"></p>
     </div>
     <div class="viewport-caption">
-      <span class="desktop-hint">ドラッグで編集 · 中ボタンで移動 · ホイールで拡大</span>
-      <span class="touch-hint">タップで選択 · 2本指で移動・拡大</span>
+      <span id="edit-hints">
+        <span class="desktop-hint">ドラッグで編集 · 中ボタンで移動 · ホイールで拡大</span>
+        <span class="touch-hint">タップで選択 · 2本指で移動・拡大</span>
+      </span>
+      <span id="view-hint" hidden></span>
       <span id="status" role="status"></span>
       <span id="notice" role="status"></span>
     </div>
@@ -239,7 +243,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
           <label class="check"><input id="electronics-turn" type="checkbox">ドラッグで回転</label>
           <div id="electronics-numbers" class="stack"></div>
           <button id="electronics-reset" type="button">電子部品を登録時の配置に戻す</button>
-          <p class="hint">右側の座標を編集。左は自動鏡映。2D・3Dでドラッグ移動。「ドラッグで回転」またはShiftで回転。タッチの2Dでは「部品移動」を選びます。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
+          <p class="hint">右側の座標を編集。左は自動鏡映。2D・3Dでドラッグ移動。「ドラッグで回転」またはShiftで回転。タッチの2Dでは「部品移動」を選びます。編集を有効にすると上面シェルとキーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p class="hint">寸法包絡による簡易表示。部品配置から筐体外形を再計算します。造形範囲を超える場合や精密干渉がある場合はCAD生成を停止します。</p>
         </div>
       </div>
@@ -254,10 +258,10 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <summary>手動外形調整</summary>
         <div class="stack">
           <label class="field">対象 <select id="outlineKind"><option value="case">筐体内周</option><option value="pcb">PCB外形包絡</option></select></label>
-          <p class="hint">右側の製造座標（mm）。1行にX Y、画面上で時計回り。左は自動鏡映。橙は内周、緑はPCB包絡。筐体外周は側壁厚から生成します。PCBの必要包絡は保護します。</p>
+          <p class="hint">右側の製造座標（mm）。1行にX Y、画面上で時計回り。左は自動鏡映。橙は手動調整用の内周（自動で丸める前）、緑はPCB包絡。筐体内周を手動で適用すると、外周の角Rは側壁厚と同じになります。PCBの必要包絡は保護します。</p>
           <p id="outlineMode" role="status"></p>
           <textarea id="outlinePoints" rows="7" aria-label="外形頂点 X Y"></textarea>
-          <button id="outlineLoad" type="button">現在の頂点を読み込む</button>
+          <button id="outlineLoad" type="button">調整用の頂点を再読込</button>
           <div class="inline"><button id="outlineApply" type="button">手動外形を適用</button><button id="outlineAuto" type="button">自動生成に戻す</button></div>
           <p class="hint">不成立の外形は警告されます。製造時の精密検証が必要です。</p>
         </div>

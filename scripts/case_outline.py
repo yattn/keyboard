@@ -2,7 +2,7 @@
 from dataclasses import replace
 from math import cos, sin, pi, radians, hypot
 from shapely.affinity import scale, translate
-from shapely.geometry import MultiPoint, Polygon, box
+from shapely.geometry import MultiPoint, Point, Polygon
 from shapely.geometry.polygon import orient
 from scripts.layout import corners
 
@@ -81,7 +81,8 @@ def case_plan(parts, axis, d, e, case, manual=None):
     """Recalculate the case from the actual editable part footprints."""
     manual = manual or {}
     wall = d["wall"]
-    pcb_gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
+    trial = case["mechanical_trial"]
+    pcb_gap = trial["pcb_edge_clearance_mm"]
     margin = d["margin"]
     if not 0 < wall or not 0 < pcb_gap or margin <= wall+pcb_gap:
         raise ValueError("C4 requires margin greater than wall and PCB clearance")
@@ -91,7 +92,7 @@ def case_plan(parts, axis, d, e, case, manual=None):
     pcb = round_offset(hull, margin-wall-pcb_gap)
     bw, bl = e["battery_hatch_mm"]
     # Preserve plate web around the lid; the outer wall supplies part of it.
-    margin = max(0, case["mechanical_trial"]["lid_recess_margin_mm"]
+    margin = max(0, trial["lid_recess_margin_mm"]
                  +case["prototype_plate"]["min_web_mm"]-wall)
     battery = rectangle(e["battery"], bw, -bl/2, bl/2, margin)
     w, length, _ = e["bmp_board_mm"]
@@ -107,28 +108,60 @@ def case_plan(parts, axis, d, e, case, manual=None):
     inner = polygon("case") if "case" in manual else support_profile(required)
     if required.difference(inner).area > 1e-6:
         raise ValueError("manual case excludes required component envelope")
-    if "pcb" in manual:
-        edited = polygon("pcb")
-        # The trial board needs switch support, not the whole keycap/ball hull.
-        # Use the fit-board opening and its existing minimum web as a conservative
-        # mounting envelope; detailed header/control pads are checked in CAD.
-        width = case["mechanical_trial"]["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
-        switch_region = part_hull([replace(p, width=width, height=width)
-                                   for p in parts if p.kind != "ball"], axis)
-        required_board = switch_region.union(controller.buffer(-pcb_gap, join_style=2))
-        if required_board.difference(edited).area > 1e-6:
-            raise ValueError("manual PCB excludes required switch/controller support")
-        if edited.difference(inner).area > 1e-6 or inner.boundary.distance(edited) < pcb_gap*cos(pi/20)-1e-6:
-            raise ValueError("manual PCB lacks case clearance")
-        pcb = edited
-    outer = round_offset(inner, wall)
-    if base.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
+    sharp_outer = round_offset(inner, wall)
+    if base.difference(sharp_outer).area > 1e-6:
         raise ValueError("case profile does not contain required geometry")
+    # Keep user-authored wall vertices. For the automatic case use parallel
+    # rounds only where the requested radius fits the existing envelopes.
+    width = trial["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
+    switch_region = part_hull([replace(p,width=width,height=width) for p in parts if p.kind!="ball"],axis)
+    required_board = switch_region.union(controller.buffer(-pcb_gap,join_style=2))
+    if "pcb" in manual:
+        pcb = polygon("pcb")
+        if required_board.difference(pcb).area > 1e-6:
+            raise ValueError("manual PCB excludes required switch/controller support")
+        if pcb.difference(inner).area > 1e-6 or inner.boundary.distance(pcb) < pcb_gap*cos(pi/20)-1e-6:
+            raise ValueError("manual PCB lacks case clearance")
+
+    def backs_pockets(outline):
+        # The edge of each blind pocket needs a full web. Both ends suffice
+        # on a convex outline; its inscribed chords err on the safe side.
+        x0, _, x1, _ = outline.bounds
+        spare = wall - trial["latch_pocket_depth_mm"] - case["prototype_plate"]["min_web_mm"]
+        half = trial["latch_pocket_width_mm"]/2
+        return all(outline.distance(Point(x, -y+dy)) <= 1e-8
+                   for x, y in zip((x0+spare, x1-spare), trial["latch_pocket_y_mm"], strict=True)
+                   for dy in (-half, half))
+
+    radius = max(0,trial["outer_corner_radius_mm"]-wall) if "case" not in manual else 0
+    core, outer = inner, sharp_outer
+    if radius:
+        rounded_core = inner.buffer(-radius,join_style=2,mitre_limit=100)
+        if rounded_core.geom_type == "Polygon" and not rounded_core.is_empty:
+            rounded = round_offset(rounded_core,radius)
+            trial_outer = round_offset(rounded_core,radius+wall)
+            available = radius-pcb_gap
+            pcb_limit = round_offset(rounded_core,available) if available>=0 else rounded_core.buffer(available,join_style=2)
+            trial_pcb = pcb if "pcb" in manual else pcb.intersection(pcb_limit)
+            if (backs_pockets(trial_outer) and trial_pcb.geom_type=="Polygon" and not trial_pcb.is_empty
+                    and all(region.difference(rounded).area<=1e-6 for region in (*regions,hull,trial_pcb))
+                    and required_board.difference(trial_pcb).area<=1e-6
+                    and rounded.boundary.distance(trial_pcb)>=pcb_gap*cos(pi/20)-1e-6):
+                inner, core, pcb = rounded, orient(rounded_core,1), orient(trial_pcb,1)
+                outer = trial_outer
+            else:
+                radius = 0
+        else:
+            radius = 0
+    if not radius and not backs_pockets(outer):
+        raise ValueError("case outline leaves insufficient outer web over a latch pocket")
+    if pcb.difference(inner).area > 1e-6:
+        raise ValueError("case profile does not contain PCB")
     x0, y0, x1, y1 = outer.bounds
     if x1-x0 > case["printer_build_volume_mm"][0]+1e-6 or y1-y0 > case["printer_build_volume_mm"][1]+1e-6:
         raise ValueError("electronic extension exceeds printer build volume")
     min_wall = outer.boundary.distance(inner.boundary)
     if min_wall < wall*cos(pi/20)-1e-4:
         raise ValueError(f"case wall too thin: {min_wall:.6f} mm")
-    return {"outer": outer, "inner": inner, "pcb": pcb,
+    return {"outer": outer, "inner": inner, "pcb": pcb, "core": core, "inner_radius_mm": radius,
             "minimum_wall_mm": min_wall}

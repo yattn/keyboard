@@ -1,7 +1,7 @@
 """Printed closures and the cup for the split enclosure. Dimensions are nominal, in mm."""
 from math import hypot, radians, sin, sqrt
 
-from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
+from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Vertex, Wire, extrude
 
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
@@ -15,19 +15,20 @@ def cone(r0, r1, lo, hi):
     return Pos(0, 0, (lo + hi) / 2) * Cone(r0, r1, hi - lo)
 
 
-def shell_blank(inner_xy, wall, deck_z, plate, edge_radius):
-    """An actual tangent-arc offset. Round only the external top edge, before openings."""
-    w = Wire.make_polygon([(x, y, 0) for x, y in inner_xy], close=True)
-    outer = Face(w.offset_2d(wall))
+def shell_blank(core_xy, radius, wall, deck_z, plate, edge_radius, web):
+    """Exact parallel arcs from the same core used by the polygon preview."""
+    core = Wire.make_polygon([(x, y, 0) for x, y in core_xy], close=True)
+    inner = Face(core.offset_2d(radius) if radius else core)
+    outer = Face(core.offset_2d(radius+wall))
+    if not 0 < edge_radius < plate or wall-edge_radius < web-1e-6:
+        raise ValueError("upper fillet leaves insufficient material")
     deck = Pos(0, 0, deck_z) * extrude(outer, amount=plate, dir=(0, 0, 1))
-    if not 0 < edge_radius < min(plate, wall):
-        raise ValueError("outer edge radius exceeds plate or wall")
     deck = deck.fillet(edge_radius, deck.faces().sort_by(Axis.Z)[-1].edges())
-    return outer, deck
+    return inner, outer, deck
 
 
 def detent(trial, web):
-    """A split printed pin and blind socket shared by deck and battery door.
+    """A split printed pin and blind socket for the battery door.
 
     The flange is z=0; the pin inserts along +z. Both faces of the bead have a
     withdrawal ramp; spring force, fatigue and extrusion tolerances need a coupon.
@@ -119,6 +120,20 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, empty):
     unit = unit-mask
     for tool in [*service, ray]:
         shell -= tool
+    # The sensor's low outboard corner would start as a floating island
+    # after the common floor is removed. Tie that edge down with one rib,
+    # ending at the slot boundary; the high-side service path stays open.
+    slot, lens = ((blank & tool).bounding_box() for tool in channels[:2])
+    x,y,z = Vertex(slot.min.X,slot.min.Y,slot.max.Z).moved(pose).center()
+    _,lens_y,_ = Vertex(lens.min.X,slot.min.Y,slot.max.Z).moved(pose).center()
+    floor = orbit["sensor_case_floor_mm"]
+    height_to_tip = z+web-floor
+    if height_to_tip <= 0 or y-lens_y <= 0:
+        raise ValueError("sensor lip cannot be rooted in the print")
+    root = Pos(x-web/2,(y+lens_y)/2,floor+height_to_tip/2)*Box(web,y-lens_y,height_to_tip)
+    for tool in pocket:
+        empty(root, tool, "sensor lip support obstructs sensor seat")
+    unit += root
     unit = unit + shell
     port = ray
     cover_tools = [*pocket, port]

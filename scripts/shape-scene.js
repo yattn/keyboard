@@ -13,7 +13,7 @@ const ShapeView = (() => {
   };
   const direction = view => new T.Vector3(...directions[view]).normalize();
   const color = {
-    floor: 0x24252a, case: 0x35383e, deck: 0x454950, mount: 0x202024,
+    floor: 0x24252a, case: 0x35383e, mount: 0x202024,
     light: 0xd4d6dc, dark: 0xb0b4bd, thumb: 0xaf59f0, palm: 0x00d76d,
     ball: 0x009dff,
   };
@@ -105,13 +105,15 @@ const ShapeView = (() => {
     const floor=model.electronicsFloor;
     if(show("bottom")){
       group.add(extrude(half.outline,floor,0,mat.floor,half.batteryHatch));
-      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(model.caseWall)));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && model.ballOpeningRadius;
     const hole = holeRadius && S.circle(ball.x, ball.y, holeRadius);
-    if(show("plate"))group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
+    if(show("upper")) {
+      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(model.caseWall)));
+      group.add(extrude(half.outline, model.plateThickness, plateBase, mat.case, hole));
+    }
     // This is the editable planar envelope, before detailed CAD cutouts.
     if(show("ref-pcb")&&half.pcbOutline&&model.pcbThickness>0){
       const mesh=extrude(half.pcbOutline,model.pcbThickness,model.pcbTop-model.pcbThickness,mat.pcb);
@@ -130,12 +132,12 @@ const ShapeView = (() => {
         if(show("bottom"))strip(baseL, baseR, 0, floor);
         const [wallL, wallR] = span(half.outline);
         const [innerL, innerR] = span(half.innerOutline||border(model.caseWall));
-        if(show("bottom")){
+        if(show("upper")){
           strip(wallL, innerL, floor, plateBase);
           strip(innerR, wallR, floor, plateBase);
         }
         const [deckL, deckR] = span(half.outline);
-        if(show("plate")){
+        if(show("upper")){
           strip(deckL, ball.x - holeRadius, plateBase, d.height);
           strip(ball.x + holeRadius, deckR, plateBase, d.height);
         }

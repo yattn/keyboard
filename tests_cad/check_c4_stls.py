@@ -43,5 +43,7 @@ def check(path):
 if __name__ == "__main__":
     root = Path(sys.argv[1])
     for side in ("left", "right"):
-        for part in ("plate", "bottom", "lid", "fit-board"):
+        for part in ("upper", "bottom", "lid", "fit-board"):
             check(root/f"c4-{side}-{part}.stl")
+    for part in ("c4-right-cup", "c4-latch-coupon-upper-roof-down", "c4-latch-coupon-bottom"):
+        check(root/f"{part}.stl")
