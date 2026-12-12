@@ -31,6 +31,13 @@ def holder_parts(data):
     )
 
 
+def holder_pose(data, g):
+    a = radians(data["sensor_tilt_deg"])
+    distance = g["radius"] + data["sensor_roof_gap_mm"]
+    return (Pos(distance*sin(a), 0, g["ball_center_z"]-distance*cos(a))
+            * Rot(Z=-90) * Rot(X=data["sensor_tilt_deg"]) * Pos(0, 0, -data["sensor_holder_depth_mm"]))
+
+
 def integrated_holder(data, g, s):
     """Direct three-point posts and a sloped sensor support, fused to the floor."""
     angle = number(data["sensor_tilt_deg"], "sensor tilt", True)
@@ -45,8 +52,7 @@ def integrated_holder(data, g, s):
     local = blank.bounding_box()
     thickness = local.size.Z
     zc = g["ball_center_z"]
-    place = (Pos(distance*sin(a), 0, zc-distance*cos(a))
-             * Rot(Z=-90) * Rot(X=angle) * Pos(0, 0, -thickness))
+    place = holder_pose(data, g)
     blank = place * blank
     bb = blank.bounding_box()
     clearance = data["sensor_vertical_clearance_mm"]

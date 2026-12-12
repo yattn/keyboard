@@ -100,7 +100,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  const right=S.electronicsBoxes(placement,spec,1.2,20,95.25,"right",1.5);
  const left=S.electronicsBoxes(placement,spec,1.2,20,95.25,"left",1.5);
  const access=right.find(p=>p.name==="hatch");
- assert.deepEqual([access.width,access.height,access.z0,access.z1],[50,13,18.5,20]);
+ assert.deepEqual([access.width,access.height,access.z0,access.z1],[52,15,0,1.2]);
  for(const p of right){
   // Mirroring exchanges the two identical header rows.
   assert.ok(left.some(q=>q.name===p.name&&Math.abs(q.x+p.x-95.25)<1e-8&&

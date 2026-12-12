@@ -1,5 +1,6 @@
 # 40mm球支持・センサー保持部の試作寸法。
 ball_diameter_mm: 40
+ball_opening_radial_clearance_mm: 1.6 # レンズ視野と開口外の1mm天井を同時に確保
 support_ball_diameter_mm: 3
 support_seat_diameter_mm: 3.2
 # 同じ止まり穴深さ・印刷方向で公差を比較する。

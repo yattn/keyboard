@@ -4,11 +4,12 @@ import json
 from dataclasses import replace
 from hashlib import file_digest
 from itertools import combinations
-from math import hypot, radians, sqrt
+from math import cos, hypot, pi, radians, sqrt
 from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
+from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank
 from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import fresh_output
@@ -29,7 +30,9 @@ def volume_intersection(a, b):
            getattr(bb.max, k) <= getattr(aa.min, k) + 1e-7 for k in ('X', 'Y', 'Z')):
         return 0.0
     intersection = a & b
-    return 0.0 if intersection is None else intersection.volume
+    if intersection is None:
+        return 0.0
+    return sum(v.volume for v in intersection) if isinstance(intersection,list) else intersection.volume
 
 
 def empty(a, b, reason):
@@ -83,6 +86,70 @@ def socket_envelopes(p, pcb_bottom, e):
             for x, y, w, length, depth in items]
 
 
+def battery_bay(pose, e, trial, web, floor, outside, bottom, battery, obstacles):
+    """Continuous, bottom-facing shoulder and cell restraints, integral with the shell."""
+    bw, bl = e["battery_hatch_mm"]
+    hw, hl = e["battery_opening_mm"]
+    length, diameter = e["battery_cell_mm"]
+    insulation = e["battery_insulation_space_mm"]
+    lip, gap, thick = (trial[k] for k in ("lid_recess_margin_mm","lid_side_clearance_mm","lid_thickness_mm"))
+    if not 0 < gap < lip or not 0 < thick <= floor or hw <= length or hl <= diameter:
+        raise ValueError("invalid bottom battery door dimensions")
+    rw, rl = bw+2*lip, bl+2*lip
+    def local(w, l, lo, hi):
+        return box_at(0, 0, w, l, lo, hi)
+    door = local(rw-2*gap, rl-2*gap, 0, thick)
+    frame = local(rw+2*web, rl+2*web, 0, thick+web)
+    if abs(frame.volume-volume_intersection(pose*frame,outside)) > 1e-5:
+        raise ValueError("battery door frame outside case")
+    removal = local(hw, hl, -diameter, floor+insulation+diameter)
+    frame -= removal
+    # Two transverse pairs restrict roll; end stops leave the specified contact allowance.
+    for x in (-length/4, length/4):
+        for y in (-(hl+web)/2, (hl+web)/2):
+            frame += box_at(x,y,2*web,web,thick, floor+insulation+diameter/2)
+    for x in (-(hw+web)/2, (hw+web)/2):
+        frame += box_at(x,0,web,hl,thick, floor+insulation+diameter/2)
+    pin, socket, r, _, lateral = detent(trial, web)
+    hatch = local(rw,rl,-.1,thick)
+    bottom += pose*frame
+    bottom -= pose*removal
+    bottom -= pose*hatch
+    for x in (-(hw/2+r+gap), hw/2+r+gap):
+        if abs(x)+trial["clip_shank_radius_mm"]+gap > rw/2-gap:
+            raise ValueError("battery door too short for printed clips")
+        loc = Pos(x,0,thick)
+        # Clear the previously solid lip behind the socket bore, retain its outer wall.
+        bottom -= pose*Pos(x,0,0)*cylinder(r-.2, -.1, thick+web+.1)
+        bottom += pose*loc*socket
+        door += loc*pin
+    # A blind fingernail scoop spans one end, exposing the door's edge without
+    # a through-hole into the battery cavity; the shoulder is continuous above.
+    grip = Pos(-rw/2, 0, 0)*Sphere(2*web)
+    grip &= local(rw+4*web, rl, -.1, thick*.6)
+    bottom -= pose*grip
+    door -= grip
+    door = pose*door
+    empty(pose*removal, bottom, "integral bay obstructs downward battery exchange")
+    empty(door,bottom,"battery door intersects shell when clipped")
+    # All pre-existing shell faces were already checked. Only components
+    # reaching the added bay can acquire a new collision.
+    envelope = pose*local(rw+2*web,rl+2*web,0,max(floor+insulation+diameter/2,thick+trial["clip_length_mm"]+gap+web))
+    for item in [battery, *obstacles]:
+        if not volume_intersection(envelope,item):
+            continue
+        empty(door, item, "battery door clips meet component")
+        empty(bottom, item, "integral battery frame meets component")
+    return bottom, door, pose*removal, pose*local(hw,hl,0,floor), {
+        "battery_lid_gap_mm": round(floor+insulation-thick, 6),
+        "battery_opening_mm": [hw,hl],
+        "battery_exchange_direction": "-Z", "printed_door_clips": 2,
+        "cell_removal_verified": False, "dummy_exchange_sweep_clear": True,
+        "clip_required_lateral_motion_mm": round(lateral,6),
+        "clip_guide_clear_when_compressed": True,
+    }
+
+
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
                 bottom, deck, wall_shape, cavity, outside, web, trial, sphere=None, unit=None):
     """Check component envelopes and cut access openings."""
@@ -96,24 +163,9 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     bmp_pose = placement("controller")
     cell_length, diameter = e["battery_cell_mm"]
     insulation = e["battery_insulation_space_mm"]
-    bw, bl = e["battery_hatch_mm"]
     hw, hl = e["battery_opening_mm"]
-    bh = diameter+insulation
     battery = battery_pose*Pos(0,0,floor+insulation+diameter/2)*Rot(Y=90)*Cylinder(diameter/2,cell_length)
-    deck_z, deck_top = deck.bounding_box().min.Z, deck.bounding_box().max.Z
-    # Upward removal and reserved access for unselected metal contacts.
-    removal = battery_pose*box_at(0, 0, hw, hl, floor, deck_top+diameter)
-    # The hatch is wider than the dummy cell to allow access at both ends.
-    hatch = battery_pose*box_at(0, 0, bw, bl, deck_z-1, deck_top+1)
-    lip = trial['lid_recess_margin_mm']
-    gap = trial['lid_side_clearance_mm']
-    thickness = trial['lid_thickness_mm']
-    if not 0 < gap < lip or not 0 < thickness < deck_top-deck_z:
-        raise ValueError('invalid trial lid dimensions')
-    rw, rl = bw+2*lip, bl+2*lip
-    web_check = battery_pose*box_at(0, 0, rw+2*web, rl+2*web, deck_z, deck_top)
-    if abs(volume_intersection(deck, web_check)-web_check.volume) > 1e-5:
-        raise ValueError("battery access lacks plate web")
+    removal = battery_pose*box_at(0, 0, hw, hl, -diameter, floor+insulation+diameter)
     w, length, thick = e["bmp_board_mm"]
     top = pcb_bottom-e["controller"]["header_gap"]
     low = top-thick
@@ -179,91 +231,53 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
     check_usb_exit(outside, bmp_pose, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
-    hatch_cut_volume = volume_intersection(deck, hatch)
-    if abs(hatch_cut_volume-bw*bl*(deck_top-deck_z)) > 1e-5:
-        raise ValueError("battery access opening incomplete")
-    revised_deck = deck-hatch
-    recess = battery_pose*box_at(0, 0, rw, rl, deck_top-thickness, deck_top+1)
-    recess_volume = volume_intersection(revised_deck, recess)
-    revised_deck -= recess
-    lid = battery_pose*box_at(0, 0, rw-2*gap, rl-2*gap, deck_top-thickness, deck_top)
-    empty(lid, revised_deck, 'trial lid intersects plate')
-    empty(lid, battery, "battery meets trial lid")
-    empty(removal, revised_deck, "battery removal meets plate")
-    revised = bottom-access
-    # Two pairs of ribs locate the AA dummy cell laterally.
-    cradle_added = 0
-    for x in (-cell_length/4,cell_length/4):
-        for y in (-(hl+web)/2,(hl+web)/2):
-            rib = battery_pose*box_at(x,y,2*web,web,floor-.2,floor+insulation+diameter/2)
-            for obstacle in [removal,*controller,*obstacles]:
-                empty(rib,obstacle,"battery cradle rib obstructed")
-            if (rib-outside).volume > 1e-6:
-                raise ValueError("battery cradle outside case")
-            cradle_added += rib.volume-volume_intersection(revised,rib)
-            revised += rib
+    revised, lid, removal, hatch, bay = battery_bay(battery_pose, e, trial, web, floor,
+            outside, bottom-access, battery, [*controller, *sockets, *mx, pcb])
     references = {"pcb": pcb, "battery": battery,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
                   "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
-                  "hatch": battery_pose*box_at(0, 0, bw, bl, deck_z, deck_top),
-                  "lid": lid}
-    return revised, revised_deck, references, removal, {
-        "header_count": 26, "top_pin_conflicts": 0,
-        "battery_lid_gap_mm": round(deck_top-thickness-floor-bh, 6),
-        "battery_cradle_added_mm3": cradle_added,
+                  "hatch": hatch, "lid": lid}
+    return revised, deck, references, removal, {
+        "header_count": 26, "top_pin_conflicts": 0, **bay,
         "usb_opening_volume_mm3": usb_cut_volume,
-        "battery_opening_volume_mm3": hatch_cut_volume,
-        "battery_lid_recess_volume_mm3": recess_volume,
-        "cell_removal_verified": False,  # dummy cell only; actual contacts and extraction are untested
         "nominal_clearance_pass": True
     }
 
 
-def trial_fastening(side, axis, keys, trial, bottom, deck, refs, outside, floor, pcb_bottom, pcb_top, height, key_height, s, unit, sphere):
-    """Four provisional top screws, checked against the real clearance models."""
-    pilot = trial["screw_pilot_mm"]
-    depth = trial["screw_pilot_depth_mm"]
-    clearance = trial["screw_clearance_mm"]
-    head_diameter = trial["screw_head_diameter_mm"]
-    # The post supports the screw head through the deck and preserves the web.
-    diameter = max(head_diameter, clearance+2*s.web)
-    board_clearance = diameter+2*trial["pcb_boss_radial_clearance_mm"]
-    if not 0 < pilot < clearance < head_diameter <= diameter < board_clearance or not 0 < depth < height-s.thickness-floor:
-        raise ValueError("invalid trial fastener dimensions")
+def trial_fastening(side, axis, trial, bottom, deck, refs, outside, floor, pcb_bottom, pcb_top, height, s, unit, sphere):
+    """Same reversible printed pin as the door; no hardware or holes in the top face."""
+    pin, socket, r, socket_h, _ = detent(trial, s.web)
     deck_z = height-s.thickness
+    if deck_z-floor <= socket_h:
+        raise ValueError("printed case clip exceeds available height")
     pcb = refs["pcb"]
-    # Head access is deliberately checked through the full keycap height.
-    caps = [Pos(k.x,-k.y,height+key_height/2)*Rot(Z=-k.angle)*Box(k.width,k.height,key_height) for k in keys]
-    obstacles = [refs[k] for k in ("battery","bmp","sockets","usb-access","switches","top-pins")]
+    obstacles = [refs[k] for k in ("battery","bmp","sockets","usb-access","switches","top-pins","lid","hatch")]
     if unit is not None:
         obstacles += [unit,sphere]
     for x,y in trial["fastener_xy_mm"]:
         x = x if side == "right" else axis-x
-        def cylinder(d, low, high):
-            return Pos(x,-y,(low+high)/2)*Cylinder(d/2,high-low)
-        boss = cylinder(diameter,floor-.2,deck_z)
-        if (boss-outside).volume > 1e-6:
-            raise ValueError("trial boss outside enclosure")
-        for obstacle in obstacles:
-            empty(boss,obstacle,"trial boss meets component")
-        head = cylinder(head_diameter,deck_z,height+key_height)
-        for obstacle in [*caps,refs["lid"],refs["hatch"]]:
-            empty(head,obstacle,"trial screw head or access obstructed")
-        # Full plate material around the screw, including the head seat.
-        seat = cylinder(head_diameter,deck_z,height)
-        if abs(volume_intersection(seat,deck)-seat.volume) > 1e-5:
-            raise ValueError("trial screw lacks plate seat")
-        bottom += boss
-        bottom -= cylinder(pilot,deck_z-depth,deck_z+1)
-        deck -= cylinder(clearance,deck_z-1,height+1)
-        pcb -= cylinder(board_clearance,pcb_bottom-1,pcb_top+1)
-    for shape in (bottom,deck,pcb):
-        check_solid(shape,None,s)
-    empty(bottom,deck,"trial bottom and deck overlap")
-    empty(bottom,pcb,"trial boss meets PCB envelope")
+        pose = Pos(x,-y,deck_z)*Rot(X=180)
+        stem = Pos(x,-y,0)*cylinder(r,floor-.2,deck_z-socket_h+.2)
+        post = stem + pose*socket
+        if abs(post.volume-volume_intersection(post,outside)) > 1e-6:
+            raise ValueError("printed case clip outside enclosure")
+        for item in obstacles:
+            empty(post,item,"case clip meets component")
+            empty(pose*pin,item,"plate pin meets component")
+        seat = Pos(x,-y,0)*cylinder(r,deck_z,deck_z+s.thickness*.5)
+        if abs(volume_intersection(seat,deck)-seat.volume)>1e-5:
+            raise ValueError("printed case clip lacks plate seat")
+        bottom += post
+        deck += pose*pin
+        pcb -= Pos(x,-y,0)*cylinder(r+trial["pcb_boss_radial_clearance_mm"],pcb_bottom-1,pcb_top+1)
+    for solid in (bottom,deck,pcb):
+        check_solid(solid,None,s)
+    empty(bottom,deck,"printed clips interfere at rest")
+    empty(bottom,pcb,"printed post meets PCB envelope")
+    empty(deck,pcb,"plate pin meets PCB envelope")
     refs["pcb"] = pcb
-    return bottom,deck
+    return bottom, deck
 
 
 def fit_board(pcb, keys, pins, trial, pcb_bottom, pcb_top, s):
@@ -327,8 +341,7 @@ def trial_controls(side, axis, trial, bottom, deck, refs, outside, cavity, floor
         start = y+depth/2
         end = start+length
         entry = box_at(x, start+length/2, width, length, pcb_top, pcb_top+height)
-        # Check the entire tip against the real through-cut, not independent
-        # clearances on either side of a gap. No claim about the bent FPC.
+        # The full tip, not only its centre, must meet the actual board cutout.
         z = (pcb_bottom+pcb_top)/2
         edge = Edge.make_line((x-width/2, -end, z), (x+width/2, -end, z))
         contact = edge & sensor_window
@@ -354,8 +367,14 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         raise ValueError("C4 requires a 40 mm ball")
     ball = next(p for p in parts if p.kind == "ball")
     sphere = Pos(ball.x, -ball.y, g["ball_center_z"])*Sphere(diameter/2)
-    unit = Pos(ball.x, -ball.y, 0)*integrated_holder(orbit, g, s)
+    ball_pose = Pos(ball.x, -ball.y, 0)
+    holder = integrated_holder(orbit, g, s)
     deck_z = h-s.thickness
+    unit, cover, sensor_service, cup = cup_and_sensor(orbit, g, holder, deck_z, h, s.web, empty)
+    unit = ball_pose*unit
+    holder = ball_pose*holder
+    cover = [ball_pose*shape for shape in cover]
+    sensor_service = [ball_pose*shape for shape in sensor_service]
     electrical = read_yaml(design/"electronics.yaml")
     e = {**electrical["c4_placement"], **electronics_placement(data, design)}
     case = read_yaml(design/"case.yaml")
@@ -368,21 +387,22 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     pcb_bottom = pcb_top-e["pcb_thickness_mm"]
     # Clearance follows the actual section. The deck allows upward ball removal.
     def section_bounds(lo,hi):
-        section = unit & Pos(ball.x,-ball.y,(lo+hi)/2)*Box(100,100,hi-lo)
+        section = holder & Pos(ball.x,-ball.y,(lo+hi)/2)*Box(100,100,hi-lo)
         if section is None or section.volume <= 1e-6:
             return None
         bb = section.bounding_box()
         return (bb.min.X-ball.x-.5,bb.max.X-ball.x+.5,
                 bb.min.Y+ball.y-.5,bb.max.Y+ball.y+.5)
-    deck_bounds = section_bounds(deck_z,h)
     pcb_bounds = section_bounds(pcb_bottom,pcb_top)
     distance = max(0, g["ball_center_z"]-pcb_top, pcb_bottom-g["ball_center_z"])
-    pcb_radius = sqrt(max(0,(diameter/2)**2-distance**2))+.5
-    deck_cut = window(ball, diameter/2+.5, deck_bounds, deck_z-1, h+1, s.web)
+    # The board clears the flared cup as well as the sphere and the angled sensor.
+    pcb_radius = max(sqrt(max(0,(diameter/2)**2-distance**2)),
+                     cup["rim_outer_radius_mm"]-(deck_z-pcb_top)*cup["wall_run_per_rise"])+.5
+    deck_cut = window(ball, cup["circular_top_radius_mm"], None, deck_z-1, h+1, s.web)
     pcb_cut = window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top, s.web)
     slab = Pos(ball.x, -ball.y, (pcb_top+pcb_bottom)/2)*Box(100, 100, pcb_top-pcb_bottom)
     for object_ in (unit, sphere):
-        if ((object_ & slab) - pcb_cut).volume > 1e-6:
+        if abs(volume_intersection(object_, slab) - volume_intersection(object_, pcb_cut)) > 1e-5:
             raise ValueError("PCB keepout does not cover the ball or sensor")
 
     result = {}
@@ -395,14 +415,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                                     "circle_radius_mm": pcb_radius,
                                     "rectangle_relative_xy_mm": pcb_bounds},
               "placement_assumptions_mm": e,
-              "final_fit_verified": False,
+              "trackball_cup": cup, "final_fit_verified": False,
+              "printed_clip": {"radial_deflection_mm": trial["clip_engagement_mm"],
+                    "split_width_mm": trial["clip_slot_mm"], "retention_force_verified": False},
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "dummy-cell fit, terminal retention and insulation",
-                             "USB/FPC routing", "antenna keepout and RF performance", "case fasteners", "ball retention",
+                             "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
                              "printability and physical tests"]}
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
-    report["minimum_wall_mm"] = plan["minimum_wall_mm"]
+    report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
+    report["exact_plan_wall_offset_mm"] = wall
+    report["outline_chord_error_bound_mm"] = wall*(1-cos(pi/20))
     for side in ("left", "right"):
         def polygon(name):
             p = plan[name] if side == "right" else mirror(plan[name], axis)
@@ -413,17 +437,17 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
-        deck = prism(outer, deck_z, s.thickness)
+        outer_face, deck = shell_blank(inner, wall, deck_z, s.thickness, trial["outer_top_edge_radius_mm"])
         perimeter = [[x, -y] for x, y in outer]
-        floor_shape = prism(outer, 0, floor)
-        outside = prism(outer, 0, deck_z)
+        floor_shape = extrude(outer_face, amount=floor, dir=(0,0,1))
+        outside = extrude(outer_face, amount=deck_z, dir=(0,0,1))
+        uncut_deck_volume = deck.volume
         cavity = prism(inner, floor, deck_z-floor+1)
         pcb = prism(pcb_outline, pcb_bottom, pcb_top-pcb_bottom)
-        # Reserve the upward cell removal envelope.
+        # The board notch clears the installed cell at board height.
         p = e["battery"]
         bx, angle = (p["x"], p["angle"]) if side == "right" else (axis-p["x"], -p["angle"])
         pose = Pos(bx, -p["y"], 0)*Rot(Z=-angle)
-        bw, bl = e["battery_hatch_mm"]
         hw, hl = e["battery_opening_mm"]
         notch = pose*box_at(0, 0, hw, hl, pcb_bottom-1, pcb_top+1)
         for key in keys:
@@ -444,17 +468,21 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             # Conservative MX body envelope, not a verified socket footprint.
             body = switch_box(p, e["mx_body_width_mm"], pcb_top, deck_z)
             for component in [body, *socket_envelopes(p, pcb_bottom, e)]:
-                empty(bottom-floor_shape, component, "MX envelope meets case wall")
+                empty(wall_shape, component, "MX envelope meets case wall")
                 if side == "right":
                     empty(unit, component, "MX envelope meets sensor unit")
             if side == "right":
                 empty(pcb_cut, switch_box(p, e["mx_body_width_mm"], pcb_bottom, pcb_top), "PCB keepout meets MX envelope")
                 empty(deck_cut, switch_box(p, s.cutout+2*s.web, deck_z-1, h+1),
                       "insufficient web near trackball window")
-        expected_deck = plan["outer"].area*s.thickness-len(keys)*s.cutout**2*s.thickness
+        expected_deck = uncut_deck_volume-len(keys)*s.cutout**2*s.thickness
         if side == "right":
             expected_deck -= volume_intersection(deck, deck_cut)
             deck -= deck_cut
+            for tool in cover:
+                expected_deck -= volume_intersection(deck, tool)
+                deck -= tool
+                empty(deck, tool, "plate occludes the installed sensor or optical beam")
             empty(deck, unit, "sensor intersects deck")
             empty(deck, sphere, "ball intersects deck")
             empty(bottom-floor_shape, unit, "unit intersects case wall")
@@ -470,32 +498,37 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             bottom, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
             unit if side == "right" else None)
-        expected += placement["battery_cradle_added_mm3"]-placement["usb_opening_volume_mm3"]
-        check_solid(bottom, expected, s)
-        check_solid(deck, expected_deck-placement["battery_opening_volume_mm3"]-placement["battery_lid_recess_volume_mm3"], s)
+        check_solid(bottom, None, s)
+        check_solid(deck, expected_deck, s)
         empty(deck, bottom, "top and bottom overlap")
-        bottom, deck = trial_fastening(side, axis, keys, trial, bottom, deck, references, outside, floor, pcb_bottom, pcb_top, h, d["key"], s,
+        bottom, deck = trial_fastening(side, axis, trial, bottom, deck, references, outside, floor, pcb_bottom, pcb_top, h, s,
                                        unit if side == "right" else None, sphere if side == "right" else None)
         bottom = trial_controls(side, axis, trial, bottom, deck, references, outside, cavity, floor, pcb_bottom, pcb_top, s,
                                 sphere if side == "right" else None, pcb_cut if side == "right" else None)
         lid = references.pop("lid")
-        lid_width = bw+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"])
-        lid_length = bl+2*(trial["lid_recess_margin_mm"]-trial["lid_side_clearance_mm"])
-        result[f"c4-{side}-lid"] = check_solid(lid, lid_width*lid_length*trial["lid_thickness_mm"], s)
+        result[f"c4-{side}-lid"] = check_solid(lid,None,s)
         caps = Compound(children=[
             Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
             for key in keys
         ])
         # Recheck service paths after all ribs, bosses and openings exist.
-        # The lid is removed during the straight upward cell-access check.
+        # The lid is removed for the straight downward cell-access check.
         for obstacle in (bottom, deck, references["pcb"], caps, references["power-switch"]):
             empty(removal, obstacle, "final battery removal path obstructed")
         if side == "right":
             empty(removal, references["fpc-entry"], "battery removal meets FPC entry")
         for obstacle in (bottom, deck, lid, caps, references["pcb"], references["power-switch"]):
             empty(references["usb-access"], obstacle, "final USB insertion path obstructed")
-        lid_lift = pose*box_at(0, 0, lid_width, lid_length, h-trial["lid_thickness_mm"], h+d["key"])
-        empty(lid_lift, caps, "lid removal meets keycaps")
+        if side == "right":
+            # A sphere translated upward sweeps its original lower hemisphere
+            # and a cylinder above its equator; the upper end is already clear.
+            swept = sphere + ball_pose*cylinder(diameter/2,g["ball_center_z"],g["ball_center_z"]+diameter)
+            for obstacle in (bottom, deck, lid, caps, references["pcb"], references["power-switch"]):
+                empty(swept, obstacle, "upward ball extraction obstructed")
+            for tool in sensor_service:
+                for obstacle in (bottom,lid,references["battery"],references["power-switch"]):
+                    empty(tool, obstacle, "sensor service exit obstructed with plate and board removed")
+            cup.update({"upward_ball_path_clear": True, "sensor_service_path_clear_with_deck_off": True})
         if include_references:
             result[f"c4-{side}-fit-board"] = fit_board(references["pcb"], keys, references["top-pins"], trial, pcb_bottom, pcb_top, s)
             references["caps"] = caps
@@ -508,6 +541,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         bb = deck.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
                         "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
+                        "exact_cad_outer_area_mm2": outer_face.area,
                         "placement": placement}
     return result, report
 

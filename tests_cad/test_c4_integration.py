@@ -1,9 +1,13 @@
 import unittest
 from math import cos, radians, hypot, pi
 
-from build123d import Box, Pos, Rot
+from build123d import Box, Cylinder, Pos, Rot
 
-from scripts.c4_integration import models, volume_intersection, check_usb_exit
+from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
+from scripts.enclosure import detent, cup_and_sensor
+from scripts.orbit_sensor import integrated_holder
+from scripts.orbit_support import geometry
+from scripts.plate import settings
 from scripts.case_outline import support_profile, case_plan
 from shapely.geometry import box, Polygon, LineString
 from scripts.candidate import default_shape, electronics_placement, validate_shape
@@ -47,7 +51,7 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertGreater(shapes[name].volume, 0)
         self.assertFalse(report["final_fit_verified"])
         for side in ("left", "right"):
-            self.assertAlmostEqual(shapes[f"c4-{side}-plate"].bounding_box().max.Z, h)
+            self.assertAlmostEqual(shapes[f"c4-{side}-plate"].bounding_box().max.Z, h, delta=1e-6)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
             x0, y0, x1, y1 = plan["outer"].bounds
             self.assertAlmostEqual(report[side]["size_mm"][0], x1-x0, places=3)
@@ -61,39 +65,56 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(opening, shapes[f"c4-{side}-bottom"]), 0)
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
-            self.assertAlmostEqual(report[side]["placement"]["battery_lid_gap_mm"], h-case["mechanical_trial"]["lid_thickness_mm"]-floor_z-e["battery_cell_mm"][1]-e["battery_insulation_space_mm"])
-            self.assertGreater(report[side]["placement"]["battery_cradle_added_mm3"],0)
-            self.assertAlmostEqual(report[side]["placement"]["battery_opening_volume_mm3"], e["battery_hatch_mm"][0]*e["battery_hatch_mm"][1]*plate_t)
-            lid = shapes[f"c4-{side}-lid"]
-            board = shapes[f"c4-{side}-fit-board"]
-            self.assertAlmostEqual(lid.bounding_box().max.Z,h)
-            self.assertAlmostEqual(lid.bounding_box().size.Z,case["mechanical_trial"]["lid_thickness_mm"])
-            self.assertAlmostEqual(volume_intersection(lid,shapes[f"c4-{side}-plate"]),0)
+            trial = report["mechanical_trial"]
+            deck, shell, lid, board = (shapes[f"c4-{side}-{k}"] for k in ("plate", "bottom", "lid", "fit-board"))
+            place = report[side]["placement"]
+            self.assertAlmostEqual(place["battery_lid_gap_mm"], floor_z+e["battery_insulation_space_mm"]-trial["lid_thickness_mm"])
+            self.assertEqual(place["battery_exchange_direction"], "-Z")
+            self.assertTrue(place["clip_guide_clear_when_compressed"])
+            self.assertAlmostEqual(lid.bounding_box().min.Z,0)
+            self.assertAlmostEqual(lid.bounding_box().max.Z,trial["lid_thickness_mm"]+trial["clip_length_mm"])
+            self.assertAlmostEqual(volume_intersection(lid,deck),0)
+            self.assertAlmostEqual(volume_intersection(lid,shell),0)
             self.assertAlmostEqual(board.bounding_box().size.Z,e["pcb_thickness_mm"])
-            self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-bottom"]),0)
+            self.assertAlmostEqual(volume_intersection(board,shell),0)
             self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-ref-top-pins"]),0)
-            for x,y in report["mechanical_trial"]["fastener_xy_mm"]:
+            for x,y in trial["fastener_xy_mm"]:
                 x = x if side == "right" else axis-x
-                through = Pos(x,-y,h-plate_t/2)*Box(1,1,plate_t)
-                self.assertAlmostEqual(volume_intersection(through,shapes[f"c4-{side}-plate"]),0)
-                pilot = Pos(x,-y,h-plate_t-2)*Box(1,1,3)
-                self.assertAlmostEqual(volume_intersection(pilot,shapes[f"c4-{side}-bottom"]),0)
-                trial = report["mechanical_trial"]
-                boss_r = max(trial["screw_head_diameter_mm"], trial["screw_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"])/2
-                pilot_r = trial["screw_pilot_mm"]/2
-                # Sample within the load-bearing annulus, including the pilot-hole height.
-                sample_r = (boss_r+pilot_r)/2
-                sample_w = (boss_r-pilot_r)/2
-                post = Pos(x+sample_r,-y,(h-plate_t+floor_z)/2)*Box(sample_w,sample_w,h-plate_t-floor_z)
-                self.assertAlmostEqual(volume_intersection(post,shapes[f"c4-{side}-bottom"]),post.volume)
+                top = Pos(x,-y,h-plate_t/2)*Box(1,1,plate_t*.9)
+                self.assertAlmostEqual(volume_intersection(top,deck),top.volume)  # no hardware holes
+                post = Pos(x,-y,(h-plate_t-trial["clip_length_mm"]-2*floor_z)/2)*Box(1,1,floor_z)
+                self.assertAlmostEqual(volume_intersection(post,shell),post.volume)
             access = shapes[f"c4-{side}-ref-hatch"]
-            self.assertAlmostEqual(access.bounding_box().min.Z, h-plate_t)
-            self.assertAlmostEqual(access.bounding_box().max.Z, h)
-            self.assertAlmostEqual(volume_intersection(access, shapes[f"c4-{side}-plate"]), 0)
-            # Continuous floor under the holder supports battery insertion loads.
-            center = access.center()
-            floor = Pos(center.X, center.Y, .6)*Box(17,57,1.2)
-            self.assertAlmostEqual(volume_intersection(floor, shapes[f"c4-{side}-bottom"]), floor.volume)
+            self.assertAlmostEqual(access.bounding_box().min.Z, 0)
+            self.assertAlmostEqual(access.bounding_box().max.Z, floor_z)
+            self.assertAlmostEqual(volume_intersection(access,shell),0)
+            # The full cell opening projects onto a continuous top deck.
+            top_patch = Pos(0,0,h-floor_z)*access
+            self.assertAlmostEqual(volume_intersection(top_patch,deck),top_patch.volume, places=4)
+            self.assertAlmostEqual(volume_intersection(lid,access), access.volume, places=4)
+            # With the cover and cell removed, push the plate straight up from
+            # the opening. There must be no PCB, holder, or shell on that path.
+            bx, by = access.center().X, access.center().Y
+            width = min(e["battery_opening_mm"])-2*case["prototype_plate"]["min_web_mm"]
+            push = Pos(bx,by,(h-plate_t)/2)*Box(width,width,h-plate_t)
+            for part in (shell,shapes[f"c4-{side}-ref-pcb"],shapes[f"c4-{side}-ref-bmp"]):
+                self.assertAlmostEqual(volume_intersection(push,part),0)
+            # Each guide must still be clear after *all* enclosure booleans.
+            # Its rectangular cross-section bounds the deflected prism.
+            a = trial["clip_shank_radius_mm"]
+            bore = a+trial["lid_side_clearance_mm"]
+            depth = trial["clip_length_mm"]
+            for x,y in trial["fastener_xy_mm"]:
+                x = x if side=="right" else axis-x
+                sweep = box_at(x,y,2*bore,2*a,h-plate_t-depth,h+depth)
+                self.assertAlmostEqual(volume_intersection(sweep,shell),0)
+                self.assertAlmostEqual(volume_intersection(sweep,board),0)
+            cell_pose = data["electronics"]["battery"]
+            angle = cell_pose["angle"] if side=="right" else -cell_pose["angle"]
+            yaw = Pos(bx,by,0)*Rot(Z=-angle)
+            rw,rl = (v+2*trial["lid_recess_margin_mm"]-2*trial["lid_side_clearance_mm"] for v in e["battery_hatch_mm"])
+            flange_path = yaw*box_at(0,0,rw,rl,-depth,trial["lid_thickness_mm"])
+            self.assertAlmostEqual(volume_intersection(flange_path,shell),0)
             self.assertAlmostEqual(report[side]["outer_area_mm2"], plan["outer"].area, places=3)
             self.assertGreaterEqual(report["minimum_wall_mm"], dims["wall"]*cos(pi/20)-1e-4)
             x, y = zip(*report[side]["outer_xy_mm"])
@@ -104,8 +125,8 @@ class C4IntegrationTests(unittest.TestCase):
                 LineString([(cx, c["y"]), (cx, c["y"]+35)])).length
             self.assertGreater(recess, 0)
             self.assertLess(recess, e["usb_access_mm"][1])
-            self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0])
-            self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1])
+            self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0], delta=1e-6)
+            self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1], delta=1e-6)
             # Long straight runs, not the tessellation of rounded corners.
             outline = report[side]["outer_xy_mm"]
             self.assertTrue(Polygon(outline).is_valid)
@@ -120,6 +141,22 @@ class C4IntegrationTests(unittest.TestCase):
             usb = shapes[f"c4-{side}-ref-usb-access"]
             for kind in ("bottom", "plate", "lid", "ref-pcb", "ref-caps", "ref-power-switch"):
                 self.assertAlmostEqual(volume_intersection(usb, shapes[f"c4-{side}-{kind}"]), 0)
+        # The outer part of the circular lip has continuous top material. A
+        # cylindrical probe samples the whole circumference, not just four rays.
+        cup = report["trackball_cup"]
+        ball = shapes["c4-right-ref-ball"].center()
+        r = cup["circular_top_radius_mm"]
+        deck = shapes["c4-right-plate"]
+        center = Pos(ball.X,ball.Y,h-.05)
+        aperture = center*Cylinder(r,.1)
+        ring = center*(Cylinder(r+.8,.1)-Cylinder(r,.2))
+        self.assertAlmostEqual(volume_intersection(aperture,deck),0)
+        self.assertAlmostEqual(volume_intersection(ring,deck),ring.volume,places=4)
+        self.assertTrue(cup["upward_ball_path_clear"] and cup["sensor_service_path_clear_with_deck_off"])
+        self.assertEqual(cup["support_seats"],3)
+        self.assertGreaterEqual(cup["bowl_minimum_nominal_wall_mm"], case["prototype_plate"]["min_web_mm"]-1e-6)
+        self.assertGreaterEqual(cup["bowl_minimum_floor_mm"], floor_z)
+        self.assertLessEqual(cup["wall_run_per_rise"],1)
         fpc = shapes["c4-right-ref-fpc-entry"]
         for kind in ("bottom","plate","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
@@ -132,6 +169,32 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(cap.bounding_box().size.Y, 18)
             self.assertAlmostEqual(cap.bounding_box().max.Z, h+dims["key"])
         self.assertLessEqual(shapes["c4-right-bottom"].bounding_box().max.Z, h-.5+1e-6)
+
+    def test_clip_needs_and_allows_elastic_travel(self):
+        t = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]
+        pin, socket, _, _, travel = detent(t, 1)
+        self.assertEqual(len(pin.solids()), 2)
+        self.assertAlmostEqual(volume_intersection(pin,socket),0)
+        # Engaged, it cannot simply fall straight out as a rigid body.
+        self.assertGreater(volume_intersection(Pos(0,0,-2)*pin,socket),.01)
+        self.assertLess(2*travel,t["clip_slot_mm"])
+        for prong in pin.solids():
+            d = -travel if prong.center().X>0 else travel
+            self.assertAlmostEqual(volume_intersection(Pos(d,0,-2)*prong,socket),0)
+        with self.assertRaisesRegex(ValueError,"printed clip"):
+            detent({**t, "clip_slot_mm": .1},1)
+
+    def test_hidden_sensor_window_needs_cover_not_only_ball_clearance(self):
+        design = ROOT/"design"
+        o = read_yaml(design/"orbit40-test.yaml")
+        d = default_shape(design)["dimensions"]
+        g, s = geometry(o,d), settings(design)
+        holder = integrated_holder(o,g,s)
+        # The previous 0.5-mm ball margin cannot retain the required roof
+        # over the *full* optical field at this exposure and sensor tilt.
+        with self.assertRaisesRegex(ValueError,"optical roof"):
+            cup_and_sensor({**o,"ball_opening_radial_clearance_mm":.5},g,holder,
+                           d["height"]-s.thickness,d["height"],s.web,empty)
 
     def test_detached_sensor_window_rejects_straight_fpc_path(self):
         data = default_shape(ROOT/"design")

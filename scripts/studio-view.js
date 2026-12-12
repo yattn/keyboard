@@ -11,9 +11,9 @@ function createStudioView(boot, edit) {
   const inputs = new Map();
   let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
-    plate: "プレート", bottom: "底ケース", lid: "電池蓋（仮）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
+    plate: "プレート", bottom: "底ケース", lid: "底面の電池蓋（試作）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
-    "ref-usb-access": "USB挿入範囲", "ref-hatch": "電池交換口（仮）",
+    "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
     "ref-top-pins": "端子", "ref-ball": "球",
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
@@ -190,7 +190,7 @@ function createStudioView(boot, edit) {
     }
     const boxes=boot.electronics_spec&&draft.electronics
       ? ["left","right"].filter(side=>draft.candidate.parts.some(p=>p.side===side)).flatMap(side=>S.electronicsBoxes(draft.electronics,boot.electronics_spec,
-          boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side,boot.plate_thickness)) : null;
+          boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side)) : null;
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
     $("studio-info").textContent=mode==="2d"?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。":"";
@@ -207,7 +207,7 @@ function createStudioView(boot, edit) {
 
     $("studio-info").textContent = mode === "cad"
       ? "登録CADは読取専用。設計変更後は再生成が必要です。"
-      : "編集中の近似外形。精密な干渉確認にはCADを再生成してください。";
+      : "編集中の近似外形。球受け・締結部などの詳細は生成CADで確認してください。";
     ensureViewer();
     if (!viewer) {
       canvas.hidden = true;

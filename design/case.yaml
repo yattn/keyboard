@@ -17,14 +17,15 @@ prototype_plate:
 mechanical_trial:
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
   fastener_xy_mm: [[-22, 8], [92, 4.5], [-7, 105], [85, 97]] # 右側、左は鏡映
-  screw_clearance_mm: 2.2
-  screw_pilot_mm: 1.7
-  screw_pilot_depth_mm: 5
-  screw_head_diameter_mm: 4.8
-  pcb_boss_radial_clearance_mm: 0.2 # 仮基板の柱まわりの片側組立余裕
+  clip_shank_radius_mm: 1.0 # 以下は可逆な二股ピンの印刷試作値
+  clip_slot_mm: 0.65
+  clip_engagement_mm: 0.15 # 片側の弾性変位。保持力・疲労は実物評価
+  clip_length_mm: 6
+  pcb_boss_radial_clearance_mm: 0.2
+  outer_top_edge_radius_mm: 0.5 # 1.5mmプレートの外周上縁を丸め、下面側の肉を残す
   lid_recess_margin_mm: 1.25
   lid_side_clearance_mm: 0.25
-  lid_thickness_mm: 0.8
+  lid_thickness_mm: 1.2
   fit_board_switch_clearance_mm: 16
   fit_board_pin_clearance_mm: 1.3
   # K3-1280S-F1: rear-facing, PCB underside; nominal body includes drawing tolerances.
@@ -33,6 +34,6 @@ mechanical_trial:
   power_switch_body_mm: [9.5, 3.9, 3.7]
   power_switch_access_mm: [7, 4.5] # fingernail access envelope
   # Right-only GT-F0501SR10-06S1101, top-side, cable toward sensor window.
-  fpc_entry_mm: [4.1, 4] # right straight cable reservation: width, length
   fpc_connector_xy_mm: [52, 76]
   fpc_connector_service_mm: [5.2, 3.8, 3] # body and provisional latch-opening clearance
+  fpc_entry_mm: [4.1, 4] # 幅・長さ。実際の基板窓まで予約

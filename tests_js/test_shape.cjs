@@ -46,10 +46,7 @@ test("ball clearance and the opening through the plate use the full sphere", () 
   assert.equal(m.exposure, 16);
   assert.equal(m.ballBottom, 4);
   assert.equal(m.ballAboveKeys, 4);
-  const r = m.ball.diameter / 2;
-  const center = m.ballBottom + r;
-  close(S.ballOpening(m, m.d.height - 1.6, m.d.height),
-    Math.sqrt(r ** 2 - (m.d.height - 1.6 - center) ** 2) + .45);
+  close(S.ballOpening(m.ball, {ball_opening_radial_clearance_mm:.5}), m.ball.diameter / 2 + .5);
   assert.throws(() => layout(parts, { ...dimensions, exposure: 55 }));
   assert.equal(layout(parts, { ...dimensions, height: 12, exposure: 4 }).ballBottom, -24);
   assert.equal(layout(parts.filter(p => p.kind !== "ball"), dimensions).ballBottom, null);

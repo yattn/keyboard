@@ -5,8 +5,8 @@ c4_placement:
   # AA/LR6 reference maximum length and diameter. Trial with inert dummy cell.
   battery_cell_mm: [50.5, 14.5]
   battery_insulation_space_mm: 0.5 # space for insulation
-  battery_opening_mm: [53, 15.5]  # upward removal envelope, provisional clearances
-  battery_hatch_mm: [57, 17] # access to cell ends
+  battery_opening_mm: [53, 15.5]  # downward removal envelope, provisional clearances
+  battery_hatch_mm: [62, 17] # bottom cover spans the cell opening and both printed clips
   mx_body_width_mm: 15.6 # square below the plate
   usb_receptacle_overhang_mm: 0.08 # beyond the USB end of the board
   bmp_header_row_mm: [7.62, 16.52, 2, 31.75] # ±X, Y centre, width, length

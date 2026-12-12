@@ -47,6 +47,10 @@ calibration.value=localCalibration;calibration.dispatchEvent(new Event("change")
 importShape(registered);check(data.view.px_per_mm===localCalibration,"import preserves screen calibration");
 calibration.value=registered.candidate.view.px_per_mm;calibration.dispatchEvent(new Event("change"));
 const ball=registered.candidate.parts.find(p=>p.kind==="ball");
+const opening=document.querySelector("[data-ball-opening=right]");
+check(Number(opening?.getAttribute("r"))===ball.diameter/2+boot.orbit.ball_opening_radial_clearance_mm,"full circular opening in 2D");
+const hatch=ShapeModel.electronicsBoxes(e,boot.electronics_spec,boot.electronics_floor,registered.dimensions.height,axis,"right").find(b=>b.name==="hatch");
+check(hatch.z0===0&&hatch.z1===boot.electronics_floor,"battery hatch in floor, not deck");
 const capSelector='#drawing [data-id]:not([data-id="'+ball.id+'"])';
 document.querySelector('[data-studio-view="3d"]').click();
 check(!$("studio-stage").hidden && $("stage").hidden && !$("studio-canvas").hidden, "3D in same document");
