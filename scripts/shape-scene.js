@@ -174,8 +174,7 @@ const ShapeView = (() => {
     const relief=d.cap_cross_relief_mm;
     const g=new T.Group();
     g.position.set(part.x,model.d.height,part.y);g.rotation.y=-S.radians(part.angle);
-    const base=makeMesh(new T.CylinderGeometry(r,r,h-relief,64),mat.dpad);
-    base.position.y=(h-relief)/2;g.add(base);
+    g.add(extrude(S.circle(0,0,r),h-relief,0,mat.dpad));
     g.add(extrude(S.dpadCross(d),relief,h-relief,mat.dpad));
     group.add(g);
   }
