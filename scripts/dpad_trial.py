@@ -59,7 +59,7 @@ def models(data, s):
         for y in (-1, 1):
             rocker -= Pos(x*(cross_half+width/2), y*(cross_half+width/2),
                           top-relief/2+.5)*Box(width, width, relief+1)
-    rocker += cylinder(pivot, pivot_z, flange_lo+overlap)
+    rocker += cylinder(pivot, pivot_z-overlap, flange_lo+overlap)
     rocker += Pos(0, 0, pivot_z)*Rot(X=90)*Sphere(pivot)
     feet = ((contact, 0), (-contact, 0), (0, contact), (0, -contact))
     for x,y in feet:
