@@ -98,7 +98,7 @@ function electronicsPlacement(raw) {
 
 // Layout-space rectangles with vertical bounds from the same nominal dimensions
 // as CAD. USB-side endpoint and battery center are the editable origins.
-function electronicsBoxes(placement, spec, floor, height, axis, side, plateThickness) {
+function electronicsBoxes(placement, spec, floor, height, axis, side) {
   const e = electronicsPlacement(placement);
   const out = [];
   const pose = kind => {
@@ -112,9 +112,10 @@ function electronicsBoxes(placement, spec, floor, height, axis, side, plateThick
       width, height:depth, z0, z1});
   };
   const [length,diameter] = spec.battery_cell_mm;
-  const [bw,bl] = spec.battery_hatch_mm;
-  add("battery","battery",0,0,length,diameter,floor,floor+diameter+spec.battery_insulation_space_mm);
-  add("battery","hatch",0,0,bw,bl,height-plateThickness,height);
+  const [bw,bl] = spec.battery_opening_mm;
+  const cellBase=floor+spec.battery_insulation_space_mm;
+  add("battery","battery",0,0,length,diameter,cellBase,cellBase+diameter);
+  add("battery","hatch",0,0,bw,bl,0,floor);
   const [w, l, thick] = spec.bmp_board_mm;
   const pcbBottom = height-spec.pcb_top_below_plate_mm-spec.pcb_thickness_mm;
   const top = pcbBottom-e.controller.header_gap, low = top-thick;
@@ -329,9 +330,19 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
-  for(const h of model.halves){h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side]}
+  for(const h of model.halves){
+    h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side];
+    if(e&&electronics){
+      const p=electronics.battery,[width,height]=e.battery_hatch_mm;
+      const recess=2*(boot.battery_lid_recess??0);
+      const pose=h.side==="right"?p:{...p,x:boot.mirror_axis-p.x,angle:-p.angle};
+      const corners=designer.corners({...pose,width:width+recess,height:height+recess});
+      if(corners.every(p=>inside(p,h.outline)))h.batteryHatch=corners;
+    }
+  }
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
   model.plateThickness=boot.plate_thickness;
+  if (model.ball && orbit) model.ballOpeningRadius=ballOpening(model.ball,orbit);
   model.caseWall=wall;
   if(e){model.pcbThickness=e.pcb_thickness_mm;model.pcbTop=dims.height-e.pcb_top_below_plate_mm;}
   return model;
@@ -385,13 +396,9 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
   };
 }
 
-function ballOpening(model, lower, upper) {
-  const { ball, d, exposure } = model;
-  const radius = ball.diameter / 2;
-  const center = d.height + exposure - radius;
-  const offset = clamp(center, lower, upper) - center;
-  const opening = Math.sqrt(Math.max(0, radius ** 2 - offset ** 2)) + .45;
-  return Math.min(ball.width / 2, opening);
+// The full sphere must pass vertically through the deck.
+function ballOpening(ball, orbit) {
+  return ball.diameter / 2 + orbit.ball_opening_radial_clearance_mm;
 }
 
 const api = { spec,

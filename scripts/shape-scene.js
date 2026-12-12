@@ -104,13 +104,13 @@ const ShapeView = (() => {
     const plateBase = d.height - model.plateThickness;
     const floor=model.electronicsFloor;
     if(show("bottom")){
-      group.add(extrude(half.outline,floor,0,mat.floor));
+      group.add(extrude(half.outline,floor,0,mat.floor,half.batteryHatch));
       group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(model.caseWall)));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
-    const holeRadius = ball && S.ballOpening(model, plateBase, d.height);
-    const hole = ball && S.circle(ball.x, ball.y, holeRadius);
+    const holeRadius = ball && model.ballOpeningRadius;
+    const hole = holeRadius && S.circle(ball.x, ball.y, holeRadius);
     if(show("plate"))group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
     // This is the editable planar envelope, before detailed CAD cutouts.
     if(show("ref-pcb")&&half.pcbOutline&&model.pcbThickness>0){

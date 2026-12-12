@@ -265,13 +265,15 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     case = read_yaml(design / "case.yaml")
     orbit = read_yaml(design / "orbit40-test.yaml")
     electrical = read_yaml(design / "electronics.yaml")
+    recess = case["mechanical_trial"]["lid_recess_margin_mm"]
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": SHAPE_BOUNDS, "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
-                       "battery_lid_web": case["mechanical_trial"]["lid_recess_margin_mm"]+case["prototype_plate"]["min_web_mm"],
+                       "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
+                       "battery_lid_recess": recess,
                        "orbit": orbit,
                        "compatible_revisions": cat["compatible_revisions"],
                        "mirror_axis": case["mirror_axis_mm"],

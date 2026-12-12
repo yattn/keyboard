@@ -93,7 +93,7 @@ function bounds(side=null){
   if(!side||side===half)pts.push(...points.map(([x,y])=>{const [u,v]=worldPoint(half,x,y);return {x:u,y:v,width:0,height:0,angle:0}}));
  }
  if(studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(studio.visibleLayer))for(const half of ["left","right"].filter(h=>(!side||h===side)&&data.parts.some(p=>p.side===h)))
-  pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half,boot.plate_thickness).map(worldPart));
+  pts.push(...ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,half).map(worldPart));
  const b=M.bounds(pts);return {x:b.x-15,y:b.y-20,w:b.w+30,h:b.h+35};
 }
 function sizeScene(){
@@ -180,8 +180,13 @@ function draw(){
  }
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
  for(const p of data.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
+ if(show("plate")&&model.ballOpeningRadius){
+  const q=worldPart(model.ball);
+  element("circle",{cx:q.x,cy:q.y,r:model.ballOpeningRadius,
+   "data-ball-opening":"right",fill:"none",stroke:"#a3a9b7","stroke-width":.3,"pointer-events":"none"},drawing);
+ }
  if(showElectronics)for(const side of ["left","right"].filter(h=>data.parts.some(p=>p.side===h))){
-  const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side,boot.plate_thickness);
+  const boxes=ShapeModel.electronicsBoxes(electronics,boot.electronics_spec,boot.electronics_floor,dimensions.height,axis,side);
   for(const b of boxes.filter(p=>["hatch","usb","battery","board","receptacle"].includes(p.name)&&show(studio.boxLayer(p.name)))){
    const active=studio.electronicKind()===b.kind,main=["battery","board"].includes(b.name),color=b.kind==="battery"?"#ffe500":"#009dff";
    const q=worldPart(b);
