@@ -39,7 +39,8 @@ def models(data, s):
     relief = d["cap_cross_relief_mm"]
     # Positive joint overlap is a boolean construction allowance, not a fit gap.
     overlap = .2
-    if not (0 < cross_half < cap < opening < flange < guide_inner < guide < inner < outer
+    if not (0 < cross_half < cap < opening < flange < inner < outer
+            and 0 < guide_inner < guide < inner
             and 0 < pivot < contact-actuator and contact+actuator < flange
             and floor < feet_z < flange_lo < flange_hi < roof
             and roof+d["housing_roof_thickness_mm"] < top
