@@ -107,28 +107,46 @@ def case_plan(parts, axis, d, e, case, manual=None):
     inner = polygon("case") if "case" in manual else support_profile(required)
     if required.difference(inner).area > 1e-6:
         raise ValueError("manual case excludes required component envelope")
-    if "pcb" in manual:
-        edited = polygon("pcb")
-        # The trial board needs switch support, not the whole keycap/ball hull.
-        # Use the fit-board opening and its existing minimum web as a conservative
-        # mounting envelope; detailed header/control pads are checked in CAD.
-        width = case["mechanical_trial"]["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
-        switch_region = part_hull([replace(p, width=width, height=width)
-                                   for p in parts if p.kind != "ball"], axis)
-        required_board = switch_region.union(controller.buffer(-pcb_gap, join_style=2))
-        if required_board.difference(edited).area > 1e-6:
-            raise ValueError("manual PCB excludes required switch/controller support")
-        if edited.difference(inner).area > 1e-6 or inner.boundary.distance(edited) < pcb_gap*cos(pi/20)-1e-6:
-            raise ValueError("manual PCB lacks case clearance")
-        pcb = edited
-    outer = round_offset(inner, wall)
-    if base.difference(outer).area > 1e-6 or pcb.difference(inner).area > 1e-6:
+    sharp_outer = round_offset(inner, wall)
+    if base.difference(sharp_outer).area > 1e-6:
         raise ValueError("case profile does not contain required geometry")
+    # Keep user-authored wall vertices. For the automatic case use parallel
+    # rounds only where the requested radius fits the existing envelopes.
+    width = case["mechanical_trial"]["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
+    switch_region = part_hull([replace(p,width=width,height=width) for p in parts if p.kind!="ball"],axis)
+    required_board = switch_region.union(controller.buffer(-pcb_gap,join_style=2))
+    if "pcb" in manual:
+        pcb = polygon("pcb")
+        if required_board.difference(pcb).area > 1e-6:
+            raise ValueError("manual PCB excludes required switch/controller support")
+        if pcb.difference(inner).area > 1e-6 or inner.boundary.distance(pcb) < pcb_gap*cos(pi/20)-1e-6:
+            raise ValueError("manual PCB lacks case clearance")
+    radius = max(0,case["mechanical_trial"]["outer_corner_radius_mm"]-wall) if "case" not in manual else 0
+    core, outer = inner, sharp_outer
+    if radius:
+        rounded_core = inner.buffer(-radius,join_style=2,mitre_limit=100)
+        if rounded_core.geom_type == "Polygon" and not rounded_core.is_empty:
+            rounded = round_offset(rounded_core,radius)
+            available = radius-pcb_gap
+            pcb_limit = round_offset(rounded_core,available) if available>=0 else rounded_core.buffer(available,join_style=2)
+            trial_pcb = pcb if "pcb" in manual else pcb.intersection(pcb_limit)
+            if (trial_pcb.geom_type=="Polygon" and not trial_pcb.is_empty
+                    and all(region.difference(rounded).area<=1e-6 for region in (*regions,hull,trial_pcb))
+                    and required_board.difference(trial_pcb).area<=1e-6
+                    and rounded.boundary.distance(trial_pcb)>=pcb_gap*cos(pi/20)-1e-6):
+                inner, core, pcb = rounded, orient(rounded_core,1), orient(trial_pcb,1)
+                outer = round_offset(core,radius+wall)
+            else:
+                radius = 0
+        else:
+            radius = 0
+    if pcb.difference(inner).area > 1e-6:
+        raise ValueError("case profile does not contain PCB")
     x0, y0, x1, y1 = outer.bounds
     if x1-x0 > case["printer_build_volume_mm"][0]+1e-6 or y1-y0 > case["printer_build_volume_mm"][1]+1e-6:
         raise ValueError("electronic extension exceeds printer build volume")
     min_wall = outer.boundary.distance(inner.boundary)
     if min_wall < wall*cos(pi/20)-1e-4:
         raise ValueError(f"case wall too thin: {min_wall:.6f} mm")
-    return {"outer": outer, "inner": inner, "pcb": pcb,
+    return {"outer": outer, "inner": inner, "pcb": pcb, "core": core, "inner_radius_mm": radius,
             "minimum_wall_mm": min_wall}

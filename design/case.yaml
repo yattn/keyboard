@@ -25,7 +25,8 @@ mechanical_trial:
   clip_slot_mm: 0.65
   clip_engagement_mm: 0.15 # 片側の弾性変位。保持力・疲労は実物評価
   clip_length_mm: 6
-  outer_top_edge_radius_mm: 0.5 # 1.5mmプレートの外周上縁を丸め、下面側の肉を残す
+  outer_corner_radius_mm: 5 # 自動外形の側壁を含む外周R
+  outer_top_edge_radius_mm: 1 # 上縁だけを丸め、側壁上の水平肉厚1mmを残す
   lid_recess_margin_mm: 1.25
   lid_side_clearance_mm: 0.25
   lid_thickness_mm: 1.2

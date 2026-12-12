@@ -292,6 +292,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
+                       "outer_corner_radius": case["mechanical_trial"]["outer_corner_radius_mm"],
                        "minimum_latch_wall": case["mechanical_trial"]["latch_pocket_depth_mm"]+case["prototype_plate"]["min_web_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],

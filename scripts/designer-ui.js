@@ -376,7 +376,7 @@ let outlineDirty=false;
 function outlineText(){
  outlineDirty=false;
  const key=$("outlineKind").value,h=preview().halves.find(h=>h.side==="right");
- const poly=manual[key]??(key==="case"?h?.innerOutline:h?.pcbOutline);
+ const poly=manual[key]??(key==="case"?(preview().caseProfile??h?.innerOutline):h?.pcbOutline);
  $("outlinePoints").value=poly?poly.map(p=>p.join(" ")).join("\n"):"";
  $("outlineMode").textContent=Object.hasOwn(manual,key)?"手動":"自動";
 }

@@ -219,6 +219,26 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertLess(required.difference(profile).area, 1e-6)
         self.assertTrue(profile.equals(profile.convex_hull))
 
+    def test_corner_rounding_preserves_straight_support_and_clearance(self):
+        design = ROOT/"design"
+        data = default_shape(design)
+        parts,_ = validate_shape(data,design)
+        case = read_yaml(design/"case.yaml")
+        electrical = read_yaml(design/"electronics.yaml")["c4_placement"]
+        dims = data["dimensions"]
+        axis = case["mirror_axis_mm"]
+        e = {**electrical,**electronics_placement(data,design)}
+        rounded = case_plan(parts,axis,dims,e,case)
+        original = {**case,"mechanical_trial":{**case["mechanical_trial"],
+                    "outer_corner_radius_mm":dims["wall"]}}
+        sharp = case_plan(parts,axis,dims,e,original)
+        self.assertAlmostEqual(rounded["inner_radius_mm"]+dims["wall"],5)
+        self.assertGreaterEqual(rounded["inner"].boundary.distance(rounded["pcb"]),
+                                case["mechanical_trial"]["pcb_edge_clearance_mm"]*cos(pi/20)-1e-6)
+        self.assertEqual(sharp["inner_radius_mm"],0)
+        self.assertLess(rounded["outer"].difference(sharp["outer"]).area,1e-6)
+        self.assertLess(rounded["pcb"].difference(sharp["pcb"]).area,1e-6)
+
     def test_battery_expands_case(self):
         design = ROOT/"design"
         data = default_shape(design)

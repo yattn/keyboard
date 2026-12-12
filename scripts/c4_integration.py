@@ -408,23 +408,25 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
-    report["outline_chord_error_bound_mm"] = wall*(1-cos(pi/20))
+    report["outline_chord_error_bound_mm"] = (wall+plan["inner_radius_mm"])*(1-cos(pi/20))
+    report["outer_corner_radius_mm"] = wall+plan["inner_radius_mm"]
     for side in ("left", "right"):
         def polygon(name):
             p = plan[name] if side == "right" else mirror(plan[name], axis)
             return list(p.exterior.coords)[:-1]
 
-        outer, inner, pcb_outline = (polygon(name) for name in ("outer", "inner", "pcb"))
+        outer, core, pcb_outline = (polygon(name) for name in ("outer", "core", "pcb"))
         keys = [p for p in parts if p.side == side and p.kind != "ball"]
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
-        outer_face, deck = shell_blank(inner, wall, deck_z, s.thickness, trial["outer_top_edge_radius_mm"])
+        inner_face, outer_face, deck = shell_blank(core, plan["inner_radius_mm"], wall, deck_z, s.thickness,
+                                                   trial["outer_top_edge_radius_mm"],s.web)
         perimeter = [[x, -y] for x, y in outer]
         floor_shape = extrude(outer_face, amount=floor, dir=(0,0,1))
         outside = extrude(outer_face, amount=deck_z, dir=(0,0,1))
         uncut_deck_volume = deck.volume
-        cavity = prism(inner, floor, deck_z-floor+1)
+        cavity = Pos(0,0,floor)*extrude(inner_face,amount=deck_z-floor+1,dir=(0,0,1))
         pcb = prism(pcb_outline, pcb_bottom, pcb_top-pcb_bottom)
         # The board notch clears the installed cell at board height.
         p = e["battery"]
