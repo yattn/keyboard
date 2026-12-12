@@ -62,6 +62,15 @@ jobs:
           done
           test -s generated/orbit-support/orbit40-integrated.stl
           test -s generated/orbit-support/orbit40-integrated.step
+          sh scripts/run-container.sh python -m scripts.dpad_trial
+          python3 - <<'PY'
+          from pathlib import Path
+          from tests_cad.check_c4_stls import check
+          root = Path("generated/cad/dpad-trial")
+          for name in ("upper", "base", "rocker"):
+              check(root/f"dpad-{name}.stl")
+              assert (root/f"dpad-{name}.step").stat().st_size
+          PY
       - name: Generate C4 integration
         env:
           CAD_SHAPE: ${{ inputs.shape }}
