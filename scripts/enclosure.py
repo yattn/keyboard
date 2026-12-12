@@ -15,15 +15,16 @@ def cone(r0, r1, lo, hi):
     return Pos(0, 0, (lo + hi) / 2) * Cone(r0, r1, hi - lo)
 
 
-def shell_blank(inner_xy, wall, deck_z, plate, edge_radius):
-    """An actual tangent-arc offset. Round only the external top edge, before openings."""
-    w = Wire.make_polygon([(x, y, 0) for x, y in inner_xy], close=True)
-    outer = Face(w.offset_2d(wall))
+def shell_blank(core_xy, radius, wall, deck_z, plate, edge_radius, web):
+    """Exact parallel arcs from the same core used by the polygon preview."""
+    core = Wire.make_polygon([(x, y, 0) for x, y in core_xy], close=True)
+    inner = Face(core.offset_2d(radius) if radius else core)
+    outer = Face(core.offset_2d(radius+wall))
+    if not 0 < edge_radius < plate or wall-edge_radius < web-1e-6:
+        raise ValueError("upper fillet leaves insufficient material")
     deck = Pos(0, 0, deck_z) * extrude(outer, amount=plate, dir=(0, 0, 1))
-    if not 0 < edge_radius < min(plate, wall):
-        raise ValueError("outer edge radius exceeds plate or wall")
     deck = deck.fillet(edge_radius, deck.faces().sort_by(Axis.Z)[-1].edges())
-    return outer, deck
+    return inner, outer, deck
 
 
 def detent(trial, web):

@@ -260,6 +260,15 @@ function supportProfile(points){
   for(const n of normals)profile=clipPlane(profile,n,Math.max(...required.map(p=>dot(p,n))));
   return hull(profile);
 }
+// All inputs to case clipping are convex and counterclockwise.
+function insetConvex(points, boundary, distance=0) {
+  for(let i=0;i<boundary.length&&points.length;i++){
+    const a=boundary[i],v=sub(boundary[(i+1)%boundary.length],a);
+    const n=[v[1],-v[0]];
+    points=clipPlane(points,n,dot(a,n)-distance*Math.hypot(...v));
+  }
+  return hull(points);
+}
 function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlines??{}){
   const exact=cadOutlines(boot,candidate,dims,electronics,manual),orbit=boot.orbit,e=boot.electronics_spec;
   const warnings=[];
@@ -282,7 +291,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(dims.wall<boot.minimum_latch_wall-1e-6)warnings.push(`底板ラッチの受けには側壁厚 ${boot.minimum_latch_wall} mm 以上が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
   }
-  let outlines=exact,innerOutlines,pcbOutlines;
+  let outlines=exact,innerOutlines,pcbOutlines,caseProfile;
   if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
     const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]));
@@ -302,22 +311,40 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         profile=manual.case;
         if(required.some(p=>!inside(p,profile)))warnings.push("手動筐体外形が部品包絡を含みません");
       }
-      if(manual.pcb){
-        const width=boot.pcb_switch_support;
-        const switchPoints=candidate.parts.filter(designer.keys).flatMap(p=>
-          designer.corners({...p,width,height:width}).map(([x,y])=>[p.side==="right"?x:axis-x,y]));
-        if([...switchPoints,...pcbRegions.flat()].some(p=>!inside(p,manual.pcb)))
-          warnings.push("手動PCB外形がスイッチ・マイコンの必要包絡を含みません");
-        if(profile&&manual.pcb.some(p=>profile.some((a,i)=>{
-          const v=sub(profile[(i+1)%profile.length],a);
-          return cross(v,sub(p,a))/Math.hypot(...v)<pcbGap*Math.cos(Math.PI/20)-1e-6;
-        })))warnings.push("手動PCB外形と内壁の組立余裕が不足");
-      }
+      caseProfile=profile;
       pcb=manual.pcb??pcbRequired;
-      const designed=profile&&roundOffset(profile,wall);
+      const sharp=roundOffset(profile,wall);
+      const width=boot.pcb_switch_support;
+      const switchPoints=candidate.parts.filter(designer.keys).flatMap(p=>
+        designer.corners({...p,width,height:width}).map(([x,y])=>[p.side==="right"?x:axis-x,y]));
+      const supports=points=>[...switchPoints,...pcbRegions.flat()].every(p=>inside(p,points));
+      const clears=(points,wallPoints)=>points.every(p=>wallPoints.every((a,i)=>{
+        const v=sub(wallPoints[(i+1)%wallPoints.length],a);
+        return cross(v,sub(p,a))/Math.hypot(...v)>=pcbGap*Math.cos(Math.PI/20)-1e-6;
+      }));
+      if(manual.pcb&&!supports(pcb))warnings.push("手動PCB外形がスイッチ・マイコンの必要包絡を含みません");
+      if(manual.pcb&&!clears(pcb,profile))warnings.push("手動PCB外形と内壁の組立余裕が不足");
+      const radius=manual.case?0:Math.max(0,(boot.outer_corner_radius??wall)-wall);
+      let designed=sharp;
+      if(radius){
+        const core=insetConvex(profile,profile,radius);
+        if(core.length>=3){
+          const rounded=roundOffset(core,radius),outer=roundOffset(core,radius+wall);
+          const {x0,x1}=bounds(outer),spare=wall-boot.minimum_latch_wall,half=boot.latch_pocket_width/2;
+          const backsPockets=boot.latch_pocket_y.every((y,i)=>
+            [-half,half].every(dy=>inside([i?x1-spare:x0+spare,y+dy],outer)));
+          const available=radius-pcbGap;
+          const limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
+          const cut=manual.pcb?pcb:insetConvex(pcb,limit);
+          if(backsPockets&&cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
+             [...footprintHull,...regions.flat(),...cut].every(p=>inside(p,rounded))){
+            designed=outer;profile=rounded;pcb=cut;
+          }
+        }
+      }
       const volume=boot.build_volume||[180,180,180];
-      if(!designed||bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
-        base.some(p=>!inside(p,designed))||pcb.some(p=>!inside(p,profile)))
+      if(bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
+        base.some(p=>!inside(p,sharp))||pcb.some(p=>!inside(p,profile)))
         warnings.push("電池・マイコンの収容領域が許容外");
       else {right=designed;inner=profile;}
     }
@@ -339,6 +366,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
+  model.caseProfile=caseProfile;
   for(const h of model.halves){
     h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side];
     if(e&&electronics){

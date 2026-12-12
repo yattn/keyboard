@@ -2,10 +2,9 @@
 from build123d import Box, Face, Plane, Pos, Rot, Wire, extrude
 
 # Physical trial dimensions, not manufacturing tolerances.
-HEAD_WIDTH, POCKET_WIDTH = 6.0, 6.6
+HEAD_WIDTH = 6.0
 BEAM_LENGTH = 20.0
 COUPON_WIDTH = 80.0
-HOOK_Y, LATCH_Y = -9.5, -50.0
 RELEASE_PUSH, RELEASE_TRAVEL = .85, 1.0
 PROFILE = ((.4, 0), (1.6, 0), (1.6, 3.4), (.4, 3.4),
            (-.5, 2.5), (-.5, 2.0), (.4, 2.0))
@@ -15,14 +14,18 @@ def block(x0, x1, y0, y1, z0, z1):
     return Pos((x0+x1)/2,(y0+y1)/2,(z0+z1)/2)*Box(x1-x0,y1-y0,z1-z0)
 
 
-def tools(x0, x1, hook_y, latch_y, floor, wall, pocket_depth):
+def tools(x0, x1, floor, wall, trial):
+    hook_y, latch_y = (-y for y in trial["latch_pocket_y_mm"])
+    half = trial["latch_pocket_width_mm"]/2
+    pocket_depth = trial["latch_pocket_depth_mm"]
+
     def features(x,y,sign):
         coords = [(x+sign*(wall+dx),y-HEAD_WIDTH/2,floor+dz) for dx,dz in PROFILE]
         head = extrude(Face(Wire.make_polygon(coords, close=True)), amount=HEAD_WIDTH, dir=(0,1,0))
         foot = block(*sorted((x+sign*(wall+.4),x+sign*(wall+1.6))),
                      y-HEAD_WIDTH/2,y+HEAD_WIDTH/2,floor-.1,floor+.2)
         pocket = block(*sorted((x+sign*(wall-pocket_depth),x+sign*(wall+.2))),
-                       y-POCKET_WIDTH/2,y+POCKET_WIDTH/2,floor+1.75,floor+3.65)
+                       y-half,y+half,floor+1.75,floor+3.65)
         return head+foot,pocket
 
     hook, hook_pocket = features(x0,hook_y,1)
@@ -38,10 +41,10 @@ def tools(x0, x1, hook_y, latch_y, floor, wall, pocket_depth):
     return hook,head,beam,slot,(hook_pocket,latch_pocket)
 
 
-def fasten(upper, bottom, outside, side, floor, wall, pocket_depth, web):
+def fasten(upper, bottom, outside, side, floor, wall, trial):
     bb = outside.bounding_box()
     x0,x1 = bb.min.X,bb.max.X
-    hook,head,beam,slot,pockets = tools(x0,x1,HOOK_Y,LATCH_Y,floor,wall,pocket_depth)
+    hook,head,beam,slot,pockets = tools(x0,x1,floor,wall,trial)
     pivot,sign = x0,1
     if side == "left":
         mirror = Plane(origin=((x0+x1)/2,0,0),x_dir=(0,1,0),z_dir=(1,0,0))
@@ -72,14 +75,14 @@ def removal_poses(motion):
         yield Pos(sign*travel,0,-depth)*Pos(x,0,z)*Rot(Y=sign*angle)*Pos(-x,0,-z),stroke
 
 
-def coupon(floor,wall,height,deck,pocket_depth):
+def coupon(floor,wall,height,deck,trial):
     """Shorten only the width; retain the real floor, wall, head and relief."""
     w,y0,y1 = COUPON_WIDTH,-8,29
     upper = (block(0,w,y0,y1,height-deck,height)
              +block(0,wall,y0,y1,floor,height)
              +block(w-wall,w,y0,y1,floor,height))
     bottom = block(0,w,y0,y1,0,floor)
-    hook,head,beam,slot,pockets = tools(0,w,0,0,floor,wall,pocket_depth)
+    hook,head,beam,slot,pockets = tools(0,w,floor,wall,{**trial,"latch_pocket_y_mm":(0,0)})
     upper = upper-pockets[0]-pockets[1]
     bottom = bottom-slot+hook+beam+head
     return Pos(0,y1,height)*Rot(X=180)*upper,bottom

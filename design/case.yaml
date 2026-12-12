@@ -19,13 +19,16 @@ mechanical_trial:
   pcb_stop_gap_mm: 0.2 # 仮基板上面の浮き止めとの隙間
   cup_seat_gap_mm: 0.25 # 球受けと底板の位置決め面の公称隙間
   cup_seat_height_mm: 0.6
+  latch_pocket_y_mm: [9.5, 50] # 上面視の固定フック・解除ラッチの受け中心（右筐体の左端・右端）
+  latch_pocket_width_mm: 6.6
   latch_pocket_depth_mm: 1.0 # 外周フック・ラッチの受け深さ。外面は貫通させない
   bottom_wall_gap_mm: 0.25 # 着脱底板に一体形成した電池枠と上シェルの公称隙間
   clip_shank_radius_mm: 1.0 # 以下は電池蓋の可逆な二股ピンの印刷試作値
   clip_slot_mm: 0.65
   clip_engagement_mm: 0.15 # 片側の弾性変位。保持力・疲労は実物評価
   clip_length_mm: 6
-  outer_top_edge_radius_mm: 0.5 # 1.5mmプレートの外周上縁を丸め、下面側の肉を残す
+  outer_corner_radius_mm: 7 # 自動外形の側壁を含む外周R
+  outer_top_edge_radius_mm: 1 # 上縁だけを丸め、側壁上の水平肉厚1mmを残す
   lid_recess_margin_mm: 1.25
   lid_side_clearance_mm: 0.25
   lid_thickness_mm: 1.2
