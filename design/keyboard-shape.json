@@ -2,7 +2,7 @@
   "version": 1,
   "candidate": {
     "version": 2,
-    "revision": "96a95ffa29155d07b362a18918474be40f4ce51ee8cf02b644145e8231047237",
+    "revision": "req-038-dpad-placement-v1",
     "name": "キーボード設計",
     "parts": [
       {
@@ -664,6 +664,21 @@
         "column": null,
         "cap": null,
         "diameter": 40
+      },
+      {
+        "id": "L_DPAD",
+        "side": "left",
+        "kind": "dpad",
+        "x": 54,
+        "y": 85,
+        "width": 32.6,
+        "height": 32.6,
+        "angle": 0,
+        "pair": null,
+        "row": null,
+        "column": null,
+        "cap": null,
+        "diameter": null
       }
     ],
     "view": {

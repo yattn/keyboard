@@ -14,7 +14,7 @@ function createStudioView(boot, edit) {
     upper: "上面一体シェル", bottom: "底板", cup: "球受け", lid: "底面の電池蓋（試作）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
-    "ref-switches": "MX本体", "ref-caps": "キーキャップ",
+    "ref-switches": "MX本体", "ref-caps": "キーキャップ・十字キー",
     "ref-top-pins": "端子", "ref-ball": "球",
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };

@@ -20,7 +20,7 @@ try{
  view("3d");
  const gpu=Boolean(studio.viewer);
  check(gpu===__EXPECT_WEBGL__,"renderer");
- check(data.name==="キーボード設計"&&data.parts.length===44&&studio.model.ball.diameter===40,"trial C4");
+ check(data.name==="キーボード設計"&&data.parts.length===45&&studio.model.ball.diameter===40,"trial C4");
  check(dimensions.height===boot.default_dimensions.height&&Math.abs(studio.model.ballBottom-(dimensions.height+dimensions.exposure-studio.model.ball.diameter))<1e-8,"default dimensions");
  const original=JSON.stringify(data.parts);
  const symmetry=()=>{const [l,r]=studio.model.halves;check(Math.abs(l.width-r.width)<1e-8&&Math.abs(l.depth-r.depth)<1e-8,"symmetric dimensions")};

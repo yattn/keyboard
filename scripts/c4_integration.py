@@ -404,7 +404,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "dummy-cell fit, terminal retention and insulation",
                              "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
-                             "printability and physical tests"]}
+                             "printability and physical tests", "D-pad retention, contacts and PCB integration"]}
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
@@ -416,7 +416,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             return list(p.exterior.coords)[:-1]
 
         outer, core, pcb_outline = (polygon(name) for name in ("outer", "core", "pcb"))
-        keys = [p for p in parts if p.side == side and p.kind != "ball"]
+        keys = [p for p in parts if p.side == side and p.kind in ("key", "thumb", "palm")]
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
@@ -580,6 +580,17 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         if include_references:
             result[f"c4-{side}-fit-board"] = board
             references["caps"] = caps
+            if side == "left":
+                dp = next(p for p in parts if p.kind == "dpad")
+                dd = read_yaml(design/"dpad-test.yaml")
+                height = dd["cap_top_z_mm"]-dd["housing_roof_z_mm"]-dd["housing_roof_thickness_mm"]
+                radius, half, relief = dd["cap_diameter_mm"]/2, dd["cap_cross_width_mm"]/2, dd["cap_cross_relief_mm"]
+                cap = cylinder(radius,h,h+height)
+                width = radius-half+1
+                for x in (-1,1):
+                    for y in (-1,1):
+                        cap -= Pos(x*(half+width/2), y*(half+width/2), h+height-relief/2+.5)*Box(width,width,relief+1)
+                references["caps"] = Compound(children=[caps, Pos(dp.x,-dp.y,0)*Rot(Z=-dp.angle)*cap])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":

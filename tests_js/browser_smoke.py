@@ -8,7 +8,7 @@ test = r"""
 <script>
 try {
   function check(ok, name) { if (!ok) throw Error(name); }
-  check(document.querySelectorAll("#parts button").length === 44, "initial parts");
+  check(document.querySelectorAll("#parts button").length === 45, "initial parts");
   check($("props").hidden && !$("selectionHint").hidden, "empty inspector");
   check(base.name==="キーボード設計"&&part("R_BALL").diameter===40,"default C");
   check(M.counterpart(data.parts,part("L_T2")).id==="R_T0","inner thumb pair");
@@ -50,7 +50,7 @@ try {
   $("undo").click();
   const invalid=snapshot();invalid.candidate.parts.pop();
   let rejected=false;try{importShape(invalid)}catch{rejected=true}
-  check(rejected&&data.parts.length===44,"reject missing ball");
+  check(rejected&&data.parts.length===45,"reject missing part");
   for(const id of ["print","printArea","ghost","profiles","home","reach","saveVariant","deleteVariant","alignX","alignY"])check(!$(id),"removed control "+id);
   check($("legacyVariants").hidden,"no legacy variants");
   const legacy=M.clone(base);legacy.revision=boot.compatible_revisions[0];

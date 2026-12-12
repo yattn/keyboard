@@ -151,7 +151,7 @@ test("moving electronics grows the outline and disconnected placements warn",()=
 test("incompatible saved draft is preserved without overwrite",()=>{
  const mem=storage(),a=P.create(boot,mem),draft=structuredClone(c);draft.candidate.parts.pop();
  const raw=JSON.stringify({draft,variants:{}});mem.setItem(a.key,raw);
- const recovered=a.open();assert.ok(recovered.notice);assert.equal(recovered.draft.candidate.parts.length,44);
+ const recovered=a.open();assert.ok(recovered.notice);assert.equal(recovered.draft.candidate.parts.length,45);
  assert.throws(()=>a.save(recovered.draft,{}));assert.equal(mem.getItem(a.key),raw);
  assert.ok(a.needsBackup());assert.equal(a.backup()[a.key],raw);
 });

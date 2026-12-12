@@ -54,6 +54,9 @@ def normalize_candidate(data, design):
             if data["revision"] != current and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None:
                 p.update(width=width, height=height, cap="1.5U")
             result["parts"].append(p)
+        if data["revision"] != current and not any(isinstance(p, dict) and p.get("id") == "L_DPAD" for p in result["parts"]):
+            standard = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["candidate"]["parts"]
+            result["parts"].extend(p for p in standard if p["kind"] == "dpad")
         old = {"L_T0": "_T0", "L_T1": "_T1", "L_T2": None, "R_T0": "_T0", "R_T1": "_T1"}
         by_id = {p["id"]: p for p in result["parts"] if isinstance(p, dict) and isinstance(p.get("id"), str)}
         if all(by_id.get(k, {}).get("kind") == "thumb" and by_id[k].get("pair") == v for k, v in old.items()):
@@ -92,7 +95,7 @@ def validate_candidate(data, design):
     standard = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["candidate"]["parts"]
     expected = {p["id"]: p for p in standard}
     if not isinstance(raw, list) or len(raw) != len(expected):
-        raise ValueError("expected fixed 43 keys and ball")
+        raise ValueError("expected fixed 43 keys, ball and D-pad")
     parts, ids = [], set()
     diameter = 0
     for item in raw:
@@ -102,7 +105,7 @@ def validate_candidate(data, design):
         if not isinstance(ident, str) or not ID.fullmatch(ident) or ident in ids:
             raise ValueError("invalid or duplicate part ID")
         ids.add(ident)
-        if side not in ("left", "right") or kind not in ("key", "thumb", "palm", "ball"):
+        if side not in ("left", "right") or kind not in ("key", "thumb", "palm", "ball", "dpad"):
             raise ValueError("invalid side or kind")
         for k in ("x", "y"):
             bounded(item[k], k, -1000, 1000)
@@ -127,17 +130,20 @@ def validate_candidate(data, design):
             if diameter or side != "right" or d != original["diameter"] or item["width"] != item["height"] or item["width"] < d or item["angle"] != 0:
                 raise ValueError("invalid or multiple trackballs")
             diameter = d
+        elif kind == "dpad":
+            if side != "left" or item["diameter"] is not None or item["width"] != original["width"] or item["height"] != original["height"]:
+                raise ValueError("invalid D-pad envelope")
         elif item["diameter"] is not None:
             raise ValueError("unexpected diameter")
         p = Part(**{k: item[k] for k in asdict(Part("", "", "", 0, 0, 1, 1))})
         p.check()
         parts.append(p)
-    for side, thumbs, balls in (("left", 3, 0), ("right", 2, 1)):
+    for side, thumbs, balls, dpads in (("left", 3, 0, 1), ("right", 2, 1, 0)):
         members = [p for p in raw if p["side"] == side]
         grid = [(p["row"], p["column"]) for p in members if p["kind"] == "key"]
         if len(grid) != 18 or set(grid) != {(r, c) for r in range(1, 4) for c in range(6)} or any(
                 sum(p["kind"] == kind for p in members) != count
-                for kind, count in (("thumb", thumbs), ("palm", 1), ("ball", balls))):
+                for kind, count in (("thumb", thumbs), ("palm", 1), ("ball", balls), ("dpad", dpads))):
             raise ValueError("invalid fixed 3x6 layout")
     if diameter != 40:
         raise ValueError("trackball diameter must be 40 mm")
@@ -152,7 +158,7 @@ def validate_candidate(data, design):
     axis = read_yaml(design / "case.yaml")["mirror_axis_mm"]
     by_pair = {p["pair"]: p for p in raw if p["side"] == "right" and p["pair"] is not None}
     for p in raw:
-        if p["pair"] is None and not (p["kind"] == "ball" or p["side"] == "left" and p["kind"] == "thumb") or p["kind"] == "ball" and p["pair"] is not None:
+        if p["pair"] is None and not (p["kind"] in ("ball", "dpad") or p["side"] == "left" and p["kind"] == "thumb") or p["kind"] in ("ball", "dpad") and p["pair"] is not None:
             raise ValueError("invalid unpaired part")
         if p["side"] == "left" and p["pair"] is not None:
             q = by_pair[p["pair"]]
@@ -300,7 +306,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
                        "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
                        "battery_lid_recess": recess,
-                       "orbit": orbit,
+                       "orbit": orbit, "dpad": read_yaml(design / "dpad-test.yaml"),
                        "compatible_revisions": cat["compatible_revisions"],
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": electronics_placement(default, design),

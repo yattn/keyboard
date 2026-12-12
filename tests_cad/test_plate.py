@@ -35,7 +35,7 @@ class PlateTests(unittest.TestCase):
                 # The upper planar face has one inner wire per through hole or marker.
                 # Check separate through holes via the bottom face, which has no markers.
                 face = min(shape.faces(), key=lambda f: f.center().Z)
-                self.assertEqual(len(face.wires()), 1 + sum(p.side == side and p.kind != "ball" for p in self.parts))
+                self.assertEqual(len(face.wires()), 1 + sum(p.side == side and p.kind in ("key", "thumb", "palm") for p in self.parts))
 
     def test_web_rejected(self):
         with self.assertRaisesRegex(ValueError, "insufficient material"):

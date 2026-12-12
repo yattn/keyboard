@@ -71,8 +71,11 @@ def corners(p):
 
 def overlaps(a, b):
     """Top-view envelope overlap; touching edges are allowed."""
-    if a.kind == "ball" or b.kind == "ball":
-        if b.kind == "ball":
+    circular = ("ball", "dpad")
+    if a.kind in circular and b.kind in circular:
+        return (a.x-b.x)**2 + (a.y-b.y)**2 < ((a.width+b.width)/2)**2 - 1e-8
+    if a.kind in circular or b.kind in circular:
+        if b.kind in circular:
             a, b = b, a
         angle = radians(-b.angle)
         dx, dy = a.x-b.x, a.y-b.y

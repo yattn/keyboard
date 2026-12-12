@@ -60,7 +60,7 @@ function hull(points) {
 }
 
 function footprints(parts) {
-  return parts.flatMap(part => part.kind === "ball"
+  return parts.flatMap(part => designer.circular(part)
     ? circle(part.x, part.y, part.width / 2) : designer.corners(part));
 }
 
@@ -380,6 +380,12 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       const corners=designer.corners({...pose,width:width+recess,height:height+recess});
       if(corners.every(p=>inside(p,h.outline)))h.batteryHatch=corners;
     }
+  }
+  model.dpad=boot.dpad;
+  const dpad=candidate.parts.find(p=>p.kind==="dpad");
+  if(dpad){
+    warnings.push("十字キーは配置確認用。保持機構・接点・PCBは未統合");
+    if(e&&electronics&&electronicsBoxes(electronics,e,boot.electronics_floor,dims.height,boot.mirror_axis,"left").some(p=>p.name!=="hatch"&&designer.overlap(dpad,p)))warnings.push("十字キーと電子部品のXY包絡が重なります");
   }
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
   model.plateThickness=boot.plate_thickness;

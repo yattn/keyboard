@@ -23,7 +23,7 @@ def part_hull(parts, axis):
     points = []
     for p in parts:
         q = ([(p.x+p.width/2*cos(i*pi/32), p.y+p.width/2*sin(i*pi/32))
-              for i in range(64)] if p.kind == "ball" else corners(p))
+              for i in range(64)] if p.kind in ("ball", "dpad") else corners(p))
         points.extend((x if p.side == "right" else axis-x, -y) for x, y in q)
     return MultiPoint(points).convex_hull
 
@@ -114,7 +114,7 @@ def case_plan(parts, axis, d, e, case, manual=None):
     # Keep user-authored wall vertices. For the automatic case use parallel
     # rounds only where the requested radius fits the existing envelopes.
     width = trial["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
-    switch_region = part_hull([replace(p,width=width,height=width) for p in parts if p.kind!="ball"],axis)
+    switch_region = part_hull([replace(p,width=width,height=width) for p in parts if p.kind in ("key", "thumb", "palm")],axis)
     required_board = switch_region.union(controller.buffer(-pcb_gap,join_style=2))
     if "pcb" in manual:
         pcb = polygon("pcb")

@@ -5,6 +5,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const rad = a => a * Math.PI / 180;
 const round = x => Math.round(x * 10000) / 10000;
 const angle = a => ((a + 180) % 360 + 360) % 360 - 180;
+const circular = p => p.kind === "ball" || p.kind === "dpad";
 const keys = p => p.kind === "key" || p.kind === "thumb" || p.kind === "palm";
 const corners = p => {
   const c=Math.cos(rad(p.angle)),s=Math.sin(rad(p.angle));
@@ -14,8 +15,9 @@ const corners = p => {
   });
 };
 function overlap(a,b) {
-  if(a.kind==="ball"||b.kind==="ball"){
-    if(b.kind==="ball")[a,b]=[b,a];
+  if(circular(a)&&circular(b))return (a.x-b.x)**2+(a.y-b.y)**2<((a.width+b.width)/2)**2-1e-8;
+  if(circular(a)||circular(b)){
+    if(circular(b))[a,b]=[b,a];
     const t=rad(-b.angle),dx=a.x-b.x,dy=a.y-b.y;
     const x=dx*Math.cos(t)-dy*Math.sin(t),y=dx*Math.sin(t)+dy*Math.cos(t);
     return Math.max(Math.abs(x)-b.width/2,0)**2+Math.max(Math.abs(y)-b.height/2,0)**2<(a.width/2)**2-1e-8;
@@ -98,28 +100,30 @@ function shapeCheck(data,base,cat,axis){
     !Array.isArray(data.parts)||data.parts.length!==base.parts.length)throw Error("試作案の形式または元設計が一致しません");
   const ids=new Set(),standard=new Map(base.parts.map(p=>[p.id,p]));
   for(const p of data.parts){
-    if(!exact(p,"id side kind x y width height angle pair row column cap diameter")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm"].includes(p.kind)||
+    if(!exact(p,"id side kind x y width height angle pair row column cap diameter")||!validId(p.id)||ids.has(p.id)||!["left","right"].includes(p.side)||!["key","thumb","ball","palm","dpad"].includes(p.kind)||
       !num(p.x,-1000,1000)||!num(p.y,-1000,1000)||!num(p.width,1,200)||!num(p.height,1,200)||!num(p.angle,-360,360)||
       ![p.row,p.column].every(v=>v===null||Number.isInteger(v)&&num(v,0,99)))throw Error("不正な部品");
     ids.add(p.id);
     const original=standard.get(p.id);
-    if(!original||["side","kind","pair","row","column"].some(k=>p[k]!==original[k]))throw Error("43キーの固定配列に反しています");
+    if(!original||["side","kind","pair","row","column"].some(k=>p[k]!==original[k]))throw Error("固定配列に反しています");
     if(p.kind==="palm"&&p.cap!=="1.5U")throw Error("PALMは既製1.5Uキーキャップを使用");
     if(keys(p)){const dims=typeof p.cap==="string"&&cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
     else if(p.cap!==null)throw Error("不正なキーサイズ");
     if(p.kind==="ball"){
       if(p.diameter!==40||p.diameter!==original.diameter||p.width!==p.height||p.width<p.diameter||p.angle!==0)throw Error("不正なボール径またはホルダー");
+    }else if(p.kind==="dpad"){
+      if(p.side!=="left"||p.diameter!==null||p.width!==original.width||p.height!==original.height)throw Error("不正な十字キー包絡");
     }else if(p.diameter!==null)throw Error("不正なボール径");
   }
-  for(const [side,thumbs,balls] of [["left",3,0],["right",2,1]]){
+  for(const [side,thumbs,balls,dpads] of [["left",3,0,1],["right",2,1,0]]){
     const members=data.parts.filter(p=>p.side===side),grid=members.filter(p=>p.kind==="key");
     if(grid.length!==18||new Set(grid.map(p=>p.row+":"+p.column)).size!==18||grid.some(p=>![1,2,3].includes(p.row)||![0,1,2,3,4,5].includes(p.column))||
-      [["thumb",thumbs],["palm",1],["ball",balls]].some(([kind,count])=>members.filter(p=>p.kind===kind).length!==count))throw Error("固定3×6配列に反しています");
+      [["thumb",thumbs],["palm",1],["ball",balls],["dpad",dpads]].some(([kind,count])=>members.filter(p=>p.kind===kind).length!==count))throw Error("固定3×6配列に反しています");
   }
   const pairs=data.parts.filter(p=>p.pair!==null);
   if(pairs.some(p=>typeof p.pair!=="string"||!p.pair)||new Set(pairs.map(p=>p.pair)).size!==21||
     pairs.some(p=>pairs.filter(q=>q.pair===p.pair&&q.side===p.side).length!==1)||pairs.length!==42)throw Error("固定鏡映ペアに反しています");
-  if(data.parts.some(p=>p.pair===null?!(p.kind==="ball"||p.side==="left"&&p.kind==="thumb"):p.kind==="ball"))throw Error("不正な独立部品");
+  if(data.parts.some(p=>p.pair===null?!(circular(p)||p.side==="left"&&p.kind==="thumb"):circular(p)))throw Error("不正な独立部品");
   for(const p of data.parts.filter(p=>p.side==="left"&&p.pair)){
     const q=counterpart(data.parts,p);
     if(!q||Math.abs(p.x+q.x-axis)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||
@@ -150,9 +154,12 @@ function upgradeRevision(data,base,cat,compatible,axis) {
     delete p.radius;delete p.direction;delete p.group;
     if(data.revision!==base.revision&&p.kind==="palm"&&p.cap===null){const [width,height]=cat.keycaps["1.5U"];Object.assign(p,{width,height,cap:"1.5U"})}
   }
-  if(Array.isArray(next.parts))repairLegacyThumbPairs(next.parts);
+  if(Array.isArray(next.parts)){
+    if(data.revision!==base.revision&&!next.parts.some(p=>p?.id==="L_DPAD"))next.parts.push(...base.parts.filter(p=>p.kind==="dpad").map(clone));
+    repairLegacyThumbPairs(next.parts);
+  }
   return shapeCheck(next,base,cat,axis);
 }
-const api={upgradeRevision,repairLegacyThumbPairs,clone,round,angle,keys,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,shapeCheck};
+const api={upgradeRevision,repairLegacyThumbPairs,clone,round,angle,keys,circular,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,shapeCheck};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.DesignerModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
