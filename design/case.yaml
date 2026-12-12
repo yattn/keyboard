@@ -16,12 +16,14 @@ prototype_plate:
 # 機構試作寸法。
 mechanical_trial:
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
-  fastener_xy_mm: [[-22, 8], [92, 4.5], [-7, 105], [85, 97]] # 右側、左は鏡映
-  clip_shank_radius_mm: 1.0 # 以下は可逆な二股ピンの印刷試作値
+  pcb_stop_gap_mm: 0.2 # 仮基板上面の浮き止めとの隙間
+  cup_seat_gap_mm: 0.25 # 球受けと底板の位置決め面の公称隙間
+  cup_seat_height_mm: 0.6
+  bottom_wall_gap_mm: 0.25 # 着脱底板に一体形成した電池枠と上シェルの公称隙間
+  clip_shank_radius_mm: 1.0 # 以下は電池蓋の可逆な二股ピンの印刷試作値
   clip_slot_mm: 0.65
   clip_engagement_mm: 0.15 # 片側の弾性変位。保持力・疲労は実物評価
   clip_length_mm: 6
-  pcb_boss_radial_clearance_mm: 0.2
   outer_top_edge_radius_mm: 0.5 # 1.5mmプレートの外周上縁を丸め、下面側の肉を残す
   lid_recess_margin_mm: 1.25
   lid_side_clearance_mm: 0.25
@@ -32,7 +34,7 @@ mechanical_trial:
   power_switch_x_mm: 18.5
   power_switch_body_y_mm: 1.35 # rear face, y increases toward the user
   power_switch_body_mm: [9.5, 3.9, 3.7]
-  power_switch_access_mm: [7, 4.5] # fingernail access envelope
+  power_switch_access_width_mm: 7 # fingernail access envelope
   # Right-only GT-F0501SR10-06S1101, top-side, cable toward sensor window.
   fpc_connector_xy_mm: [52, 76]
   fpc_connector_service_mm: [5.2, 3.8, 3] # body and provisional latch-opening clearance

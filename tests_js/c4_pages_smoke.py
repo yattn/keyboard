@@ -117,6 +117,11 @@ await new Promise((resolve,reject)=>{
   else if(++tries>100){clearInterval(timer);reject(Error("studio CAD load"));}
  },50);
 });
+check(!document.querySelector('[data-layer="plate"]') &&
+      document.querySelector('[data-layer="upper"]') &&
+      document.querySelector('[data-layer="cup"]'), "integrated upper and cup layers");
+check([...$("studio-downloads").querySelectorAll("a")].filter(a=>a.href.includes("c4-latch-coupon-")).length===2,
+      "two matching latch coupon downloads");
 check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");
 document.querySelector('[data-layer="ref-bmp"]').click();
 check(document.querySelector('[data-layer="ref-bmp"]').checked, "CAD layer toggle");

@@ -105,13 +105,15 @@ const ShapeView = (() => {
     const floor=model.electronicsFloor;
     if(show("bottom")){
       group.add(extrude(half.outline,floor,0,mat.floor,half.batteryHatch));
-      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(model.caseWall)));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && model.ballOpeningRadius;
     const hole = holeRadius && S.circle(ball.x, ball.y, holeRadius);
-    if(show("plate"))group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
+    if(show("upper")) {
+      group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(model.caseWall)));
+      group.add(extrude(half.outline, model.plateThickness, plateBase, mat.deck, hole));
+    }
     // This is the editable planar envelope, before detailed CAD cutouts.
     if(show("ref-pcb")&&half.pcbOutline&&model.pcbThickness>0){
       const mesh=extrude(half.pcbOutline,model.pcbThickness,model.pcbTop-model.pcbThickness,mat.pcb);
@@ -130,12 +132,12 @@ const ShapeView = (() => {
         if(show("bottom"))strip(baseL, baseR, 0, floor);
         const [wallL, wallR] = span(half.outline);
         const [innerL, innerR] = span(half.innerOutline||border(model.caseWall));
-        if(show("bottom")){
+        if(show("upper")){
           strip(wallL, innerL, floor, plateBase);
           strip(innerR, wallR, floor, plateBase);
         }
         const [deckL, deckR] = span(half.outline);
-        if(show("plate")){
+        if(show("upper")){
           strip(deckL, ball.x - holeRadius, plateBase, d.height);
           strip(ball.x + holeRadius, deckR, plateBase, d.height);
         }

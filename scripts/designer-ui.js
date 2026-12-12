@@ -173,7 +173,7 @@ function draw(){
    if(points)element("polygon",{points:points.map(([x,y])=>worldPoint(h.side,x,y).join(",")).join(" "),fill:"none",stroke:color,"stroke-width":.5,"stroke-dasharray":"2 1","pointer-events":"none"},drawing);
   }
  }
- if(visibleOutline&&(show("plate")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
+ if(visibleOutline&&(show("upper")||show("bottom")))for(const [side,points] of Object.entries(visibleOutline))drawCaseOutline(drawing,side,points);
  for(const side of ["left","right"]){
   const parts=data.parts.filter(p=>p.side===side).map(worldPart);
   if(!parts.length)continue;
@@ -182,7 +182,7 @@ function draw(){
  }
  const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
  for(const p of data.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
- if(show("plate")&&model.ballOpeningRadius){
+ if(show("upper")&&model.ballOpeningRadius){
   const q=worldPart(model.ball);
   element("circle",{cx:q.x,cy:q.y,r:model.ballOpeningRadius,
    "data-ball-opening":"right",fill:"none",stroke:"#a3a9b7","stroke-width":.3,"pointer-events":"none"},drawing);

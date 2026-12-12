@@ -10,8 +10,9 @@ from scripts.layout import ROOT
 
 
 PARTS = {
-    "plate": ("#ff9a35", "#32baff"),
+    "upper": ("#ff9a35", "#32baff"),
     "bottom": ("#bc79f2", "#36e58f"),
+    "cup": ("#eece86", "#eece86"),
     "lid": ("#ffb15a", "#ffb15a"),
     "fit-board": ("#aaaaaa", "#aaaaaa"),
     "ref-pcb": ("#00bd64", "#00bd64"),
@@ -52,7 +53,7 @@ def _stage(integration, output):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
         for key, colors in PARTS.items():
-            if side == "left" and key in ("ref-ball", "ref-fpc-entry"):
+            if side == "left" and key in ("cup", "ref-ball", "ref-fpc-entry"):
                 continue
             filename = f"c4-{side}-{key}.stl"
             data = asset(filename)
@@ -60,6 +61,9 @@ def _stage(integration, output):
             url = f"cad-models/{filename}?v={hashes[filename][:12]}"
             color = colors[index]
             meshes[side][key] = {"url": url, "color": color}
+    for suffix in ("upper-roof-down", "bottom"):
+        name = f"c4-latch-coupon-{suffix}.stl"
+        (models/name).write_bytes(asset(name))
     editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle())
     # Old public bookmarks lead to the same application, not a second editor.
     for filename, view in (("shape.html", "3d"), ("cad.html", "cad")):

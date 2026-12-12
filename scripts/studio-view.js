@@ -11,17 +11,17 @@ function createStudioView(boot, edit) {
   const inputs = new Map();
   let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
-    plate: "プレート", bottom: "底ケース", lid: "底面の電池蓋（試作）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
+    upper: "上面一体シェル", bottom: "底板", cup: "球受け", lid: "底面の電池蓋（試作）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
     "ref-top-pins": "端子", "ref-ball": "球",
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
-  const layers = new Set(["plate", "bottom", "lid", "ref-caps", "ref-ball"]);
+  const layers = new Set(["upper", "bottom", "lid", "cup", "ref-caps", "ref-ball"]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
+  const cadOnly = new Set(["cup","lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
@@ -101,7 +101,7 @@ function createStudioView(boot, edit) {
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
-      layers.delete("plate");layers.delete("lid");layers.delete("ref-caps");
+      layers.delete("upper");layers.delete("lid");layers.delete("ref-caps");
     }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });
@@ -129,6 +129,8 @@ function createStudioView(boot, edit) {
     }
   }
   if (boot.cad_meshes) {
+    download("嵌合試験片 上面 STL", "cad-models/c4-latch-coupon-upper-roof-down.stl");
+    download("嵌合試験片 底板 STL", "cad-models/c4-latch-coupon-bottom.stl");
     download("登録組立STEP", "cad-models/c4-clearance-assembly.step");
     download("登録設計JSON", "cad-models/keyboard-shape.json");
     download("登録検証結果", "cad-models/integration-report.json");

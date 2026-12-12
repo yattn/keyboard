@@ -70,7 +70,11 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{plate,bottom,lid,fit-board}; do
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board}; do
+            test -s "generated/c4-integration/$part.stl"
+            test -s "generated/c4-integration/$part.step"
+          done
+          for part in c4-right-cup c4-latch-coupon-{upper-roof-down,bottom}; do
             test -s "generated/c4-integration/$part.stl"
             test -s "generated/c4-integration/$part.step"
           done
@@ -128,7 +132,7 @@ jobs:
           Path("generated/edited-c4.json").write_text(json.dumps(data))
           PY
           KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration --input generated/edited-c4.json --output generated/edited-c4
-          for part in c4-{left,right}-{plate,bottom,lid,fit-board,ref-pcb}; do
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board,ref-pcb}; do
             test -s "generated/edited-c4/$part.stl"
             test -s "generated/edited-c4/$part.step"
           done

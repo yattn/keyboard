@@ -1,7 +1,7 @@
 """Printed closures and the cup for the split enclosure. Dimensions are nominal, in mm."""
 from math import hypot, radians, sin, sqrt
 
-from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
+from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Vertex, Wire, extrude
 
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
@@ -27,7 +27,7 @@ def shell_blank(inner_xy, wall, deck_z, plate, edge_radius):
 
 
 def detent(trial, web):
-    """A split printed pin and blind socket shared by deck and battery door.
+    """A split printed pin and blind socket for the battery door.
 
     The flange is z=0; the pin inserts along +z. Both faces of the bead have a
     withdrawal ramp; spring force, fatigue and extrusion tolerances need a coupon.
@@ -119,6 +119,20 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, empty):
     unit = unit-mask
     for tool in [*service, ray]:
         shell -= tool
+    # The sensor's low outboard corner would start as a floating island
+    # after the common floor is removed. Tie that edge down with one rib,
+    # ending at the slot boundary; the high-side service path stays open.
+    slot, lens = ((blank & tool).bounding_box() for tool in channels[:2])
+    x,y,z = Vertex(slot.min.X,slot.min.Y,slot.max.Z).moved(pose).center()
+    _,lens_y,_ = Vertex(lens.min.X,slot.min.Y,slot.max.Z).moved(pose).center()
+    floor = orbit["sensor_case_floor_mm"]
+    height_to_tip = z+web-floor
+    if height_to_tip <= 0 or y-lens_y <= 0:
+        raise ValueError("sensor lip cannot be rooted in the print")
+    root = Pos(x-web/2,(y+lens_y)/2,floor+height_to_tip/2)*Box(web,y-lens_y,height_to_tip)
+    for tool in pocket:
+        empty(root, tool, "sensor lip support obstructs sensor seat")
+    unit += root
     unit = unit + shell
     port = ray
     cover_tools = [*pocket, port]
