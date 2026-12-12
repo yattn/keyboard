@@ -69,9 +69,16 @@ mise run calibrate:validate
 mise run cad:trial
 ```
 
-出力: `generated/trial-cad/`。筐体を生成する場合はJSONを対象ブランチにコミットし、[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の Run workflow でそのブランチと `shape`（リポジトリ内パス）を指定する。標準案なら空欄。統合CADは左右・40mm球・外周余白（側壁厚＋PCB組立余裕より大きい値）を必要とする。
+初回出力は `generated/trial-cad/`。再生成には同じコマンドの `--candidate` と新しい `--output` を明示して `scripts.plate plate` を実行する。GitHubで筐体を生成する場合はJSONを対象ブランチにコミットし、[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の Run workflow でそのブランチと `shape`（リポジトリ内パス）を指定する。標準案なら空欄。統合CADは左右・40mm球・外周余白（側壁厚＋PCB組立余裕より大きい値）を必要とする。
 
-成果物 `c4-editors` は展開して `python3 -m http.server 8000` で開く。ローカルの標準CADからは `mise run pages` で生成できる。
+成果物 `c4-editors` は展開して `python3 -m http.server 8000` で開く。ローカルで初めて作る場合は `mise run cad:c4-integration` と `mise run pages` を使える。CAD・Pagesともに出力先が空でない場合は、別の生成回が混ざらないよう処理を止める。再生成時は新しい出力先を選び、Pagesの入力にそのCAD一式を指定する。
+
+```sh
+KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh \
+  python -m scripts.c4_integration --output generated/c4-next
+sh scripts/run-container.sh python -m scripts.pages \
+  --integration generated/c4-next --output generated/pages-next
+```
 
 ## Pages管理
 

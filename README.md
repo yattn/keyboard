@@ -30,7 +30,7 @@ mise run cad:test
 mise run cad:c4-integration
 ```
 
-CAD出力: `generated/c4-integration/`。エディターの操作・編集案の生成・公開手順は [エディターガイド](docs/designer.md) を参照。
+初回のCAD出力は `generated/c4-integration/`。既存の出力は上書きしないので、再生成には新しい出力先を指定する。再生成とエディターの公開手順は [エディターガイド](docs/designer.md) を参照。
 
 ## 設計データ
 
