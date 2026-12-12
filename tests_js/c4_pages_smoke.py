@@ -42,6 +42,10 @@ const broken=structuredClone(registered);broken.electronics.controller.header_ga
 importShape(broken);
 check(!$("electronics-visible").checked && $("studio-warning").textContent.includes("USB"),"electronic warning visible outside edit mode");
 importShape(registered);
+const thin=structuredClone(registered);thin.dimensions.wall=boot.minimum_latch_wall-.1;
+importShape(thin);
+check($("studio-warning").textContent.includes("底板ラッチ"),"thin wall warns without losing the editable design");
+importShape(registered);
 const calibration=$("cal"), localCalibration=calibration.valueAsNumber===5?6:5;
 calibration.value=localCalibration;calibration.dispatchEvent(new Event("change"));
 importShape(registered);check(data.view.px_per_mm===localCalibration,"import preserves screen calibration");

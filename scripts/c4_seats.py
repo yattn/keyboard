@@ -6,7 +6,7 @@ from scripts.orbit_support import seats
 
 
 def board_seats(keys, floor, pcb_bottom, pcb_top, deck_z, web, gap):
-    """Three non-collinear 2×4-web seats between keys; no PCB hole or fastener."""
+    """Three non-collinear 2×3-web seats between keys; no PCB hole or fastener."""
     by_name = {p.id.split("_", 1)[1]: p for p in keys}
     # Seat on the PCB webs between MX cutouts. Left T2 mirrors right T0.
     thumb = "T2" if "T2" in by_name else "T0"
@@ -15,7 +15,7 @@ def board_seats(keys, floor, pcb_bottom, pcb_top, deck_z, web, gap):
         x, y = (p.x+q.x)/2, -(p.y+q.y)/2
 
         def rib(lo, hi):
-            return Pos(x, y, (lo+hi)/2)*Box(2*web, 4*web, hi-lo)
+            return Pos(x, y, (lo+hi)/2)*Box(2*web, 3*web, hi-lo)
 
         yield (rib(floor-.2, pcb_bottom), rib(pcb_top+gap, deck_z+.2),
                rib(pcb_bottom, pcb_top))

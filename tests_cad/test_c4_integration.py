@@ -157,7 +157,7 @@ class C4IntegrationTests(unittest.TestCase):
 
     def test_latch_coupon_geometry(self):
         floor, wall, height, roof = 1.2, 2.0, 18.4, 1.5
-        upper, bottom = coupon(floor, wall, height, roof)
+        upper, bottom = coupon(floor, wall, height, roof, 1.0)
         for part in (upper, bottom):
             self.assertTrue(part.is_valid and part.is_manifold)
             self.assertEqual(len(part.solids()), 1)

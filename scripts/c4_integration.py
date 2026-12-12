@@ -357,6 +357,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     axis = case["mirror_axis_mm"]
     trial = case["mechanical_trial"]
     wall = d["wall"]
+    pocket_depth = trial["latch_pocket_depth_mm"]
+    if pocket_depth <= 0 or wall < pocket_depth+s.web-1e-6:
+        raise ValueError("perimeter latch requires a blind pocket and minimum outer web")
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     pcb_top = h-e["pcb_top_below_plate_mm"]
@@ -393,6 +396,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "placement_assumptions_mm": e,
               "trackball_cup": cup, "final_fit_verified": False,
               "case_closure": {"type": "perimeter hook and release latch",
+                               "pocket_depth_mm": pocket_depth,
                                "retention_force_verified": False},
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
@@ -502,7 +506,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         if side == "right":
             for pad in cup_seats(optic, ball, orbit, g, s.web, trial["cup_seat_gap_mm"], trial["cup_seat_height_mm"]):
                 bottom += pad
-        upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, s.web)
+        upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, pocket_depth, s.web)
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
@@ -532,6 +536,15 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 empty(path, references["switches"], f"{side}: {label} vertical exit meets switch")
                 if side == "right" and label == "pcb":
                     empty(path, optic, "PCB sweep meets detached cup")
+        if side == "right":
+            # The module is tilted. Its leading faces, not its bounding box,
+            # sweep the path until the internal assembly is below the case.
+            for module in cover[:2]:  # the remaining cover tool is the optical beam
+                for face in module.faces():
+                    if face.normal_at().Z < -1e-7:
+                        path = extrude(face,amount=h+1,dir=(0,0,-1))
+                        empty(path, upper, "sensor vertical exit meets upper")
+                        empty(path, references["switches"], "sensor vertical exit meets switch")
         placement["nominal_electronics_vertical_sweeps_clear"] = True
         placement["nominal_release_poses_clear"] = True
         lid = references.pop("lid")
@@ -600,7 +613,7 @@ def _generate(data, output):
         assembly_parts.append(placed)
     for label, part in zip(("upper-roof-down", "bottom"), coupon(
             report["floor_mm"], report["nominal_wall_mm"], report["case_height_mm"],
-            report["plate_mm"])):
+            report["plate_mm"], report["case_closure"]["pocket_depth_mm"])):
         save(part,output/f"c4-latch-coupon-{label}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):

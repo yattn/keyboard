@@ -279,6 +279,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         warnings.push("センサー保持部の上下離隔が不足");
     }
     if(dims.margin<=minimumMargin)warnings.push(`外周余白は${minimumMargin}mm超が必要`);
+    if(dims.wall<boot.minimum_latch_wall-1e-6)warnings.push(`底板ラッチの受けには側壁厚 ${boot.minimum_latch_wall} mm 以上が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
   }
   let outlines=exact,innerOutlines,pcbOutlines;
