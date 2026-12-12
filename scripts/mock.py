@@ -121,7 +121,8 @@ class Mock:
         require(slope >= (self.ball_z-self.seat_z)/self.seat and slope <= 1,
                 "ball cone would intersect sphere or exceed 45 degree print slope")
         parts, _ = validate_shape(data, design)
-        e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
+        e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data, design)}
+        self.mx_body = e["mx_body_width_mm"]
         outer = case_plan(parts, self.axis, d, e, case, manual_outlines(data))["outer"]
         self.outlines = {"right": outer, "left": mirror(outer, self.axis)}
 
@@ -133,7 +134,7 @@ class Mock:
         holes = [orient(rect(p, self.cut, self.cut), 1) for p in keys]
         for p, hole in zip(keys, holes):
             require(min(p["width"], p["height"]) >= self.cut, f"small part: {p['id']}")
-            require(inner.contains(hole) and inner.contains(rect(p, 15.6, 15.6)),
+            require(inner.contains(hole) and inner.contains(rect(p, self.mx_body, self.mx_body)),
                     f"wall clearance: {p['id']}")
         for a, b in combinations(holes, 2):
             require(a.distance(b) >= self.web, "insufficient switch hole spacing")
@@ -144,7 +145,7 @@ class Mock:
             lip = circle(self.ball, self.seat)
             require(inner.contains(collar), "ball collar outside inner case")
             for p, hole in zip(keys, holes):
-                require(collar.distance(hole) >= self.web and collar.distance(rect(p, 15.6, 15.6)) > 0,
+                require(collar.distance(hole) >= self.web and collar.distance(rect(p, self.mx_body, self.mx_body)) > 0,
                         f"ball collar clearance: {p['id']}")
             top.append(mouth)
             under.append(collar)

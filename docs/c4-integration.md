@@ -44,3 +44,5 @@
 - [GT-F0501SR10-06S1101](https://www.dg-switch.com/uploads/soft/231226/GT-F0501SR10-XXXXX01.pdf): 6P・0.5mmピッチ、幅4.77mm、高さ1mm。開閉包絡5.2×3.8×3mmと直線入口4.1×4mmを確保する。ケーブル全経路ではない。
 
 CAD寸法は試作値。物理的な評価項目と結果は [Issue #52](https://github.com/yattn/keyboard/issues/52) に記録する。
+
+CADとPagesは空の出力先へ生成する。失敗した回は公開せず、Pages生成時に設計JSON・STL・組立STEPを同じ回の検証レポートのSHA-256と照合する。

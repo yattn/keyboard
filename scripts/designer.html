@@ -126,8 +126,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
 #studio-controls [data-layer] { accent-color:var(--accent); }
 #scene [data-electronic] { cursor:grab; }
 #scene [data-electronic]:active { cursor:grabbing; }
-#electronics-warning { color:#ff807c; }
-#electronics-warning:empty, #studio-warning:empty { display:none; }
+#studio-warning:empty { display:none; }
 #studio-warning { color:#ffca8c; }
 #studio-metrics { font-variant-numeric:tabular-nums; font-size:12px; }
 #studio-dimensions input[type="range"] { grid-column:1 / -1; }
@@ -237,10 +236,10 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集（内部表示）</label>
         <div id="electronics-fields" class="stack" hidden>
           <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単3電池</option></select></label>
+          <label class="check"><input id="electronics-turn" type="checkbox">ドラッグで回転</label>
           <div id="electronics-numbers" class="stack"></div>
           <button id="electronics-reset" type="button">電子部品を登録時の配置に戻す</button>
-          <p class="hint">右側の座標を編集。左は自動鏡映。2Dでは部品をドラッグできます（タッチは部品移動）。3Dもドラッグ移動・Shift＋ドラッグ回転・数値編集に対応。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
-          <p id="electronics-warning" role="status"></p>
+          <p class="hint">右側の座標を編集。左は自動鏡映。2D・3Dでドラッグ移動。「ドラッグで回転」またはShiftで回転。タッチの2Dでは「部品移動」を選びます。編集を有効にするとプレート・キーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p class="hint">寸法包絡による簡易表示。部品配置から筐体外形を再計算します。造形範囲を超える場合や精密干渉がある場合はCAD生成を停止します。</p>
         </div>
       </div>

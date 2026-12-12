@@ -3,7 +3,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-from shutil import copyfile
+from scripts.cad_output import fresh_output
 
 from scripts.candidate import editor, engine_bundle
 from scripts.layout import ROOT
@@ -30,8 +30,21 @@ PARTS = {
 
 
 def stage(integration, output):
-    shape = json.loads((integration/"keyboard-shape.json").read_text(encoding="utf-8"))
-    report = json.loads((integration/"integration-report.json").read_text(encoding="utf-8"))
+    with fresh_output(output) as staged:
+        _stage(integration, staged)
+
+
+def _stage(integration, output):
+    report_bytes = (integration/"integration-report.json").read_bytes()
+    report = json.loads(report_bytes)
+    hashes = report.get("asset_sha256", {})
+    def asset(name):
+        data = (integration/name).read_bytes()
+        if not data or hashes.get(name) != sha256(data).hexdigest():
+            raise ValueError(f"CAD bundle incomplete or mixed: {name}; regenerate C4")
+        return data
+    source = asset("keyboard-shape.json")
+    shape = json.loads(source)
     models = output/"cad-models"
     models.mkdir(parents=True, exist_ok=True)
     outlines, meshes = {}, {}
@@ -42,11 +55,9 @@ def stage(integration, output):
             if side == "left" and key in ("ref-ball", "ref-fpc-entry"):
                 continue
             filename = f"c4-{side}-{key}.stl"
-            data = (integration/filename).read_bytes()
-            if not data:
-                raise ValueError(f"empty CAD file: {filename}")
+            data = asset(filename)
             (models/filename).write_bytes(data)
-            url = f"cad-models/{filename}?v={sha256(data).hexdigest()[:12]}"
+            url = f"cad-models/{filename}?v={hashes[filename][:12]}"
             color = colors[index]
             meshes[side][key] = {"url": url, "color": color}
     editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle())
@@ -58,8 +69,10 @@ def stage(integration, output):
             f'<meta http-equiv="refresh" content="0;url={target}">'
             f'<title>統合エディター</title><a href="{target}">統合エディターを開く</a></html>\\n',
             encoding="utf-8")
-    for name in ("c4-clearance-assembly.step", "integration-report.json", "keyboard-shape.json"):
-        copyfile(integration/name, models/name)
+    name = "c4-clearance-assembly.step"
+    (models/name).write_bytes(asset(name))
+    (models/"integration-report.json").write_bytes(report_bytes)
+    (models/"keyboard-shape.json").write_bytes(source)
     (output/".nojekyll").touch()
 
 

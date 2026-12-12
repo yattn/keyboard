@@ -10,6 +10,10 @@ on:
         required: false
         default: ""
         type: string
+      compare_fast:
+        description: 薄壁版も生成して形状体積を比較
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -25,13 +29,17 @@ jobs:
       - name: Generate
         env:
           SHAPE: ${{ inputs.shape }}
+          COMPARE_FAST: ${{ inputs.compare_fast }}
         run: |
           export KEYBOARD_IMAGE=localhost/keyboard-dev:mock
           set --
           if [ -n "$SHAPE" ]; then set -- --input "$SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.mock "$@"
-          sh scripts/run-container.sh python -m scripts.mock --profile fast "$@"
+          if [ "$COMPARE_FAST" = true ]; then
+            sh scripts/run-container.sh python -m scripts.mock --profile fast "$@"
+          fi
       - name: Compare geometry volume
+        if: inputs.compare_fast
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -53,6 +61,7 @@ jobs:
           path: generated/print-mock/
           if-no-files-found: error
       - name: Upload experimental fast print files
+        if: inputs.compare_fast
         uses: actions/upload-artifact@v4
         with:
           name: keyboard-print-mock-fast

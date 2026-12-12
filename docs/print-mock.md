@@ -4,7 +4,7 @@
 
 ## 生成
 
-[Print mock](https://github.com/yattn/keyboard/actions/workflows/print-mock.yml) の Run workflow で `shape` を空欄（標準）またはJSONのリポジトリ内パスにする。成果物は `keyboard-print-mock`（標準）と `keyboard-print-mock-fast`（薄壁）。
+[Print mock](https://github.com/yattn/keyboard/actions/workflows/print-mock.yml) の Run workflow で `shape` を空欄（標準）またはJSONのリポジトリ内パスにする。通常のCIでは標準の `keyboard-print-mock` のみを生成する。薄壁との比較が必要なときだけ手動実行で `compare_fast` を選ぶと、追加の `keyboard-print-mock-fast` と形状体積の比較を得られる。
 
 ```sh
 mise run mock:env

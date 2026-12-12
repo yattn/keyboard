@@ -30,13 +30,13 @@ mise run cad:test
 mise run cad:c4-integration
 ```
 
-CAD出力: `generated/c4-integration/`。エディターの操作・編集案の生成・公開手順は [エディターガイド](docs/designer.md) を参照。
+初回のCAD出力は `generated/c4-integration/`。既存の出力は上書きしないので、再生成には新しい出力先を指定する。再生成とエディターの公開手順は [エディターガイド](docs/designer.md) を参照。
 
 ## 設計データ
 
 - [keyboard-shape.json](design/keyboard-shape.json): 標準の配置・寸法・電子部品位置
 - [case.yaml](design/case.yaml): 筐体・プレート・締結・造形条件
-- [electronics.yaml](design/electronics.yaml): 電子部品の収容寸法・マトリクス
+- [electronics.yaml](design/electronics.yaml): 電子部品の収容寸法
 - [orbit40-test.yaml](design/orbit40-test.yaml): 球支持・センサー
 - [catalog.yaml](design/catalog.yaml): 部品カタログ・保存形式の互換性
 

@@ -34,13 +34,6 @@ def rectangle(pose, width, y0, y1, margin=0):
                     for x, y in ((-width/2-margin, y0-margin), (width/2+margin, y0-margin),
                                  (width/2+margin, y1+margin), (-width/2-margin, y1+margin))])
 
-def extend_region(base, required):
-    if base.intersection(required).area <= 1e-6:
-        raise ValueError("electronic extension disconnected from case")
-    # Match the editable convex PCB envelope, without extra bounding boxes.
-    return orient(base.union(required).convex_hull.simplify(1e-8), 1)
-
-
 def clip_plane(points, normal, limit):
     """Clip a polygon to one supporting half-plane."""
     nx, ny = normal
@@ -102,13 +95,10 @@ def case_plan(parts, axis, d, e, case, manual=None):
                  +case["prototype_plate"]["min_web_mm"]-wall)
     battery = rectangle(e["battery"], bw, -bl/2, bl/2, margin)
     w, length, _ = e["bmp_board_mm"]
-    controller = rectangle(e["controller"], w, -.08, length, .5)
+    controller = rectangle(e["controller"], w, -e["usb_receptacle_overhang_mm"], length, .5)
     # Reserve separated parts individually, not their shared bounding box.
     regions = (battery, controller)
-    for region in regions:
-        if inner.intersection(region).area <= 1e-6:
-            raise ValueError("electronic extension disconnected from case")
-    pcb = extend_region(pcb, controller.buffer(-pcb_gap, join_style=2))
+    pcb = orient(pcb.union(controller.buffer(-pcb_gap, join_style=2)).convex_hull, 1)
     required = MultiPoint([*inner.exterior.coords[:-1],
         *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull
     def polygon(key):

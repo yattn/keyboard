@@ -55,6 +55,14 @@ test("ball clearance and the opening through the plate use the full sphere", () 
   assert.equal(layout(parts.filter(p => p.kind !== "ball"), dimensions).ballBottom, null);
 });
 
+test("desktop posture outside UI range does not reject manufacture or overflow the preview",()=>{
+  const out={...dimensions,gap:Number.MAX_VALUE,right_rotation:450};
+  assert.deepEqual(S.dimensions(out),out);
+  const [left,right]=layout(parts,out).halves;
+  const xs=h=>h.outline.map(p=>S.worldPoint(h,...p)[0]);
+  close(Math.min(...xs(right))-Math.max(...xs(left)),S.spec.gap[1]);
+  assert.equal(right.rotation,90);
+});
 test("incomplete split layout is rejected",()=>assert.throws(()=>layout(parts.filter(p=>p.side==="right"),dimensions)));
 
 test("standard design preview uses the agreed geometry and dimensions", () => {

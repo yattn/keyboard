@@ -53,20 +53,20 @@ const cases = [
     true
   ],
   [
-    "disconnected battery",
+    "expanded battery inside print bed",
     {},
     {
       "x": -60
     },
-    false
+    true
   ],
   [
-    "disconnected battery further out",
+    "expanded battery near print edge",
     {},
     {
       "x": -61
     },
-    false
+    true
   ],
   [
     "outside boundary",
@@ -143,6 +143,7 @@ for(const [name,valid] of [["manual case",true],["manual PCB",true],["manual PCB
 // but both languages must agree whether the layout can enter CAD generation.
 for (const [name, edit, draftValid, cadValid] of [
   ["standard input", () => {}, true, true],
+  ["extended desktop posture", s=>Object.assign(s.dimensions,{gap:201,left_rotation:90.1}), true,true],
   ["missing part", s => s.candidate.parts.pop(), false, false],
   ["wrong ball diameter", s => s.candidate.parts.find(p=>p.kind==="ball").diameter=34, false, false],
   ["broken mirror", s => s.candidate.parts[0].y+=.1, false, false],
@@ -153,9 +154,16 @@ for (const [name, edit, draftValid, cadValid] of [
   ["invalid electronics", s => s.electronics.controller.header_gap=0, false, false],
   ["self crossing outline", s => s.outlines={case:[[0,0],[10,10],[0,10],[10,0]]}, false, false],
   ["invalid outline coordinate", s => s.outlines={pcb:[[0,0],[10,0],[0,null]]}, false, false],
+  ...["two physical rows","unstaggered grid"].map((name,mode)=>[name,s=>{
+    for(const p of s.candidate.parts.filter(p=>p.side==="right"&&p.kind==="key")){
+      const i=(p.row-1)*6+p.column;
+      p.x=94-(mode?p.column*20.5:18.5*(i%9));p.y=10+(mode?(p.row-1)*19.3:21*Math.floor(i/9));p.angle=0;
+      M.sync(s.candidate.parts,[p.id],boot.mirror_axis,"right");
+    }
+  },false,false]),
   ["overlapping draft", s => {
     const a=s.candidate.parts[0],b=s.candidate.parts[1];
-    a.x=b.x;a.y=b.y;
+    a.x=b.x;a.y=b.y-.1;
     M.sync(s.candidate.parts,[a.id],boot.mirror_axis,a.side);
   }, true, false],
 ]) {

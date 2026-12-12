@@ -26,7 +26,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
   function readVariants(raw, fallback) {
     const result=Object.create(null);
     for(const [name,value] of Object.entries(raw||{})) {
-      try {result[name]=read(value,fallback)} catch { legacyUnreadable=true; /* retain original storage */ }
+      try {result[name]=read(value,fallback)} catch { unreadable[name]=value; legacyUnreadable=true; }
     }
     return result;
   }
@@ -40,13 +40,26 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       }
     return result;
   }
-  function parse(raw) {
-    const saved=JSON.parse(raw);
-    const draft=read(saved.draft);
-    const variants=readVariants(saved.variants,draft);
-    unreadable=Object.fromEntries(Object.entries(saved.variants||{}).filter(([name])=>!Object.hasOwn(variants,name)));
+  function parse(saved, fallback=defaults) {
+    if(!saved||typeof saved!=="object"||!Object.hasOwn(saved,"draft")||
+      (saved.variants!=null&&(typeof saved.variants!=="object"||Array.isArray(saved.variants))))
+      throw Error("保存データの形式が違います");
+    let draft,reason;
+    try {draft=read(saved.draft,fallback)} catch(error) {reason=error.message}
+    const variants=readVariants(saved.variants,draft??fallback);
+    if(!draft){
+      const label="読み込めない編集中の案";
+      let name=label, i=2;
+      while(Object.hasOwn(variants,name)||Object.hasOwn(unreadable,name))name=label+" "+i++;
+      unreadable[name]=saved.draft;
+      // When nothing can be recovered, never overwrite the original storage.
+      blocked=!Object.keys(variants).length;
+      draft=M.clone(fallback);
+    }
     const skipped=Object.keys(unreadable).length;
-    return {draft,variants,notice:skipped?"読めない保存案を"+skipped+"件そのまま保護しています。正常な案は編集・保存できます。":""};
+    const notice=(reason?"編集中の案を開けません: "+reason+"。 ":"")+
+      (skipped?"読めない保存案を"+skipped+"件保護しています。元のJSONを退避できます。":"");
+    return {draft,variants,notice};
   }
   function save(draft,variants) {
     if(blocked||storage.getItem(key)!==seen)
@@ -60,10 +73,10 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     const result={draft:M.clone(defaults),variants:Object.create(null),notice:""};
     try {
       seen=storage.getItem(key);
-      if(seen!==null)return parse(seen);
+      if(seen!==null)return parse(JSON.parse(seen));
       for(const revision of compatible) {
         const old=storage.getItem("keyboard-project-v1:"+revision);
-        if(old!==null){const next=parse(old);if(!blocked)save(next.draft,next.variants);return next}
+        if(old!==null){const next=parse(JSON.parse(old));if(!blocked)save(next.draft,next.variants);return next}
       }
       function legacy(prefix,decode) {
         for(const revision of [base.revision,...compatible]){
@@ -73,7 +86,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
         return null;
       }
       const three=legacy("keyboard-shape-v1:",raw=>read(raw));
-      const two=legacy("keyboard-designer-v2:",raw=>({draft:read(raw.draft,three||defaults),variants:readVariants(raw.variants,three||defaults)}));
+      const two=legacy("keyboard-designer-v2:",raw=>parse(raw,three||defaults));
       if(two)result.variants=two.variants;
       if(three||two) {
         result.draft=three||two.draft;
@@ -83,7 +96,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
           backup("移行前の3D案",three);
           result.notice="旧2D・3D案が異なるため両方を保存案に残し、3D案を開きました。保存案から選べます。";
         }else result.notice="旧保存案を共通形式に移行しました。";
-        save(result.draft,result.variants);
+        if(!blocked)save(result.draft,result.variants);
       }
       if(legacyUnreadable)result.notice+=(result.notice?" ":"")+"読めない旧保存案は変更せず保持しています。";
       return result;
@@ -98,7 +111,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
     // Old storage remains available for export after the first migration/reload.
     try{return Object.keys(backup()).some(k=>k!==key)}catch{return false}
   }
-  return {key,defaults,read,shape,open,save,backup,needsBackup};
+  return {key,defaults,read,shape,open,save,backup,needsBackup,unreadable};
 }
 const api={create};
 if(typeof module==="undefined")root.ShapeState=api;else module.exports=api;
