@@ -3,8 +3,11 @@ from math import cos, radians, hypot, pi
 
 from build123d import Box, Cylinder, Pos, Rot
 
-from scripts.c4_integration import models, volume_intersection, check_usb_exit
-from scripts.enclosure import detent
+from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
+from scripts.enclosure import detent, cup_and_sensor
+from scripts.orbit_sensor import integrated_holder
+from scripts.orbit_support import geometry
+from scripts.plate import settings
 from scripts.case_outline import extend_region, support_profile, case_plan
 from shapely.geometry import box, Polygon, LineString
 from scripts.candidate import default_shape, electronics_placement, validate_shape
@@ -89,6 +92,29 @@ class C4IntegrationTests(unittest.TestCase):
             top_patch = Pos(0,0,h-floor_z)*access
             self.assertAlmostEqual(volume_intersection(top_patch,deck),top_patch.volume, places=4)
             self.assertAlmostEqual(volume_intersection(lid,access), access.volume, places=4)
+            # With the cover and cell removed, push the plate straight up from
+            # the opening. There must be no PCB, holder, or shell on that path.
+            bx, by = access.center().X, access.center().Y
+            width = min(e["battery_opening_mm"])-2*case["prototype_plate"]["min_web_mm"]
+            push = Pos(bx,by,(h-plate_t)/2)*Box(width,width,h-plate_t)
+            for part in (shell,shapes[f"c4-{side}-ref-pcb"],shapes[f"c4-{side}-ref-bmp"]):
+                self.assertAlmostEqual(volume_intersection(push,part),0)
+            # Each guide must still be clear after *all* enclosure booleans.
+            # Its rectangular cross-section bounds the deflected prism.
+            a = trial["clip_shank_radius_mm"]
+            bore = a+trial["lid_side_clearance_mm"]
+            depth = trial["clip_length_mm"]
+            for x,y in trial["fastener_xy_mm"]:
+                x = x if side=="right" else axis-x
+                sweep = box_at(x,y,2*bore,2*a,h-plate_t-depth,h+depth)
+                self.assertAlmostEqual(volume_intersection(sweep,shell),0)
+                self.assertAlmostEqual(volume_intersection(sweep,board),0)
+            cell_pose = data["electronics"]["battery"]
+            angle = cell_pose["angle"] if side=="right" else -cell_pose["angle"]
+            yaw = Pos(bx,by,0)*Rot(Z=-angle)
+            rw,rl = (v+2*trial["lid_recess_margin_mm"]-2*trial["lid_side_clearance_mm"] for v in e["battery_hatch_mm"])
+            flange_path = yaw*box_at(0,0,rw,rl,-depth,trial["lid_thickness_mm"])
+            self.assertAlmostEqual(volume_intersection(flange_path,shell),0)
             self.assertAlmostEqual(report[side]["outer_area_mm2"], plan["outer"].area, places=3)
             self.assertGreaterEqual(report["minimum_wall_mm"], dims["wall"]*cos(pi/20)-1e-4)
             x, y = zip(*report[side]["outer_xy_mm"])
@@ -157,6 +183,18 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(Pos(d,0,-2)*prong,socket),0)
         with self.assertRaisesRegex(ValueError,"printed clip"):
             detent({**t, "clip_slot_mm": .1},1)
+
+    def test_hidden_sensor_window_needs_cover_not_only_ball_clearance(self):
+        design = ROOT/"design"
+        o = read_yaml(design/"orbit40-test.yaml")
+        d = default_shape(design)["dimensions"]
+        g, s = geometry(o,d), settings(design)
+        holder = integrated_holder(o,g,s)
+        # The previous 0.5-mm ball margin cannot retain the required roof
+        # over the *full* optical field at this exposure and sensor tilt.
+        with self.assertRaisesRegex(ValueError,"optical roof"):
+            cup_and_sensor({**o,"ball_opening_radial_clearance_mm":.5},g,holder,
+                           d["height"]-s.thickness,d["height"],s.web,empty)
 
     def test_usb_exit(self):
         outside = Box(40, 20, 20)
