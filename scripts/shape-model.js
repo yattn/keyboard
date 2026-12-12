@@ -35,6 +35,19 @@ function circle(x, y, radius, steps = 64) {
   });
 }
 
+function dpadCross(d) {
+  const r=d.cap_diameter_mm/2,w=d.cap_cross_width_mm/2,t=Math.asin(w/r),points=[];
+  for(let i=0;i<4;i++){
+    const angle=i*Math.PI/2;
+    for(let j=0;j<=8;j++){
+      const a=angle-t+2*t*j/8;
+      points.push([r*Math.cos(a),r*Math.sin(a)]);
+    }
+    points.push([w*(Math.cos(angle)-Math.sin(angle)),w*(Math.sin(angle)+Math.cos(angle))]);
+  }
+  return points;
+}
+
 function roundedRect(x0, y0, x1, y1, radius, segments = 5) {
   radius = Math.min(radius, (x1 - x0) / 2, (y1 - y0) / 2);
   const centers = [[x1 - radius, y1 - radius], [x0 + radius, y1 - radius],
@@ -383,10 +396,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   }
   model.dpad=boot.dpad;
   const dpad=candidate.parts.find(p=>p.kind==="dpad");
-  if(dpad){
-    warnings.push("十字キーは配置確認用。保持機構・接点・PCBは未統合");
-    if(e&&electronics&&electronicsBoxes(electronics,e,boot.electronics_floor,dims.height,boot.mirror_axis,"left").some(p=>p.name!=="hatch"&&designer.overlap(dpad,p)))warnings.push("十字キーと電子部品のXY包絡が重なります");
-  }
+  if(dpad&&boot.dpad&&e&&electronics&&electronicsBoxes(electronics,e,boot.electronics_floor,dims.height,boot.mirror_axis,"left").some(p=>p.name!=="hatch"&&designer.overlap(dpad,p)))warnings.push("十字キーと電子部品のXY包絡が重なります");
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
   model.plateThickness=boot.plate_thickness;
   if (model.ball && orbit) model.ballOpeningRadius=ballOpening(model.ball,orbit);
@@ -449,7 +459,7 @@ function ballOpening(ball, orbit) {
 }
 
 const api = { spec,
-  clamp, radians, dimensions, worldPoint, localVector, manualOutlines, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, turnElectronics, electronicsWarnings, postureWarnings, cadOutlines, previewModel, layout, ballOpening };
+  clamp, radians, dimensions, worldPoint, localVector, manualOutlines, circle, dpadCross, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, turnElectronics, electronicsWarnings, postureWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);

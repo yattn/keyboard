@@ -150,6 +150,7 @@ function createStudioView(boot, edit) {
     const rows=[], warnings=[...(model.warnings||[]),...S.postureWarnings(model,boxes??[])], mm=n=>n.toFixed(2)+" mm";
     for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
+    if(model.dpad)rows.push("十字キー：配置確認用（保持機構・接点・PCB未統合）");
     if(model.ball){
       rows.push("球の露出: "+mm(model.exposure),"球底とケース底の差: "+mm(model.ballBottom),
         "球頂とキートップの差: "+mm(model.ballAboveKeys));

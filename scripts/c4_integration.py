@@ -9,7 +9,7 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank
+from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank, dpad_cap
 from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import fresh_output
@@ -584,12 +584,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 dp = next(p for p in parts if p.kind == "dpad")
                 dd = read_yaml(design/"dpad-test.yaml")
                 height = dd["cap_top_z_mm"]-dd["housing_roof_z_mm"]-dd["housing_roof_thickness_mm"]
-                radius, half, relief = dd["cap_diameter_mm"]/2, dd["cap_cross_width_mm"]/2, dd["cap_cross_relief_mm"]
-                cap = cylinder(radius,h,h+height)
-                width = radius-half+1
-                for x in (-1,1):
-                    for y in (-1,1):
-                        cap -= Pos(x*(half+width/2), y*(half+width/2), h+height-relief/2+.5)*Box(width,width,relief+1)
+                cap = dpad_cap(dd["cap_diameter_mm"]/2, dd["cap_cross_width_mm"]/2,
+                               dd["cap_cross_relief_mm"], h, h+height)
                 references["caps"] = Compound(children=[caps, Pos(dp.x,-dp.y,0)*Rot(Z=-dp.angle)*cap])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape

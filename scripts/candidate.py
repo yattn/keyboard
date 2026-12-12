@@ -131,7 +131,8 @@ def validate_candidate(data, design):
                 raise ValueError("invalid or multiple trackballs")
             diameter = d
         elif kind == "dpad":
-            if side != "left" or item["diameter"] is not None or item["width"] != original["width"] or item["height"] != original["height"]:
+            flange = read_yaml(design / "dpad-test.yaml")["flange_diameter_mm"]
+            if side != "left" or item["diameter"] is not None or item["width"] != flange or item["height"] != flange:
                 raise ValueError("invalid D-pad envelope")
         elif item["diameter"] is not None:
             raise ValueError("unexpected diameter")

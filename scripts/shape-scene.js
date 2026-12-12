@@ -171,21 +171,12 @@ const ShapeView = (() => {
   function addDpad(group, part, model, mat) {
     const d = model.dpad, r=d.cap_diameter_mm/2;
     const h=d.cap_top_z_mm-d.housing_roof_z_mm-d.housing_roof_thickness_mm;
-    const relief=d.cap_cross_relief_mm,w=d.cap_cross_width_mm/2;
+    const relief=d.cap_cross_relief_mm;
     const g=new T.Group();
     g.position.set(part.x,model.d.height,part.y);g.rotation.y=-S.radians(part.angle);
     const base=makeMesh(new T.CylinderGeometry(r,r,h-relief,64),mat.dpad);
     base.position.y=(h-relief)/2;g.add(base);
-    const t=Math.asin(w/r),points=[];
-    for(let i=0;i<4;i++){
-      for(let j=0;j<=8;j++){
-        const angle=i*Math.PI/2-t+2*t*j/8;
-        points.push([r*Math.cos(angle),r*Math.sin(angle)]);
-      }
-      const angle=i*Math.PI/2;
-      points.push([w*(Math.cos(angle)-Math.sin(angle)),w*(Math.sin(angle)+Math.cos(angle))]);
-    }
-    g.add(extrude(points,relief,h-relief,mat.dpad));
+    g.add(extrude(S.dpadCross(d),relief,h-relief,mat.dpad));
     group.add(g);
   }
 

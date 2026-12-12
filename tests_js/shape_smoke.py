@@ -32,6 +32,11 @@ try{
   let caps=0;half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.palm)caps++});
   check(caps===1,"ordinary PALM keycap");
  }
+ if(gpu){
+  const groups=studio.viewer.assembly.children;
+  const count=half=>{let n=0;half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.dpad)n++});return n};
+  check(count(groups[0])===2&&count(groups[1])===0,"D-pad in left 3D preview only");
+ }
  const width=studio.model.halves[0].width;field("margin",7);
  // The AA bay determines the inner edge; a larger key margin moves the outer edge only.
  check(dimensions.margin===7&&studio.model.halves[0].width>width,"width adjustment");symmetry();

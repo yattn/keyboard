@@ -150,10 +150,8 @@ function drawPart(root,p,{bad=false,chosen=false}={}){
   element("circle",{r:p.diameter/2,stroke:color,fill,"stroke-width":.5},g);
  }else if(p.kind==="dpad"){
   element("circle",{...common,r:p.width/2,"stroke-dasharray":"1 1",fill:"none"},g);
-  const r=boot.dpad.cap_diameter_mm/2,w=boot.dpad.cap_cross_width_mm/2;
-  element("circle",{...common,r},g);
-  const a=Math.sqrt(r*r-w*w);
-  element("path",{d:`M${-w} ${-a} A${r} ${r} 0 0 1 ${w} ${-a} V${-w} H${a} A${r} ${r} 0 0 1 ${a} ${w} H${w} V${a} A${r} ${r} 0 0 1 ${-w} ${a} V${w} H${-a} A${r} ${r} 0 0 1 ${-a} ${-w} H${-w} Z`,fill:color,"pointer-events":"none"},g);
+  element("circle",{...common,r:boot.dpad.cap_diameter_mm/2},g);
+  element("polygon",{points:ShapeModel.dpadCross(boot.dpad).map(p=>p.join(",")).join(" "),fill:color,"pointer-events":"none"},g);
  }else{
   element("rect",{...common,x:-p.width/2,y:-p.height/2,width:p.width,height:p.height,rx:1.1},g);
   if(M.keys(p))element("rect",{x:-boot.switch_cutout/2,y:-boot.switch_cutout/2,width:boot.switch_cutout,height:boot.switch_cutout,fill:"none",stroke:"#626771","stroke-width":.2,"pointer-events":"none"},g);

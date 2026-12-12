@@ -157,6 +157,13 @@ class C4IntegrationTests(unittest.TestCase):
         fpc = shapes["c4-right-ref-fpc-entry"]
         for kind in ("bottom","upper","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
+        dp = next(p for p in data["candidate"]["parts"] if p["kind"] == "dpad")
+        dd = read_yaml(design/"dpad-test.yaml")
+        cap = next(c for c in shapes["c4-left-ref-caps"].solids()
+                   if abs(c.center().X-dp["x"]) < 1e-6 and abs(c.center().Y+dp["y"]) < 1e-6)
+        self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
+        self.assertAlmostEqual(cap.bounding_box().min.Z, h, places=5)
+        self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):
             p = next(p for p in default_shape(ROOT/"design")["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")

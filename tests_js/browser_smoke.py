@@ -14,6 +14,19 @@ try {
   check(M.counterpart(data.parts,part("L_T2")).id==="R_T0","inner thumb pair");
   check(M.counterpart(data.parts,part("L_T1")).id==="R_T1","middle thumb pair");
   check(!M.counterpart(data.parts,part("L_T0"))&&!M.counterpart(data.parts,part("R_BALL")),"independent thumb and ball");
+  const dp=part("L_DPAD"),dpStart=JSON.stringify(data.parts);
+  check(drawing.querySelector('[data-id="L_DPAD"] polygon'),"D-pad top view");
+  select("L_DPAD");render();
+  for(const [key,value] of [["x",dp.x+1],["angle",15]]){
+    const input=document.querySelector('[data-prop="'+key+'"]');
+    input.value=value;input.dispatchEvent(new Event("input"));
+  }
+  $("applyProps").click();
+  check(part("L_DPAD").x===JSON.parse(dpStart).find(p=>p.id==="L_DPAD").x+1&&part("L_DPAD").angle===15,"D-pad placement edit");
+  const moved=snapshot();importShape(moved);
+  check(part("L_DPAD").angle===15,"D-pad import");
+  importShape({...snapshot(),candidate:{...data,parts:JSON.parse(dpStart)}});
+  check(JSON.stringify(data.parts)===dpStart,"D-pad placement restored");
   select("L_T2");render();
   check(!$("props").hidden && $("selectionHint").hidden, "selected inspector");
   const thumbX=part("L_T2").x, independentX=part("L_T0").x, ballX=part("R_BALL").x;

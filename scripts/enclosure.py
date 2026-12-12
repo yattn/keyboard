@@ -11,6 +11,16 @@ def cylinder(r, lo, hi):
     return Pos(0, 0, (lo + hi) / 2) * Cylinder(r, hi - lo)
 
 
+def dpad_cap(radius, half_cross, relief, lo, hi):
+    cap = cylinder(radius, lo, hi)
+    width = radius-half_cross+.2
+    for x in (-1, 1):
+        for y in (-1, 1):
+            cap -= Pos(x*(half_cross+width/2), y*(half_cross+width/2),
+                       hi-relief/2+.5)*Box(width, width, relief+1)
+    return cap
+
+
 def cone(r0, r1, lo, hi):
     return Pos(0, 0, (lo + hi) / 2) * Cone(r0, r1, hi - lo)
 

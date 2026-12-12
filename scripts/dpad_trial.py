@@ -8,7 +8,7 @@ from build123d import Box, Pos, Rot, Sphere
 
 from scripts.cad_output import fresh_output
 from scripts.c4_integration import volume_intersection
-from scripts.enclosure import cylinder
+from scripts.enclosure import cylinder, dpad_cap
 from scripts.layout import ROOT, number, read_yaml
 from scripts.plate import check_solid, save, settings
 
@@ -51,14 +51,8 @@ def models(data, s):
         guide, guide_inner, floor-overlap, floor+d["base_guide_height_mm"])
     upper = ring(outer, inner, floor, roof+overlap) + ring(
         outer, opening, roof, roof+d["housing_roof_thickness_mm"])
-    rocker = cylinder(flange, flange_lo, flange_hi) + cylinder(
-        cap, flange_hi-overlap, top)
-    # Four shallow quadrants leave a continuous raised cross on the round cap.
-    width = cap-cross_half+overlap
-    for x in (-1, 1):
-        for y in (-1, 1):
-            rocker -= Pos(x*(cross_half+width/2), y*(cross_half+width/2),
-                          top-relief/2+.5)*Box(width, width, relief+1)
+    rocker = cylinder(flange, flange_lo, flange_hi) + dpad_cap(
+        cap, cross_half, relief, flange_hi-overlap, top)
     rocker += cylinder(pivot, pivot_z-overlap, flange_lo+overlap)
     rocker += Pos(0, 0, pivot_z)*Rot(X=90)*Sphere(pivot)
     feet = ((contact, 0), (-contact, 0), (0, contact), (0, -contact))
