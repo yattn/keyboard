@@ -1,11 +1,11 @@
 import unittest
 from math import cos, radians, hypot, pi
 
-from build123d import Box, Cylinder, Pos, Rot
+from build123d import Box, Cylinder, Plane, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
 from scripts.enclosure import detent, cup_and_sensor
-from scripts.c4_latch import coupon
+from scripts.c4_latch import HOOK_Y, LATCH_Y, block, coupon, tools as latch_tools
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import settings
@@ -79,6 +79,19 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(board,shell),0)
             self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-ref-top-pins"]),0)
             self.assertEqual(len(deck.solids()),1)
+            # Rounded corners must leave a full outer skin over the blind pockets.
+            bounds = deck.bounding_box()
+            wall, web = dims["wall"], case["prototype_plate"]["min_web_mm"]
+            _, _, _, _, pockets = latch_tools(bounds.min.X, bounds.max.X, HOOK_Y, LATCH_Y,
+                                             floor_z, wall, trial["latch_pocket_depth_mm"])
+            for i, pocket in enumerate(pockets):
+                b = pocket.bounding_box()
+                lo,hi = (b.min.X-web,b.min.X) if i==0 else (b.max.X,b.max.X+web)
+                skin = block(lo,hi,b.min.Y,b.max.Y,b.min.Z,b.max.Z)
+                if side=="left":
+                    skin = skin.mirror(Plane(origin=((bounds.min.X+bounds.max.X)/2,0,0),
+                                             x_dir=(0,1,0),z_dir=(1,0,0)))
+                self.assertAlmostEqual(volume_intersection(deck,skin),skin.volume,places=5)
             self.assertEqual(volume_intersection(deck,shell),0)
             # Upper sidewall reaches the seam; floor is arrested if pulled
             # straight down without flexing or disengaging the hook.
@@ -232,7 +245,7 @@ class C4IntegrationTests(unittest.TestCase):
         original = {**case,"mechanical_trial":{**case["mechanical_trial"],
                     "outer_corner_radius_mm":dims["wall"]}}
         sharp = case_plan(parts,axis,dims,e,original)
-        self.assertAlmostEqual(rounded["inner_radius_mm"]+dims["wall"],5)
+        self.assertAlmostEqual(rounded["inner_radius_mm"]+dims["wall"],7)
         self.assertGreaterEqual(rounded["inner"].boundary.distance(rounded["pcb"]),
                                 case["mechanical_trial"]["pcb_edge_clearance_mm"]*cos(pi/20)-1e-6)
         self.assertEqual(sharp["inner_radius_mm"],0)
