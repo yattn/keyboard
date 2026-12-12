@@ -80,6 +80,14 @@ try {
  check(!document.querySelector('[data-prop="diameter"]')&&!document.querySelector('[data-prop="width"]').disabled,"fixed ball, envelope enabled");
  check(getComputedStyle(document.querySelector('[data-prop="angle"]').closest("label")).display==="none","irrelevant props hidden");
  check(snapshot().dimensions.height===boot.default_dimensions.height&&data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"),"shape settings retained");
+ $("fitRight").click();$("touchEdit").click();$("electronics-visible").click();$("electronics-turn").click();
+ const battery=structuredClone(electronics.battery),target=drawing.querySelector('[data-electronic="battery"][data-side="right"]');
+ const projected=(dx,dy)=>{const [x,y]=worldPoint("right",battery.x+dx,battery.y+dy);
+   const p=svg.createSVGPoint();p.x=x;p.y=y;return p.matrixTransform(svg.getScreenCTM())};
+ const start=projected(0,-12),end=projected(12,0);
+ fire("pointerdown",71,start.x,start.y,target);fire("pointermove",71,end.x,end.y);fire("pointerup",71,end.x,end.y);
+ check(Math.abs(M.angle(electronics.battery.angle-battery.angle)-90)<.1&&electronics.battery.x===battery.x&&electronics.battery.y===battery.y,"2D touch turns without translating");
+ $("undo").click();check(JSON.stringify(electronics.battery)===JSON.stringify(battery),"touch rotation undo");
  document.body.dataset.smoke="PASS";
 }catch(e){document.body.dataset.smoke="FAIL "+e.message}
 </script>

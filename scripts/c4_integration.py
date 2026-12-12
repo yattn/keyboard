@@ -9,7 +9,7 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
+from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import fresh_output
 from scripts.case_outline import case_plan, mirror
@@ -522,7 +522,9 @@ def _generate(data, output):
     shapes, report = models(include_references=True, shape=data)
     left = shapes["c4-left-plate"].bounding_box()
     right = shapes["c4-right-plate"].bounding_box()
-    shift = left.max.X-right.min.X+default_shape(ROOT/"design")["dimensions"]["gap"]
+    standard_gap = default_shape(ROOT/"design")["dimensions"]["gap"]
+    lo, hi, _ = dimension_spec(ROOT/"design")["gap"]
+    shift = left.max.X-right.min.X+min(max(standard_gap, lo), hi)
     assembly_parts = []
     for name, shape in shapes.items():
         save(shape, output/name)

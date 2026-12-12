@@ -42,12 +42,13 @@ function createStudioView(boot, edit) {
   }
   for (const [key, [lo, hi, label]] of Object.entries(S.spec)) {
     const input = document.createElement("input");
-    input.type = "number"; input.min = lo; input.max = hi; input.step = ".1";
-    if(key==="gap"||key.endsWith("_rotation")){input.removeAttribute("min");input.removeAttribute("max")}
+    const freeAngle=key.endsWith("_rotation");
+    input.type = "number"; input.step = ".1";
+    if(!freeAngle){input.min=lo;input.max=hi}
     input.dataset.studioDimension = key;
     input.addEventListener("change", () => {
       const n = input.valueAsNumber;
-      if (Number.isFinite(n) && (key==="gap"||key.endsWith("_rotation")||n >= lo && n <= hi))
+      if (Number.isFinite(n) && (freeAngle||n >= lo && n <= hi))
         edit.dimensions(dimensionEdit(key,n));
       refresh();
     });

@@ -24,8 +24,10 @@ assert not (pages/"cad-viewer.js").exists()
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
-const hole=document.querySelector("#drawing [data-id^='R_C'] rect:nth-of-type(2)");
-check(Number(hole.getAttribute("width"))===boot.switch_cutout,"2D MX cutout comes from the CAD setting");
+const hole=()=>document.querySelector("#drawing [data-id^='R_C'] rect:nth-of-type(2)");
+const originalCut=boot.switch_cutout;boot.switch_cutout=originalCut+.2;draw();
+check(Number(hole().getAttribute("width"))===originalCut+.2,"2D MX cutout follows changed CAD setting");
+boot.switch_cutout=originalCut;draw();
 const original = snapshot();
 change(() => {const p=data.parts[0];p.y += .2;M.sync(data.parts,[p.id],axis,p.side)});
 check(document.querySelectorAll("#drawing [data-case-side]").length===2, "edited outline present");
@@ -137,7 +139,8 @@ number.value=movedX;number.dispatchEvent(new Event("change"));
 check(snapshot().electronics.controller.x===movedX,"electronics number edit");
 check(document.querySelector('[data-case-side="right"]'),"case remains visible during edits");
 number.value=-1000;number.dispatchEvent(new Event("change"));
-check($("studio-warning").textContent.includes("許容外"),"out-of-case warning");
+const expectedWarning=registered.outlines?.case?"手動筐体外形が部品包絡を含みません":"許容外";
+check($("studio-warning").textContent.includes(expectedWarning),"out-of-case warning: "+$("studio-warning").textContent);
 $("undo").click();
 $("undo").click();
 check(snapshot().electronics.controller.x===e.controller.x,"electronics undo");

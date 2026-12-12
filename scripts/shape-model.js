@@ -262,6 +262,7 @@ function supportProfile(points){
 function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlines??{}){
   const exact=cadOutlines(boot,candidate,dims,electronics,manual),orbit=boot.orbit,e=boot.electronics_spec;
   const warnings=[];
+  if(dims.gap<spec.gap[0]||dims.gap>spec.gap[1])warnings.push("使用間隔は表示範囲の端でプレビューしています。設計JSONと単品寸法は変更しません");
   const raw=layout(candidate.parts,dims,boot.mirror_axis);
   const c4=raw.ball?.diameter===40&&raw.halves.length===2;
   const wall=dimensions(dims).wall, pcbGap=boot.pcb_edge_clearance, minimumMargin=wall+pcbGap;
@@ -381,7 +382,7 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
     const [,cy]=rotatePoint((outer.x0+outer.x1)/2,(outer.y0+outer.y1)/2,rotation);
     const dx=x-turned.x0,dy=(outer.y0+outer.y1)/2-cy;
     halves.push({ side, members, ...outer, rotation, dx, dy });
-    x += turned.width + d.gap;
+    x += turned.width + clamp(d.gap,spec.gap[0],spec.gap[1]);
   }
   const ball = parts.find(part => part.kind === "ball");
   const exposure = ball ? d.exposure : 0;

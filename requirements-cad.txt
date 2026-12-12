@@ -1,5 +1,5 @@
 # Debian bookworm x86_64, CPython 3.12. Rebuild intentionally from requirements-cad.in:
-# uv pip compile --python-version 3.12.12 --only-binary :all: requirements-cad.in -o requirements-cad.txt
+# uv pip compile --python-platform x86_64-manylinux_2_36 --python-version 3.12.12 --only-binary :all: requirements-cad.in -o requirements-cad.txt
 anytree==2.13.0
 asttokens==3.0.2
 build123d==0.10.0
