@@ -16,14 +16,14 @@ class CandidateTests(unittest.TestCase):
 
     def test_standard_geometry(self):
         parts, diameter = validate_candidate(self.data, self.design)
-        self.assertEqual((len(parts), diameter), (44, 40))
+        self.assertEqual((len(parts), diameter), (45, 40))
         for side, count in (("left", 3), ("right", 2)):
             raw = [p for p in self.data["parts"] if p["side"] == side]
             self.assertEqual({(p["row"], p["column"]) for p in raw if p["kind"] == "key"},
                              {(r, c) for r in range(1, 4) for c in range(6)})
             self.assertEqual(sum(p["kind"] == "thumb" for p in raw), count)
             self.assertEqual(sum(p["kind"] == "palm" for p in raw), 1)
-        self.assertEqual([sum(p.side == side and p.kind != "ball" for p in parts)
+        self.assertEqual([sum(p.side == side and p.kind in ("key", "thumb", "palm") for p in parts)
                           for side in ("left", "right")], [22, 21])
         right = sorted((p for p in parts if p.side == "right" and p.kind in ("thumb", "ball")),
                        key=lambda p: p.x)
@@ -37,6 +37,19 @@ class CandidateTests(unittest.TestCase):
             self.assertAlmostEqual(p["x"]+q["x"], axis, places=3)
             self.assertAlmostEqual(p["y"], q["y"], places=3)
             self.assertAlmostEqual(p["angle"], -q["angle"], places=3)
+
+    def test_dpad_placement_and_migration(self):
+        data = copy.deepcopy(self.data)
+        dp = next(p for p in data["parts"] if p["kind"] == "dpad")
+        dp.update(x=55, angle=15)
+        validate_candidate(data, self.design)
+        old = copy.deepcopy(self.data)
+        old["revision"] = compatible_revisions(self.design)[0]
+        old["parts"] = [p for p in old["parts"] if p["kind"] != "dpad"]
+        self.assertEqual(validate_candidate(old, self.design), validate_candidate(self.data, self.design))
+        dp["width"] += 1
+        with self.assertRaises(ValueError):
+            validate_candidate(data, self.design)
 
     def test_corrupted_standard_mirror_grid(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,7 +80,7 @@ class CandidateTests(unittest.TestCase):
         raw = json.loads((ROOT / "design/keyboard-shape.json").read_text(encoding="utf-8"))
         self.assertEqual(default_shape(self.design), raw)
         parts, diameter = validate_candidate(raw["candidate"], self.design)
-        self.assertEqual((len(parts), diameter), (44, 40))
+        self.assertEqual((len(parts), diameter), (45, 40))
         self.assertEqual(sum(p.kind in ("key", "thumb") for p in parts), 41)
         d = raw["dimensions"]
         self.assertNotIn("palm", d)

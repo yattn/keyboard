@@ -20,7 +20,7 @@ try{
  view("3d");
  const gpu=Boolean(studio.viewer);
  check(gpu===__EXPECT_WEBGL__,"renderer");
- check(data.name==="キーボード設計"&&data.parts.length===44&&studio.model.ball.diameter===40,"trial C4");
+ check(data.name==="キーボード設計"&&data.parts.length===45&&studio.model.ball.diameter===40,"trial C4");
  check(dimensions.height===boot.default_dimensions.height&&Math.abs(studio.model.ballBottom-(dimensions.height+dimensions.exposure-studio.model.ball.diameter))<1e-8,"default dimensions");
  const original=JSON.stringify(data.parts);
  const symmetry=()=>{const [l,r]=studio.model.halves;check(Math.abs(l.width-r.width)<1e-8&&Math.abs(l.depth-r.depth)<1e-8,"symmetric dimensions")};
@@ -31,6 +31,11 @@ try{
  if(gpu)for(const half of studio.viewer.assembly.children){
   let caps=0;half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.palm)caps++});
   check(caps===1,"ordinary PALM keycap");
+ }
+ if(gpu){
+  const groups=studio.viewer.assembly.children;
+  const count=half=>{let n=0;half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.dpad)n++});return n};
+  check(count(groups[0])===2&&count(groups[1])===0,"D-pad in left 3D preview only");
  }
  const width=studio.model.halves[0].width;field("margin",7);
  // The AA bay determines the inner edge; a larger key margin moves the outer edge only.

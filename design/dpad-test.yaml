@@ -1,0 +1,23 @@
+# REQ-038: 寸法未照合の機構試験片。HSS-0101の実測値ではない。
+# Z=0は試験台下面。操作部を下から保持環へ入れ、試験台に載せる。
+base_height_mm: 2
+housing_diameter_mm: 39
+housing_wall_mm: 2
+housing_roof_z_mm: 11.5
+housing_roof_thickness_mm: 1.5
+opening_diameter_mm: 30.2
+base_guide_clearance_mm: 0.25
+base_guide_wall_mm: 1
+base_guide_height_mm: 1.4
+cap_diameter_mm: 27
+cap_top_z_mm: 14.5
+cap_cross_width_mm: 7
+cap_cross_relief_mm: 0.6
+flange_diameter_mm: 32.6
+flange_bottom_z_mm: 8
+flange_top_z_mm: 9.3
+pivot_radius_mm: 1.5
+contact_radius_mm: 9.2
+actuator_diameter_mm: 5
+actuator_bottom_z_mm: 4.4
+trial_tilt_deg: 7

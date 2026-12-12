@@ -15,7 +15,7 @@ const ShapeView = (() => {
   const color = {
     floor: 0x24252a, case: 0x35383e, mount: 0x202024,
     light: 0xd4d6dc, dark: 0xb0b4bd, thumb: 0xaf59f0, palm: 0x00d76d,
-    ball: 0x009dff,
+    ball: 0x009dff, dpad: 0xff9a00,
   };
 
   function materials() {
@@ -166,6 +166,17 @@ const ShapeView = (() => {
     ]);
     group.add(makeMesh(cap, part.kind === "palm" ? mat.palm : part.kind === "thumb" ? mat.thumb : part.row % 2 ? mat.light : mat.dark));
     return group;
+  }
+
+  function addDpad(group, part, model, mat) {
+    const d = model.dpad, r=d.cap_diameter_mm/2;
+    const h=d.cap_top_z_mm-d.housing_roof_z_mm-d.housing_roof_thickness_mm;
+    const relief=d.cap_cross_relief_mm;
+    const g=new T.Group();
+    g.position.set(part.x,model.d.height,part.y);g.rotation.y=-S.radians(part.angle);
+    g.add(extrude(S.circle(0,0,r),h-relief,0,mat.dpad));
+    g.add(extrude(S.dpadCross(d),relief,h-relief,mat.dpad));
+    group.add(g);
   }
 
   function addBall(group, part, model, mat, section) {
@@ -323,6 +334,7 @@ const ShapeView = (() => {
           if (part.kind === "ball") {
             addBall(group, part, model, this.materials, section);
           } else if (section) continue;
+          else if(part.kind==="dpad")addDpad(group,part,model,this.materials);
           else group.add(keycap(part, model, this.materials, this.cutout));
         }
         this.assembly.add(group);

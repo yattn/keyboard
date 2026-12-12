@@ -73,3 +73,13 @@ test("same-side grid completeness cannot hide mismatched mirror rows",()=>{
  [a.row,b.row]=[b.row,a.row];
  assert.throws(()=>M.shapeCheck(d,d,cat,axis));
 });
+
+test("D-pad moves independently and migrates legacy layouts",()=>{
+ const d=M.clone(base),p=d.parts.find(p=>p.kind==="dpad");
+ assert.equal(p.side,"left");assert.equal(M.counterpart(d.parts,p),undefined);
+ M.move(d.parts,[p.id],1,0);M.rotate(d.parts,[p.id],15);check(d);
+ assert.equal(M.conflicts(d.parts).length,0);
+ p.width++;assert.throws(()=>check(d));
+ const old=M.clone(base);old.revision="old";old.parts=old.parts.filter(p=>p.kind!=="dpad");
+ assert.deepEqual(M.upgradeRevision(old,base,cat,["old"],axis).parts,base.parts);
+});

@@ -13,7 +13,7 @@ test("rounded outlines keep the part footprints and the requested outside dimens
   const model = layout(parts, dimensions);
   const expanded = layout(parts, { ...dimensions, margin: dimensions.margin+4 });
   for (const [i, half] of model.halves.entries()) {
-    const vertices = half.members.flatMap(p => p.kind === "ball"
+    const vertices = half.members.flatMap(p => Designer.circular(p)
       ? S.circle(p.x, p.y, p.width / 2) : Designer.corners(p));
     assert.ok(half.outline.length > 4);
     for (const [j, [x, y]] of half.outline.entries()) {
@@ -97,7 +97,7 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
       }
       for (const half of [l,r]) {
         for (const p of half.members) {
-          const points = p.kind === "ball" ? S.circle(p.x,p.y,p.width/2) : Designer.corners(p);
+          const points = Designer.circular(p) ? S.circle(p.x,p.y,p.width/2) : Designer.corners(p);
           for (const [i,[x,y]] of half.outline.entries()) {
             const [u,v] = half.outline[(i+1)%half.outline.length];
             assert.ok(points.every(([a,b]) => (u-x)*(b-y)-(v-y)*(a-x) >= -1e-8));

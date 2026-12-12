@@ -130,7 +130,7 @@ class Mock:
         o = self.outlines[side]
         inner = orient(o.buffer(-self.wall, join_style=1), 1)
         require(not inner.is_empty and inner.geom_type == "Polygon", "invalid inner outline")
-        keys = [p for p in self.parts if p["side"] == side and p["kind"] != "ball"]
+        keys = [p for p in self.parts if p["side"] == side and p["kind"] in ("key", "thumb", "palm")]
         holes = [orient(rect(p, self.cut, self.cut), 1) for p in keys]
         for p, hole in zip(keys, holes):
             require(min(p["width"], p["height"]) >= self.cut, f"small part: {p['id']}")

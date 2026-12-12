@@ -8,12 +8,25 @@ test = r"""
 <script>
 try {
   function check(ok, name) { if (!ok) throw Error(name); }
-  check(document.querySelectorAll("#parts button").length === 44, "initial parts");
+  check(document.querySelectorAll("#parts button").length === 45, "initial parts");
   check($("props").hidden && !$("selectionHint").hidden, "empty inspector");
   check(base.name==="キーボード設計"&&part("R_BALL").diameter===40,"default C");
   check(M.counterpart(data.parts,part("L_T2")).id==="R_T0","inner thumb pair");
   check(M.counterpart(data.parts,part("L_T1")).id==="R_T1","middle thumb pair");
   check(!M.counterpart(data.parts,part("L_T0"))&&!M.counterpart(data.parts,part("R_BALL")),"independent thumb and ball");
+  const dp=part("L_DPAD"),dpStart=JSON.stringify(data.parts);
+  check(drawing.querySelector('[data-id="L_DPAD"] polygon'),"D-pad top view");
+  select("L_DPAD");render();
+  for(const [key,value] of [["x",dp.x+1],["angle",15]]){
+    const input=document.querySelector('[data-prop="'+key+'"]');
+    input.value=value;input.dispatchEvent(new Event("input"));
+  }
+  $("applyProps").click();
+  check(part("L_DPAD").x===JSON.parse(dpStart).find(p=>p.id==="L_DPAD").x+1&&part("L_DPAD").angle===15,"D-pad placement edit");
+  const moved=snapshot();importShape(moved);
+  check(part("L_DPAD").angle===15,"D-pad import");
+  importShape({...snapshot(),candidate:{...data,parts:JSON.parse(dpStart)}});
+  check(JSON.stringify(data.parts)===dpStart,"D-pad placement restored");
   select("L_T2");render();
   check(!$("props").hidden && $("selectionHint").hidden, "selected inspector");
   const thumbX=part("L_T2").x, independentX=part("L_T0").x, ballX=part("R_BALL").x;
@@ -50,7 +63,7 @@ try {
   $("undo").click();
   const invalid=snapshot();invalid.candidate.parts.pop();
   let rejected=false;try{importShape(invalid)}catch{rejected=true}
-  check(rejected&&data.parts.length===44,"reject missing ball");
+  check(rejected&&data.parts.length===45,"reject missing part");
   for(const id of ["print","printArea","ghost","profiles","home","reach","saveVariant","deleteVariant","alignX","alignY"])check(!$(id),"removed control "+id);
   check($("legacyVariants").hidden,"no legacy variants");
   const legacy=M.clone(base);legacy.revision=boot.compatible_revisions[0];
