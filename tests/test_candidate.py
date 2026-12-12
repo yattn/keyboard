@@ -78,6 +78,23 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual([(p["width"], p["height"]) for p in palms], [(27.525, 18)]*2)
         self.assertTrue(all(p["cap"] == "1.5U" for p in palms))
 
+    def test_design_directory_supplies_json_and_legacy_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            design = Path(tmp)/"design"
+            shutil.copytree(self.design, design)
+            standard = default_shape(self.design)
+            standard["dimensions"]["height"] = 20
+            standard["candidate"]["name"] = "alternate"
+            standard["electronics"]["battery"]["x"] -= 1
+            (design/"keyboard-shape.json").write_text(json.dumps(standard))
+            self.assertEqual(default_shape(design), standard)
+            legacy = dict(standard)
+            del legacy["electronics"]
+            self.assertEqual(normalize_shape(legacy, design)["electronics"], standard["electronics"])
+            html = Path(tmp)/"designer.html"
+            editor(design, html)
+            self.assertIn('"name": "alternate"', html.read_text())
+
     def test_legacy_palm_migrates_without_moving_keys(self):
         data = default_shape(self.design)
         data["candidate"]["revision"] = "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f"
@@ -231,6 +248,28 @@ class CandidateTests(unittest.TestCase):
         self.data["revision"] = "old"
         with self.assertRaisesRegex(ValueError, "revision"):
             validate_candidate(self.data, self.design)
+
+    def test_partial_or_mixed_bundle_is_not_published(self):
+        from scripts.cad_output import fresh_output
+        from scripts.pages import stage
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root/"public"
+            with self.assertRaises(RuntimeError):
+                with fresh_output(output) as run:
+                    (run/"half.stl").write_bytes(b"partial")
+                    raise RuntimeError("interrupted")
+            self.assertFalse(output.exists())
+            (root/"keyboard-shape.json").write_text("{}")
+            (root/"integration-report.json").write_text('{"asset_sha256":{"keyboard-shape.json":"wrong"}}')
+            with self.assertRaisesRegex(ValueError, "mixed"):
+                stage(root, output)
+            self.assertFalse(output.exists())
+            with fresh_output(output) as run:
+                (run/"ready").write_text("original")
+            with self.assertRaisesRegex(ValueError, "empty"):
+                with fresh_output(output): pass
+            self.assertEqual((output/"ready").read_text(), "original")
 
     def test_editor(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -4,7 +4,7 @@ from math import cos, radians, hypot, pi
 from build123d import Box, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit
-from scripts.case_outline import extend_region, support_profile, case_plan
+from scripts.case_outline import support_profile, case_plan
 from shapely.geometry import box, Polygon, LineString
 from scripts.candidate import default_shape, electronics_placement, validate_shape
 from scripts.layout import ROOT, read_yaml
@@ -133,6 +133,12 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(cap.bounding_box().max.Z, h+dims["key"])
         self.assertLessEqual(shapes["c4-right-bottom"].bounding_box().max.Z, h-.5+1e-6)
 
+    def test_detached_sensor_window_rejects_straight_fpc_path(self):
+        data = default_shape(ROOT/"design")
+        next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["y"] += 5
+        with self.assertRaisesRegex(ValueError, "FPC straight entry"):
+            models(shape=data)
+
     def test_usb_exit(self):
         outside = Box(40, 20, 20)
         for angle in (0, 90, 180, 270):
@@ -145,18 +151,6 @@ class C4IntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unobstructed exterior"):
             check_usb_exit(outside+Pos(8, 20, 0)*Box(10, 25, 20),
                            Pos(0, 0, 0), 10, 12, -4, 4)
-
-    def test_additive_region(self):
-        base = box(0, -100, 10, 0)
-        same = extend_region(base, box(2, -20, 5, -10))
-        self.assertTrue(same.equals(base))
-        grown = extend_region(base, box(8, -20, 12, -10))
-        self.assertTrue(grown.equals(base.union(box(8, -20, 12, -10)).convex_hull))
-        self.assertTrue(grown.covers(base))
-        front = extend_region(base, box(8, -90, 12, -79))
-        self.assertTrue(front.covers(base))
-        with self.assertRaisesRegex(ValueError, "disconnected"):
-            extend_region(base, box(20, -20, 22, -10))
 
     def test_support_profile(self):
         required = box(0, -100, 100, -10).union(box(-20, -65, 10, -15))

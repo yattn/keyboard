@@ -78,6 +78,18 @@ function distribute(parts,ids,axis,pitch) {
   const origin=ps[0][axis];
   ps.forEach((p,i)=>p[axis]=round(origin+i*pitch));
 }
+function columnStagger(parts){
+  // Project onto the mean column axis, not absolute desktop X/Y.
+  const grid=[[],[],[]];
+  for(const p of parts)if(p.side==="right"&&p.kind==="key")grid[p.row-1][p.column]=p;
+  let x=0,y=0;
+  for(let c=0;c<6;c++){x+=grid[2][c].x-grid[0][c].x;y+=grid[2][c].y-grid[0][c].y}
+  const length=Math.hypot(x,y);if(!length)return false;
+  x/=length;y/=length;
+  const along=p=>x*p.x+y*p.y,across=p=>x*p.y-y*p.x;
+  return grid.every((row,r)=>row.every((p,c)=>(!r||along(p)>along(grid[r-1][c]))&&
+    (!c||across(p)>across(row[c-1]))))&&grid.some(row=>row.some(p=>Math.abs(along(p)-along(row[0]))>1e-7));
+}
 function shapeCheck(data,base,cat,axis){
   const exact=(obj,fields)=>obj&&Object.keys(obj).sort().join(",")===fields.split(" ").sort().join(",");
   const validId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(x);
@@ -113,6 +125,7 @@ function shapeCheck(data,base,cat,axis){
     if(!q||Math.abs(p.x+q.x-axis)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||
       ["kind","row","column","cap","width","height"].some(k=>p[k]!==q[k]))throw Error("左右鏡映に反しています");
   }
+  if(!columnStagger(data.parts))throw Error("メインキーは3行×6列のカラムスタッガード配列にしてください");
   const ball=data.parts.find(p=>p.kind==="ball");
   if(data.parts.some(p=>p.side==="right"&&p.kind==="thumb"&&p.x>=ball.x))throw Error("右親指はキー・キー・球の順に配置してください");
   const v=data.view;if(!exact(v,"px_per_mm zoom")||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");

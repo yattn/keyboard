@@ -24,6 +24,8 @@ assert not (pages/"cad-viewer.js").exists()
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
+const hole=document.querySelector("#drawing [data-id^='R_C'] rect:nth-of-type(2)");
+check(Number(hole.getAttribute("width"))===boot.switch_cutout,"2D MX cutout comes from the CAD setting");
 const original = snapshot();
 change(() => {const p=data.parts[0];p.y += .2;M.sync(data.parts,[p.id],axis,p.side)});
 check(document.querySelectorAll("#drawing [data-case-side]").length===2, "edited outline present");
@@ -34,6 +36,14 @@ const nominal=ShapeModel.previewModel({...boot,cad_outlines:null},data,dimension
 const area=poly=>Math.abs(poly.reduce((s,p,i)=>{const q=poly[(i+1)%poly.length];return s+p[0]*q[1]-p[1]*q[0]},0)/2);
 check(nominal.halves.every(h=>Math.abs(area(h.outline)-area(boot.cad_outlines[h.side]))<.001),"preview and CAD outer area");
 const registered=JSON.parse(before), e=registered.electronics;
+const broken=structuredClone(registered);broken.electronics.controller.header_gap=8;
+importShape(broken);
+check(!$("electronics-visible").checked && $("studio-warning").textContent.includes("USB"),"electronic warning visible outside edit mode");
+importShape(registered);
+const calibration=$("cal"), localCalibration=calibration.valueAsNumber===5?6:5;
+calibration.value=localCalibration;calibration.dispatchEvent(new Event("change"));
+importShape(registered);check(data.view.px_per_mm===localCalibration,"import preserves screen calibration");
+calibration.value=registered.candidate.view.px_per_mm;calibration.dispatchEvent(new Event("change"));
 const ball=registered.candidate.parts.find(p=>p.kind==="ball");
 const capSelector='#drawing [data-id]:not([data-id="'+ball.id+'"])';
 document.querySelector('[data-studio-view="3d"]').click();
@@ -51,22 +61,24 @@ document.querySelector('[data-studio-view="2d"]').click();
 check(!$("stage").hidden && $("studio-stage").hidden, "return to 2D");
 check(JSON.stringify(snapshot()) === before, "same document state restored");
 const gap=document.querySelector('[data-studio-dimension="gap"]');
-const shift=dx("right");const newGap=registered.dimensions.gap===200?199:registered.dimensions.gap+1;
+const newGap=registered.dimensions.gap===50?51:50;
 gap.value=newGap;gap.dispatchEvent(new Event("change"));
-check(Math.abs(dx("right")-shift-(newGap-registered.dimensions.gap))<1e-6,"2D uses physical gap");
+const pathXs=side=>Array.from(drawing.querySelector('[data-case-side="'+side+'"]').points,p=>p.x);
+check(Math.abs(Math.min(...pathXs("right"))-Math.max(...pathXs("left"))-newGap)<1e-6,"2D uses physical gap");
 document.querySelector('[data-studio-view="3d"]').click();
 const [left,right]=studio.model.halves;
-check(Math.abs(right.x0+right.dx-left.x1-left.dx-newGap)<1e-6,"3D uses same gap");
- check(! $("studio-download-panel").hidden,"posture gap keeps registered CAD available");
-check(Math.abs(dx("right")-(right.dx-left.dx))<1e-6,"same relative translation");
+const xs=h=>h.outline.map(([x,y])=>ShapeModel.worldPoint(h,x,y)[0]);
+check(Math.abs(Math.min(...xs(right))-Math.max(...xs(left))-newGap)<1e-6,"3D uses same gap");
+check(! $("studio-download-panel").hidden,"posture gap keeps registered CAD available");
 $("undo").click();document.querySelector('[data-studio-view="2d"]').click();
 check(JSON.stringify(snapshot())===before,"gap undo");
  const rotation=document.querySelector('[data-studio-dimension="right_rotation"]');
- rotation.value=25;rotation.dispatchEvent(new Event("change"));
- check(dimensions.right_rotation===25&&studio.model.halves[1].rotation===25,"independent rotation");
+ const newAngle=dimensions.right_rotation===25?24:25;
+ rotation.value=newAngle;rotation.dispatchEvent(new Event("change"));
+ check(dimensions.right_rotation===newAngle&&studio.model.halves[1].rotation===newAngle,"independent rotation");
  check(! $("studio-download-panel").hidden,"rotation keeps CAD available");
  const q=worldPart(part("R_BALL"));
- check(q.angle===25&&JSON.stringify(data.parts)===JSON.stringify(registered.candidate.parts),"2D posture keeps geometry");
+ check(q.angle===newAngle&&JSON.stringify(data.parts)===JSON.stringify(registered.candidate.parts),"2D posture keeps geometry");
  // Actual 2D pointer move under a rotated posture, with native capture stubbed.
  const key=part("R_C0_R2"),startKey=DesignerModel.clone(key),keyScreen=(x,y)=>{const t=svg.createSVGPoint();t.x=x;t.y=y;return t.matrixTransform(svg.getScreenCTM())};
  const w0=worldPart(key),[wx,wy]=ShapeModel.worldPoint(frames.right,key.x+2,key.y);
@@ -132,11 +144,11 @@ check(snapshot().electronics.controller.x===e.controller.x,"electronics undo");
 check(document.querySelector('[data-case-side="right"]').getAttribute("points")===oldContour,"contour restored");
 const target=document.querySelector('[data-electronic="battery"][data-side="left"]');
 check(getComputedStyle(target.querySelector("rect")).pointerEvents!=="none","editable electronic receives pointer events");
-const point=svg.createSVGPoint();point.x=axis-e.battery.x;point.y=e.battery.y;
+const point=svg.createSVGPoint();[point.x,point.y]=ShapeModel.worldPoint(frames.left,axis-e.battery.x,e.battery.y);
 const screen=point.matrixTransform(svg.getScreenCTM());
 const event={target,button:0,pointerType:"touch",pointerId:123,clientX:screen.x,clientY:screen.y,preventDefault(){}};
 beginPointer(event);
-point.x+=2;point.y+=1;
+[point.x,point.y]=ShapeModel.worldPoint(frames.left,axis-e.battery.x+2,e.battery.y+1);
 const next=point.matrixTransform(svg.getScreenCTM());
 movePointer({...event,clientX:next.x,clientY:next.y});
 finish(event);
@@ -161,7 +173,7 @@ const screenPoint=p=>{const q=p.clone().project(view.camera),r=cvs.getBoundingCl
 // PointerEvent coordinates can be quantized to CSS pixels. In the orthographic
 // top view, independently unproject the actual event positions to get the
 // expected layout-space displacement instead of assuming exact millimetres.
-const pointer=(type,p,shiftKey=false)=>new PointerEvent(type,{...screenPoint(p),pointerId:456,pointerType:"mouse",button:0,buttons:type==="pointerup"?0:1,bubbles:true,shiftKey});
+const pointer=(type,p,shiftKey=false,pointerType="mouse")=>new PointerEvent(type,{...screenPoint(p),pointerId:456,pointerType,button:0,buttons:type==="pointerup"?0:1,bubbles:true,shiftKey});
 // Project onto the battery top, not the middle of the camera's depth range.
 // The top preset has a small nonzero tilt, so absolute X/Z coordinates depend on height.
 const worldPoint=(event,height)=>{
@@ -182,7 +194,8 @@ check(delta.x>0 && delta.z>0,"3D drag has nonzero displacement on both axes");
 cvs.dispatchEvent(moveEvent);
 cvs.dispatchEvent(pointer("pointerup",end));
 const dragged=snapshot().electronics.battery;
-check(Math.abs(dragged.x-e.battery.x-delta.x)<.002&&Math.abs(dragged.y-e.battery.y-delta.z)<.002,"3D pointer drag: actual "+JSON.stringify([dragged.x-e.battery.x,dragged.y-e.battery.y])+" expected "+JSON.stringify([delta.x,delta.z]));
+const [du,dv]=ShapeModel.localVector(studio.model.halves[1],delta.x,delta.z);
+check(Math.abs(dragged.x-e.battery.x-du)<.002&&Math.abs(dragged.y-e.battery.y-dv)<.002,"3D pointer drag: actual "+JSON.stringify([dragged.x-e.battery.x,dragged.y-e.battery.y])+" expected "+JSON.stringify([delta.x,delta.z]));
 check(view.controls.enabled,"3D drag releases orbit controls");
 $("undo").click();check(JSON.stringify(snapshot())===before,"3D drag undo");
 // Shift+drag rotates the selected part around its editable origin. Check
@@ -191,8 +204,12 @@ for(const side of ["right","left"]){
   view.camera.updateMatrixWorld();
   const battery=view.assembly.children.flatMap(g=>g.children).find(m=>m.userData.electronic==="battery"&&m.userData.side===side);
   const pivot=battery.getWorldPosition(new Shape3D.Vector3());
-  const first=pointer("pointerdown",pivot.clone().add(new Shape3D.Vector3(0,0,-14)),true);
-  const last=pointer("pointermove",pivot.clone().add(new Shape3D.Vector3(7,0,-12)),true);
+  const posture=studio.model.halves.find(h=>h.side===side).rotation;
+  const direction=(posture+(side==="left"?-1:1)*e.battery.angle)*Math.PI/180;
+  const endAt=offset=>pivot.clone().add(new Shape3D.Vector3(12*Math.cos(direction+offset),0,12*Math.sin(direction+offset)));
+  const touch=side==="right", shift=!touch, type=touch?"touch":"mouse";$("electronics-turn").checked=touch;
+  const first=pointer("pointerdown",endAt(0),shift,type);
+  const last=pointer("pointermove",endAt(.3),shift,type);
   const height=top(battery);
   const a=worldPoint(first,height).sub(pivot),b=worldPoint(last,height).sub(pivot);
   const turn=(Math.atan2(b.z,b.x)-Math.atan2(a.z,a.x))*180/Math.PI;
@@ -200,7 +217,7 @@ for(const side of ["right","left"]){
   cvs.dispatchEvent(first);
   check(!view.controls.enabled,"3D rotation picked "+side);
   cvs.dispatchEvent(last);
-  cvs.dispatchEvent(pointer("pointerup",pivot.clone().add(new Shape3D.Vector3(7,0,-12)),true));
+  cvs.dispatchEvent(pointer("pointerup",endAt(.3),shift,type));
   const pose=snapshot().electronics.battery;
   const expected=DesignerModel.angle(e.battery.angle+(side==="left"?-turn:turn));
   check(Math.abs(DesignerModel.angle(pose.angle-expected))<.002,"3D pointer rotation "+side+": actual "+pose.angle+" expected "+expected);
@@ -208,7 +225,7 @@ for(const side of ["right","left"]){
   $("undo").click();
   check(JSON.stringify(snapshot())===before,"3D rotation undo "+side);
 }
-cvs.setPointerCapture=capture;
+cvs.setPointerCapture=capture;$("electronics-turn").checked=false;
 const angle=document.querySelector('[data-electronics-field="angle"]');
 const movedAngle=e.battery.angle===360?359:e.battery.angle+1;
 angle.value=movedAngle;angle.dispatchEvent(new Event("change"));

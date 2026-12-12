@@ -21,7 +21,8 @@ function dimensions(input) {
   const out = {};
   for (const [key, [min, max, label]] of Object.entries(spec)) {
     const n = Object.hasOwn(legacyDefaults,key)&&!Object.hasOwn(input??{},key)?legacyDefaults[key]:input?.[key];
-    if (!Number.isFinite(n) || n < min || n > max) throw Error(label + "が範囲外です");
+    const posture=key==="gap"||key.endsWith("_rotation");
+    if (!Number.isFinite(n) || (!posture&&(n < min || n > max))) throw Error(label + "が範囲外です");
     out[key] = n;
   }
   return out;
@@ -120,10 +121,11 @@ function electronicsBoxes(placement, spec, floor, height, axis, side, plateThick
   const top = pcbBottom-e.controller.header_gap, low = top-thick;
   add("controller","board",0,l/2,w,l,low,top);
   add("controller","above",0,l/2,w,l,top,top+spec.bmp_top_protrusion_mm);
-  add("controller","components",0,(l+6.3)/2,w,l-6.3,low-spec.bmp_bottom_protrusion_mm,low);
   const [uw, ul, uh] = spec.usb_receptacle_mm;
-  add("controller","receptacle",0,3.07,uw,ul,low-uh,low);
-  for (const x of [-7.62,7.62]) add("controller","header",x,16.52,2,31.75,top,pcbBottom);
+  add("controller","components",0,(l+ul)/2,w,l-ul,low-spec.bmp_bottom_protrusion_mm,low);
+  add("controller","receptacle",0,ul/2-spec.usb_receptacle_overhang_mm,uw,ul,low-uh,low);
+  const [hx,hy,hw,hl]=spec.bmp_header_row_mm;
+  for (const x of [-hx,hx]) add("controller","header",x,hy,hw,hl,top,pcbBottom);
   const [aw, al, ah] = spec.usb_access_mm;
   const z = low-uh/2;
   add("controller","usb",0,-al/2,aw,al,z-ah/2,z+ah/2);
@@ -140,7 +142,7 @@ function storageRegions(placement, spec, batteryMargin, inset=0) {
   };
   const [bw,bl]=spec.battery_hatch_mm,[w,l]=spec.bmp_board_mm;
   return [hull(footprint(e.battery,bw,-bl/2,bl/2,batteryMargin)),
-          hull(footprint(e.controller,w,-.08,l,.5))];
+          hull(footprint(e.controller,w,-spec.usb_receptacle_overhang_mm,l,.5))];
 }
 
 function moveElectronics(placement, kind, side, dx, dy) {
@@ -148,6 +150,12 @@ function moveElectronics(placement, kind, side, dx, dy) {
   p.x=designer.round(clamp(p.x+(side==="left"?-dx:dx),-1000,1000));
   p.y=designer.round(clamp(p.y+dy,-1000,1000));
   return result;
+}
+
+function turnElectronics(placement, kind, side, start, end) {
+  const next=electronicsPlacement(placement), angle=([x,y])=>Math.atan2(y,x);
+  next[kind].angle=designer.angle(next[kind].angle+(side==="left"?-1:1)*(angle(end)-angle(start))*180/Math.PI);
+  return next;
 }
 
 function electronicsWarnings(boxes, spec, floor, height, plateThickness=1.5) {
@@ -218,7 +226,7 @@ function clipPlane(poly,n,h){
       [[p[0]+(q[0]-p[0])*a/(a-b),p[1]+(q[1]-p[1])*a/(a-b)]]:[])];
   });
 }
-// Positive-area contact with each convex storage footprint is required.
+// Positive-area overlap between two convex polygons (USB posture warning).
 function bayConnected(poly,region){
   for(let i=0;i<region.length;i++){
     const a=region[i],b=region[(i+1)%region.length],v=sub(b,a),n=[v[1],-v[0]];
@@ -284,15 +292,14 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(inner&&pcb){
       const margin=Math.max(0,boot.battery_lid_web-wall);
       const regions=storageRegions(electronics,e,margin),pcbRegions=storageRegions(electronics,e,margin,pcbGap).slice(1);
-      const connected=regions.every(r=>bayConnected(inner,r))&&pcbRegions.every(r=>bayConnected(pcb,r));
       const required=hull([...inner,...regions.flat()]);
       const pcbRequired=hull([...pcb,...pcbRegions.flat()]);
-      let profile=connected&&supportProfile(required);
-      if(connected&&manual.case){
+      let profile=supportProfile(required);
+      if(manual.case){
         profile=manual.case;
         if(required.some(p=>!inside(p,profile)))warnings.push("手動筐体外形が部品包絡を含みません");
       }
-      if(connected&&manual.pcb){
+      if(manual.pcb){
         const width=boot.pcb_switch_support;
         const switchPoints=candidate.parts.filter(designer.keys).flatMap(p=>
           designer.corners({...p,width,height:width}).map(([x,y])=>[p.side==="right"?x:axis-x,y]));
@@ -316,7 +323,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     for(const side of ["left","right"]){
       const p=electronics.battery,angle=side==="left"?-p.angle:p.angle;
       const notch={x:side==="left"?axis-p.x:p.x,y:p.y,angle,width:bw,height:bl};
-      if(candidate.parts.some(k=>k.side===side&&designer.keys(k)&&designer.overlap(notch,{...k,width:15.6,height:15.6}))){
+      if(candidate.parts.some(k=>k.side===side&&designer.keys(k)&&designer.overlap(notch,{...k,width:e.mx_body_width_mm,height:e.mx_body_width_mm}))){
         warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
       }
     }
@@ -369,7 +376,7 @@ function layout(parts, raw, mirrorAxis, outlines = null) {
   let x = 0;
   for (const [side, members, outline] of [["left", left, leftOutline], ["right", right, rightOutline]]) {
     const outer = bounds(outline);
-    const rotation=d[side+"_rotation"];
+    const rotation=d[side+"_rotation"]%360;
     const turned=bounds(outline.map(([u,v])=>rotatePoint(u,v,rotation)));
     const [,cy]=rotatePoint((outer.x0+outer.x1)/2,(outer.y0+outer.y1)/2,rotation);
     const dx=x-turned.x0,dy=(outer.y0+outer.y1)/2-cy;
@@ -395,7 +402,7 @@ function ballOpening(model, lower, upper) {
 }
 
 const api = { spec,
-  clamp, radians, dimensions, worldPoint, localVector, manualOutlines, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, electronicsWarnings, postureWarnings, cadOutlines, previewModel, layout, ballOpening };
+  clamp, radians, dimensions, worldPoint, localVector, manualOutlines, circle, roundedRect, electronicsPlacement, electronicsBoxes, moveElectronics, turnElectronics, electronicsWarnings, postureWarnings, cadOutlines, previewModel, layout, ballOpening };
 if (typeof module === "undefined") root.ShapeModel = api;
 else module.exports = api;
 })(globalThis);
