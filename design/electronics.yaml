@@ -1,6 +1,3 @@
-# 片側のスイッチ数を検査するマトリクス候補。
-matrix_candidate: {rows: 4, columns: 6}
-
 # 試作包絡。配置は design/keyboard-shape.json の electronics を参照。
 c4_placement:
   pcb_thickness_mm: 1.6
@@ -10,6 +7,9 @@ c4_placement:
   battery_insulation_space_mm: 0.5 # space for insulation
   battery_opening_mm: [53, 15.5]  # downward removal envelope, provisional clearances
   battery_hatch_mm: [62, 17] # bottom cover spans the cell opening and both printed clips
+  mx_body_width_mm: 15.6 # square below the plate
+  usb_receptacle_overhang_mm: 0.08 # beyond the USB end of the board
+  bmp_header_row_mm: [7.62, 16.52, 2, 31.75] # ±X, Y centre, width, length
   bmp_board_mm: [17.78, 33, 1.6]
   bmp_top_protrusion_mm: 0.5
   bmp_bottom_protrusion_mm: 3

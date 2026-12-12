@@ -32,7 +32,6 @@ function preview(){
  if(key!==previewKey){previewValue=ShapeModel.previewModel(boot,data,dimensions,electronics,manual);previewKey=key}
  return previewValue;
 }
-function dx(side){return frames[side].dx}
 function worldPoint(side,x,y){return ShapeModel.worldPoint(frames[side],x,y)}
 function localVector(side,x,y){return ShapeModel.localVector(frames[side],x,y)}
 function worldPart(p){const [x,y]=worldPoint(p.side,p.x,p.y);return {...p,x,y,angle:p.angle+frames[p.side].rotation}}
@@ -81,9 +80,12 @@ function downloadJSON(value,name){
 }
 function showSavedVariants(){
  const names=Object.keys(variants).sort();
- $("legacyVariants").hidden=!names.length;
+ const protectedNames=Object.keys(project.unreadable);
+ $("legacyVariants").hidden=!names.length&&!protectedNames.length;
  $("backupStorage").hidden=!project.needsBackup();
  for(const name of names)option($("variants"),"v:"+name,name);
+ for(const name of protectedNames)option($("variants"),"raw:"+name,name+"（元JSON）");
+ $("variants").onchange=()=>{$("restoreVariant").textContent=$("variants").value.startsWith("raw:")?"元のJSONを退避":"旧保存案を復元"};
 }
 function bounds(side=null){
  const model=preview();updateOffsets(model);
@@ -148,7 +150,7 @@ function drawPart(root,p,{bad=false,chosen=false}={}){
   element("circle",{r:p.diameter/2,stroke:color,fill,"stroke-width":.5},g);
  }else{
   element("rect",{...common,x:-p.width/2,y:-p.height/2,width:p.width,height:p.height,rx:1.1},g);
-  if(M.keys(p))element("rect",{x:-7,y:-7,width:14,height:14,fill:"none",stroke:"#626771","stroke-width":.2,"pointer-events":"none"},g);
+  if(M.keys(p))element("rect",{x:-boot.switch_cutout/2,y:-boot.switch_cutout/2,width:boot.switch_cutout,height:boot.switch_cutout,fill:"none",stroke:"#626771","stroke-width":.2,"pointer-events":"none"},g);
  }
  element("text",{class:"part-label",y:1,fill:"#eee","font-size":p.kind==="ball"?3.6:2.7,"text-anchor":"middle"},g).textContent=p.kind==="ball"?"Ø"+p.diameter:p.id;
  if(chosen&&p.kind!=="ball"&&p.id===active){
@@ -251,7 +253,9 @@ function beginPointer(e,additive=e.shiftKey){
  if(electronic&&studio?.electronicsVisible()){
   studio.selectElectronic(electronic.dataset.electronic);
   selected.clear();active=null;
-  drag={kind:"electronic",id:e.pointerId,start:at,electronicBefore:snapshot(),part:electronic.dataset.electronic,side:electronic.dataset.side};
+  const kind=electronic.dataset.electronic,side=electronic.dataset.side,pose=electronics[kind];
+  drag={kind:"electronic",id:e.pointerId,start:at,electronicBefore:snapshot(),part:kind,side,
+   rotate:e.shiftKey||$("electronics-turn").checked,pivot:worldPoint(side,side==="left"?axis-pose.x:pose.x,pose.y)};
   if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);
   render();return;
  }
@@ -271,7 +275,10 @@ function movePointer(e){
  const at=coordinate(e);if(drag.kind==="box"){drag.end=at;draw();return}
  if(drag.kind==="electronic"){
   const [u,v]=localVector(drag.side,at.x-drag.start.x,at.y-drag.start.y);
-  electronics=ShapeModel.moveElectronics(drag.electronicBefore.electronics,drag.part,drag.side,snap(u),snap(v));
+  const [x,y]=drag.pivot;
+  electronics=drag.rotate?ShapeModel.turnElectronics(drag.electronicBefore.electronics,drag.part,drag.side,
+   [drag.start.x-x,drag.start.y-y],[at.x-x,at.y-y]):
+   ShapeModel.moveElectronics(drag.electronicBefore.electronics,drag.part,drag.side,snap(u),snap(v));
   draw();studio?.refresh();return;
  }
  data=M.clone(drag.before);
@@ -427,13 +434,19 @@ on("save",()=>{
 on("load",()=>$("file").click());
 function importShape(raw){
  const incoming=project.read(raw,snapshot());
+ incoming.candidate.view.px_per_mm=data.view.px_per_mm;
  change(()=>{setShape(incoming);selected.clear();active=null},true);
  updateSize();
  if(persist())notice("読み込み: "+data.name);
 }
 $("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;try{if(file.size>2e6)throw Error("JSONが大きすぎます");importShape(JSON.parse(await file.text()))}catch(e){notice("読込失敗（編集内容は変更していません）: "+e.message)}finally{$("file").value=""}};
 
-on("restoreVariant",()=>{const v=variants[$("variants").value.slice(2)];if(v)change(()=>{setShape(v);selected.clear();active=null;updateSize()},true)});
+on("restoreVariant",()=>{
+ const key=$("variants").value;
+ if(key.startsWith("raw:")){downloadJSON(project.unreadable[key.slice(4)],"keyboard-recovered.json");return}
+ const v=variants[key.slice(2)];
+ if(v)importShape(v);
+});
 document.addEventListener("keydown",e=>{
  if(e.target.matches("input,textarea,select,[contenteditable]")||drag)return;
  const key=e.key.toLowerCase();

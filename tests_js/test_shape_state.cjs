@@ -92,7 +92,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  // Small synthetic envelope dimensions: test transforms, not part datasheet.
  const spec={battery_cell_mm:[50,13],battery_insulation_space_mm:0.5,battery_hatch_mm:[50,13],battery_opening_mm:[52,15],bmp_board_mm:[18,34,1.6],
   pcb_top_below_plate_mm:5,pcb_thickness_mm:1.6,bmp_top_protrusion_mm:.5,bmp_bottom_protrusion_mm:3,
-  usb_receptacle_mm:[9,6,3.2],usb_access_mm:[13,30,8]};
+  usb_receptacle_overhang_mm:.08,bmp_header_row_mm:[7.62,16.52,2,31.75],usb_receptacle_mm:[9,6,3.2],usb_access_mm:[13,30,8]};
  const placement=S.moveElectronics(c4.electronics,"battery","left",2,3);
  assert.equal(placement.battery.x,c4.electronics.battery.x-2);
  assert.equal(placement.battery.y,c4.electronics.battery.y+3);
@@ -127,7 +127,7 @@ test("legacy PALM migration preserves coordinates and drops obsolete cap setting
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
- const b={mirror_axis:95.25,pcb_edge_clearance:.5,battery_lid_web:2.25,electronics_spec:{battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ const b={mirror_axis:95.25,pcb_edge_clearance:.5,battery_lid_web:2.25,electronics_spec:{mx_body_width_mm:15.6,usb_receptacle_overhang_mm:.08,battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const x=c.electronics.battery.x,base=model(x),moved=model(x-2);
@@ -202,4 +202,16 @@ test("unreadable legacy variants remain exportable after migration and reload",(
  const a=P.create(boot,mem),opened=a.open();
  assert.ok(opened.notice.includes("読めない"));assert.ok(a.needsBackup());assert.equal(a.backup()[key],raw);
  const b=P.create(boot,mem);b.open();assert.ok(b.needsBackup());assert.equal(b.backup()[key],raw);
+});
+
+test("asymmetric active draft never hides or overwrites a healthy sibling",()=>{
+ const mem=storage(),p=P.create(boot,mem),bad=structuredClone(c),good=structuredClone(c);
+ delete bad.dimensions.margin;Object.assign(bad.dimensions,{side:4,front:5,back:4});
+ good.candidate.name="usable";
+ mem.setItem(p.key,JSON.stringify({draft:bad,variants:{ok:good,bad}}));
+ const opened=p.open();assert.deepEqual(opened.variants.ok,good);assert.match(opened.notice,/外周余白/);
+ assert.equal(Object.values(p.unreadable).length,2);
+ assert.ok(Object.values(p.unreadable).every(v=>JSON.stringify(v)===JSON.stringify(bad)));
+ p.save(good,opened.variants);const next=P.create(boot,mem);
+ assert.deepEqual(next.open().draft,good);assert.deepEqual(next.unreadable,p.unreadable);
 });

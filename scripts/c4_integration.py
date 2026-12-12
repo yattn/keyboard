@@ -2,6 +2,7 @@
 import argparse
 import json
 from dataclasses import replace
+from hashlib import file_digest
 from itertools import combinations
 from math import cos, hypot, pi, radians, sqrt
 from pathlib import Path
@@ -9,8 +10,9 @@ from pathlib import Path
 from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
 from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank
-from scripts.candidate import default_shape, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
+from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
+from scripts.cad_output import fresh_output
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
@@ -170,12 +172,12 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     board = bmp_pose*box_at(0, length/2, w, length, low, top)
     above = bmp_pose*box_at(0, length/2, w, length, top,
                    top+e["bmp_top_protrusion_mm"])
-    components = bmp_pose*box_at(0, (length+6.3)/2, w, length-6.3,
-                        low-e["bmp_bottom_protrusion_mm"], low)
     uw, ul, uh = e["usb_receptacle_mm"]
-    receptacle = bmp_pose*box_at(0, 3.07, uw, ul, low-uh, low)
-    headers = [bmp_pose*box_at(x, 16.52, 2, 31.75, top, pcb_bottom)
-               for x in (-7.62, 7.62)]
+    components = bmp_pose*box_at(0, (length+ul)/2, w, length-ul,
+                        low-e["bmp_bottom_protrusion_mm"], low)
+    receptacle = bmp_pose*box_at(0, ul/2-e["usb_receptacle_overhang_mm"], uw, ul, low-uh, low)
+    hx, hy, hw, hl_row = e["bmp_header_row_mm"]
+    headers = [bmp_pose*box_at(x, hy, hw, hl_row, top, pcb_bottom) for x in (-hx, hx)]
     aw, al, ah = e["usb_access_mm"]
     usb_center_z = low-uh/2
     access = bmp_pose*box_at(0, -al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
@@ -190,11 +192,11 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             for other in socket_groups[i+1:]:
                 for obstacle in other:
                     empty(item, obstacle, "socket envelopes overlap")
-    mx = [switch_box(key, 15.6, pcb_top, deck.bounding_box().min.Z) for key in keys]
+    mx = [switch_box(key, e["mx_body_width_mm"], pcb_top, deck.bounding_box().min.Z) for key in keys]
     top_pins = []
-    for x in (-7.62, 7.62):
-        for i in range(-1, 12):
-            y = 3.82+i*2.54
+    for x in (-hx, hx):
+        for i in range(-6, 7):
+            y = hy+i*2.54
             pad = bmp_pose*box_at(x, y, 2.2, 2.2, pcb_bottom, pcb_top)
             if (pad-pcb).volume > 1e-6:
                 raise ValueError("header pad outside PCB envelope")
@@ -374,16 +376,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     cover = [ball_pose*shape for shape in cover]
     sensor_service = [ball_pose*shape for shape in sensor_service]
     electrical = read_yaml(design/"electronics.yaml")
-    e = {**electrical["c4_placement"], **electronics_placement(data)}
+    e = {**electrical["c4_placement"], **electronics_placement(data, design)}
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
     trial = case["mechanical_trial"]
     wall = d["wall"]
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
-    rows, columns = (electrical["matrix_candidate"][key] for key in ("rows", "columns"))
-    if any(sum(p.side == side and p.kind != "ball" for p in parts) > rows*columns for side in ("left", "right")):
-        raise ValueError(f"{rows}x{columns} matrix capacity exceeded")
     pcb_top = h-e["pcb_top_below_plate_mm"]
     pcb_bottom = pcb_top-e["pcb_thickness_mm"]
     # Clearance follows the actual section. The deck allows upward ball removal.
@@ -422,7 +421,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "dummy-cell fit, terminal retention and insulation",
-                             "USB/FPC routing", "printed clip force and fatigue", "ball retention and cleaning",
+                             "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
                              "printability and physical tests"]}
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
@@ -452,7 +451,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         hw, hl = e["battery_opening_mm"]
         notch = pose*box_at(0, 0, hw, hl, pcb_bottom-1, pcb_top+1)
         for key in keys:
-            empty(notch, switch_box(key, 15.6, pcb_bottom, pcb_top), "battery opening meets MX envelope")
+            empty(notch, switch_box(key, e["mx_body_width_mm"], pcb_bottom, pcb_top), "battery opening meets MX envelope")
         pcb -= notch
         if side == "right":
             pcb -= pcb_cut
@@ -467,13 +466,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 raise ValueError("switch hole outside deck")
             deck -= cut
             # Conservative MX body envelope, not a verified socket footprint.
-            body = switch_box(p, 15.6, pcb_top, deck_z)
+            body = switch_box(p, e["mx_body_width_mm"], pcb_top, deck_z)
             for component in [body, *socket_envelopes(p, pcb_bottom, e)]:
                 empty(wall_shape, component, "MX envelope meets case wall")
                 if side == "right":
                     empty(unit, component, "MX envelope meets sensor unit")
             if side == "right":
-                empty(pcb_cut, switch_box(p, 15.6, pcb_bottom, pcb_top), "PCB keepout meets MX envelope")
+                empty(pcb_cut, switch_box(p, e["mx_body_width_mm"], pcb_bottom, pcb_top), "PCB keepout meets MX envelope")
                 empty(deck_cut, switch_box(p, s.cutout+2*s.web, deck_z-1, h+1),
                       "insufficient web near trackball window")
         expected_deck = uncut_deck_volume-len(keys)*s.cutout**2*s.thickness
@@ -548,11 +547,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
 
 
 def generate(data, output):
+    with fresh_output(output) as staged:
+        _generate(data, staged)
+
+
+def _generate(data, output):
     data = normalize_shape(data, ROOT/"design")
     shapes, report = models(include_references=True, shape=data)
     left = shapes["c4-left-plate"].bounding_box()
     right = shapes["c4-right-plate"].bounding_box()
-    shift = left.max.X-right.min.X+data["dimensions"]["gap"]
+    standard_gap = default_shape(ROOT/"design")["dimensions"]["gap"]
+    lo, hi, _ = dimension_spec(ROOT/"design")["gap"]
+    shift = left.max.X-right.min.X+min(max(standard_gap, lo), hi)
     assembly_parts = []
     for name, shape in shapes.items():
         save(shape, output/name)
@@ -566,6 +572,11 @@ def generate(data, output):
         raise RuntimeError("C4 assembly STEP export failed")
     (output/"keyboard-shape.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+    # Bind the input and every CAD file to this run, before publishing anything.
+    report["asset_sha256"] = {}
+    for path in sorted(output.iterdir()):
+        with path.open("rb") as stream:
+            report["asset_sha256"][path.name] = file_digest(stream, "sha256").hexdigest()
     (output/"integration-report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
 

@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from itertools import combinations
 from math import pi
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from build123d import Box, Cylinder, Pos, Rot, export_step, export_stl
 
@@ -109,15 +110,18 @@ def plate(parts, diameter, side, s):
 
 def save(shape, path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    for suffix, exporter in ((".stl", export_stl), (".step", export_step)):
-        dest = path.with_suffix(suffix)
-        # Exporters may return bool or None depending on version.
-        # Check actual output rather than relying on the return convention.
-        if dest.exists():
-            dest.unlink()
-        if exporter(shape, str(dest)) is False or not dest.is_file() or dest.stat().st_size == 0:
-            raise RuntimeError(f"export failed: {dest}")
-        print(dest)
+    outputs = [(path.with_suffix(suffix), exporter) for suffix, exporter in
+               ((".stl", export_stl), (".step", export_step))]
+    if any(dest.exists() for dest, _ in outputs):
+        raise ValueError(f"CAD output already exists: {path}; choose a fresh directory")
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        for dest, exporter in outputs:
+            staged = Path(tmp)/dest.name
+            if exporter(shape, str(staged)) is False or not staged.is_file() or not staged.stat().st_size:
+                raise RuntimeError(f"export failed: {dest}")
+        for dest, _ in outputs:
+            (Path(tmp)/dest.name).rename(dest)
+            print(dest)
 
 
 def main():
@@ -138,7 +142,7 @@ def main():
             save(coupon(size, s), args.output / f"mx-{label}mm")
     else:
         from scripts.candidate import load_candidate
-        parts, diameter = load_candidate(args.candidate or ROOT / "design/keyboard-shape.json", args.design)
+        parts, diameter = load_candidate(args.candidate or args.design / "keyboard-shape.json", args.design)
         models = [(side, plate(parts, diameter, side, s)) for side in ("left", "right")]
         for side, shape in models:
             save(shape, args.output / f"prototype-{side}")

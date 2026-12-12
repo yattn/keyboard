@@ -4,6 +4,7 @@ from dataclasses import asdict
 from itertools import combinations
 import json
 import os
+from math import hypot
 from pathlib import Path
 import re
 
@@ -12,7 +13,8 @@ from scripts.layout import ROOT, Part, number, overlaps, read_yaml
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
           "pair", "row", "column", "cap", "diameter"}
-SHAPE_BOUNDS = json.loads((ROOT / "design/shape-bounds.json").read_text(encoding="utf-8"))
+def dimension_spec(design):
+    return json.loads((design / "shape-bounds.json").read_text(encoding="utf-8"))
 
 def catalog(design):
     return read_yaml(design / "catalog.yaml")
@@ -58,6 +60,23 @@ def normalize_candidate(data, design):
             by_id["L_T0"]["pair"] = None
             by_id["L_T2"]["pair"] = "_T0"
     return result
+
+
+def column_stagger(parts):
+    # Project onto the mean column axis: the test is independent of how a
+    # half is turned on the desk. No pitch or minimum stagger is prescribed.
+    grid = {(p["row"], p["column"]): p for p in parts if p["side"] == "right" and p["kind"] == "key"}
+    dx = sum(grid[3,c]["x"]-grid[1,c]["x"] for c in range(6))
+    dy = sum(grid[3,c]["y"]-grid[1,c]["y"] for c in range(6))
+    length = hypot(dx, dy)
+    if not length:
+        return False
+    dx, dy = dx/length, dy/length
+    def along(p): return dx*p["x"]+dy*p["y"]
+    def across(p): return dx*p["y"]-dy*p["x"]
+    return (all(along(grid[r+1,c]) > along(grid[r,c]) for r in (1,2) for c in range(6))
+            and all(across(grid[r,c+1]) > across(grid[r,c]) for r in (1,2,3) for c in range(5))
+            and any(abs(along(grid[r,c])-along(grid[r,0])) > 1e-7 for r in (1,2,3) for c in range(1,6)))
 
 
 def validate_candidate(data, design):
@@ -141,6 +160,8 @@ def validate_candidate(data, design):
                     or abs((p["angle"]+q["angle"]+180) % 360-180) > .0001
                     or any(p[k] != q[k] for k in ("kind", "row", "column", "cap", "width", "height"))):
                 raise ValueError("invalid mirrored layout")
+    if not column_stagger(raw):
+        raise ValueError("main keys must form three ordered rows and six staggered columns")
     ball = next(p for p in raw if p["kind"] == "ball")
     if any(p["side"] == "right" and p["kind"] == "thumb" and p["x"] >= ball["x"] for p in raw):
         raise ValueError("invalid right thumb order")
@@ -159,12 +180,12 @@ def load_candidate(path, design):
     return validate_candidate(data, design)
 
 
-def electronics_placement(data):
+def electronics_placement(data, design=ROOT/"design"):
     """Validate editable C4 placement; legacy shape files use the standard C4."""
     if "electronics" in data:
         raw = data["electronics"]
     else:
-        raw = json.loads((ROOT / "design/keyboard-shape.json").read_text(encoding="utf-8"))["electronics"]
+        raw = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["electronics"]
     if not isinstance(raw, dict) or set(raw) != {"battery", "controller"}:
         raise ValueError("invalid electronics placement")
     result = {}
@@ -185,14 +206,15 @@ def shape_dimensions(raw, design):
         raise ValueError("invalid dimensions")
     # Historical defaults are independent of later standard-design edits.
     raw = {"wall": 2, "left_rotation": 0, "right_rotation": 0, **raw}
+    spec = dimension_spec(design)
     legacy = ("side", "front", "back")
     if any(k in raw for k in legacy):
-        values = [bounded(raw.get(k), k, *SHAPE_BOUNDS["margin"][:2]) for k in legacy]
+        values = [bounded(raw.get(k), k, *spec["margin"][:2]) for k in legacy]
         if not values[0] == values[1] == values[2] or ("margin" in raw and raw["margin"] != values[0]):
             raise ValueError("equal outer margins required")
         raw["margin"] = values[0]
-    return {name: bounded(raw.get(name), name, lo, hi)
-            for name, (lo, hi, _) in SHAPE_BOUNDS.items()}
+    return {name: (number(raw.get(name), name) if name in ("gap","left_rotation","right_rotation")
+                   else bounded(raw.get(name), name, lo, hi)) for name, (lo, hi, _) in spec.items()}
 
 
 def manual_outlines(data):
@@ -228,7 +250,7 @@ def validate_shape(data, design):
     parts, diameter = validate_candidate(data["candidate"], design)
     shape_dimensions(data["dimensions"], design)
 
-    electronics_placement(data)
+    electronics_placement(data, design)
     manual_outlines(data)
     return parts, diameter
 
@@ -237,7 +259,7 @@ def normalize_shape(data, design):
     validate_shape(data, design)
     result = {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
               "dimensions": shape_dimensions(data["dimensions"], design),
-              "electronics": electronics_placement(data)}
+              "electronics": electronics_placement(data, design)}
     outlines = manual_outlines(data)
     if outlines:
         result["outlines"] = outlines
@@ -246,7 +268,7 @@ def normalize_shape(data, design):
 
 def default_shape(design):
     """Load the standard design."""
-    data = json.loads((ROOT / "design/keyboard-shape.json").read_text(encoding="utf-8"))
+    data = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))
     validate_shape(data, design)
     return data
 
@@ -268,7 +290,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
     recess = case["mechanical_trial"]["lid_recess_margin_mm"]
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
-                       "dimension_spec": SHAPE_BOUNDS, "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
+                       "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
@@ -277,7 +299,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "orbit": orbit,
                        "compatible_revisions": cat["compatible_revisions"],
                        "mirror_axis": case["mirror_axis_mm"],
-                       "default_electronics": electronics_placement(default),
+                       "default_electronics": electronics_placement(default, design),
                        "electronics_spec": electrical["c4_placement"],
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
