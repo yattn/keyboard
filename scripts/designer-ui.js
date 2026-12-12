@@ -169,7 +169,9 @@ function draw(){
  const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
  const visibleOutline=Object.fromEntries(model.halves.map(h=>[h.side,h.outline]));
  if($("outlineTools").open||studio?.visibleLayer("ref-pcb"))for(const h of model.halves){
-  for(const [points,color] of [[$("outlineTools").open?h.innerOutline:null,"#ff9a00"],[h.pcbOutline,"#00f050"]]){
+  const profile=model.caseProfile;
+  const inner=profile&&h.side==="left"?profile.map(([x,y])=>[axis-x,y]):profile??h.innerOutline;
+  for(const [points,color] of [[$("outlineTools").open?inner:null,"#ff9a00"],[h.pcbOutline,"#00f050"]]){
    if(points)element("polygon",{points:points.map(([x,y])=>worldPoint(h.side,x,y).join(",")).join(" "),fill:"none",stroke:color,"stroke-width":.5,"stroke-dasharray":"2 1","pointer-events":"none"},drawing);
   }
  }

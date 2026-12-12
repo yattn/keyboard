@@ -510,7 +510,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         if side == "right":
             for pad in cup_seats(optic, ball, orbit, g, s.web, trial["cup_seat_gap_mm"], trial["cup_seat_height_mm"]):
                 bottom += pad
-        upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, pocket_depth, s.web)
+        upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, trial)
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
@@ -617,7 +617,7 @@ def _generate(data, output):
         assembly_parts.append(placed)
     for label, part in zip(("upper-roof-down", "bottom"), coupon(
             report["floor_mm"], report["nominal_wall_mm"], report["case_height_mm"],
-            report["plate_mm"], report["case_closure"]["pocket_depth_mm"])):
+            report["plate_mm"], report["mechanical_trial"])):
         save(part,output/f"c4-latch-coupon-{label}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):

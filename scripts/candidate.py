@@ -280,7 +280,7 @@ def engine_bundle():
     return path
 
 
-def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
+def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None):
     standard = default_shape(design)
     default = standard if shape is None else normalize_shape(shape, design)
     cat = catalog(design)
@@ -293,6 +293,8 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "outer_corner_radius": case["mechanical_trial"]["outer_corner_radius_mm"],
+                       "latch_pocket_y": case["mechanical_trial"]["latch_pocket_y_mm"],
+                       "latch_pocket_width": case["mechanical_trial"]["latch_pocket_width_mm"],
                        "minimum_latch_wall": case["mechanical_trial"]["latch_pocket_depth_mm"]+case["prototype_plate"]["min_web_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
@@ -305,6 +307,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None):
                        "electronics_spec": electrical["c4_placement"],
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
+                       "cad_downloads": cad_downloads,
                        "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"

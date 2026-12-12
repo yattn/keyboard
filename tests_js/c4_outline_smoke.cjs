@@ -104,6 +104,7 @@ const cases = [
 ];
 // Also exercise the shared margin calculation and current key-derived front.
 cases.push(["controller 190 degrees", {angle:190}, {}, true],
+           ["fixed hook web", {}, {}, true, 3.91],
            ["narrow margin", {}, {}, true, 3],
            ["wide margin", {}, {}, true, 7],
            ["edited PALM", {}, {}, true, null, 2],

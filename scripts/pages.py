@@ -39,15 +39,20 @@ def _stage(integration, output):
     report_bytes = (integration/"integration-report.json").read_bytes()
     report = json.loads(report_bytes)
     hashes = report.get("asset_sha256", {})
-    def asset(name):
-        data = (integration/name).read_bytes()
-        if not data or hashes.get(name) != sha256(data).hexdigest():
-            raise ValueError(f"CAD bundle incomplete or mixed: {name}; regenerate C4")
-        return data
-    source = asset("keyboard-shape.json")
-    shape = json.loads(source)
     models = output/"cad-models"
     models.mkdir(parents=True, exist_ok=True)
+
+    def publish(name):
+        manifest = name == "integration-report.json"
+        data = report_bytes if manifest else (integration/name).read_bytes()
+        digest = sha256(data).hexdigest()
+        if not data or (not manifest and hashes.get(name) != digest):
+            raise ValueError(f"CAD bundle incomplete or mixed: {name}; regenerate C4")
+        (models/name).write_bytes(data)
+        return f"cad-models/{name}?v={digest[:12]}"
+
+    design = publish("keyboard-shape.json")
+    shape = json.loads((models/"keyboard-shape.json").read_bytes())
     outlines, meshes = {}, {}
     for index, side in enumerate(("left", "right")):
         outlines[side] = report[side]["outer_xy_mm"]
@@ -56,15 +61,15 @@ def _stage(integration, output):
             if side == "left" and key in ("cup", "ref-ball", "ref-fpc-entry"):
                 continue
             filename = f"c4-{side}-{key}.stl"
-            data = asset(filename)
-            (models/filename).write_bytes(data)
-            url = f"cad-models/{filename}?v={hashes[filename][:12]}"
-            color = colors[index]
-            meshes[side][key] = {"url": url, "color": color}
-    for suffix in ("upper-roof-down", "bottom"):
-        name = f"c4-latch-coupon-{suffix}.stl"
-        (models/name).write_bytes(asset(name))
-    editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle())
+            meshes[side][key] = {"url": publish(filename), "color": colors[index]}
+    downloads = {
+        "嵌合試験片 上面 STL": publish("c4-latch-coupon-upper-roof-down.stl"),
+        "嵌合試験片 底板 STL": publish("c4-latch-coupon-bottom.stl"),
+        "登録組立STEP": publish("c4-clearance-assembly.step"),
+        "登録設計JSON": design,
+        "登録検証結果": publish("integration-report.json"),
+    }
+    editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle(), downloads)
     # Old public bookmarks lead to the same application, not a second editor.
     for filename, view in (("shape.html", "3d"), ("cad.html", "cad")):
         target = "./?view="+view
@@ -73,10 +78,6 @@ def _stage(integration, output):
             f'<meta http-equiv="refresh" content="0;url={target}">'
             f'<title>統合エディター</title><a href="{target}">統合エディターを開く</a></html>\\n',
             encoding="utf-8")
-    name = "c4-clearance-assembly.step"
-    (models/name).write_bytes(asset(name))
-    (models/"integration-report.json").write_bytes(report_bytes)
-    (models/"keyboard-shape.json").write_bytes(source)
     (output/".nojekyll").touch()
 
 

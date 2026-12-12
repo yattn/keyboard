@@ -329,13 +329,16 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       if(radius){
         const core=insetConvex(profile,profile,radius);
         if(core.length>=3){
-          const rounded=roundOffset(core,radius);
+          const rounded=roundOffset(core,radius),outer=roundOffset(core,radius+wall);
+          const {x0,x1}=bounds(outer),spare=wall-boot.minimum_latch_wall,half=boot.latch_pocket_width/2;
+          const backsPockets=boot.latch_pocket_y.every((y,i)=>
+            [-half,half].every(dy=>inside([i?x1-spare:x0+spare,y+dy],outer)));
           const available=radius-pcbGap;
           const limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
           const cut=manual.pcb?pcb:insetConvex(pcb,limit);
-          if(cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
+          if(backsPockets&&cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
              [...footprintHull,...regions.flat(),...cut].every(p=>inside(p,rounded))){
-            designed=roundOffset(core,radius+wall);profile=rounded;pcb=cut;
+            designed=outer;profile=rounded;pcb=cut;
           }
         }
       }

@@ -5,7 +5,7 @@ from build123d import Box, Cylinder, Plane, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
 from scripts.enclosure import detent, cup_and_sensor
-from scripts.c4_latch import HOOK_Y, LATCH_Y, block, coupon, tools as latch_tools
+from scripts.c4_latch import block, coupon, tools as latch_tools
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import settings
@@ -82,8 +82,7 @@ class C4IntegrationTests(unittest.TestCase):
             # Rounded corners must leave a full outer skin over the blind pockets.
             bounds = deck.bounding_box()
             wall, web = dims["wall"], case["prototype_plate"]["min_web_mm"]
-            _, _, _, _, pockets = latch_tools(bounds.min.X, bounds.max.X, HOOK_Y, LATCH_Y,
-                                             floor_z, wall, trial["latch_pocket_depth_mm"])
+            _, _, _, _, pockets = latch_tools(bounds.min.X, bounds.max.X, floor_z, wall, trial)
             for i, pocket in enumerate(pockets):
                 b = pocket.bounding_box()
                 lo,hi = (b.min.X-web,b.min.X) if i==0 else (b.max.X,b.max.X+web)
@@ -170,7 +169,8 @@ class C4IntegrationTests(unittest.TestCase):
 
     def test_latch_coupon_geometry(self):
         floor, wall, height, roof = 1.2, 2.0, 18.4, 1.5
-        upper, bottom = coupon(floor, wall, height, roof, 1.0)
+        trial = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]
+        upper, bottom = coupon(floor, wall, height, roof, trial)
         for part in (upper, bottom):
             self.assertTrue(part.is_valid and part.is_manifold)
             self.assertEqual(len(part.solids()), 1)
@@ -251,6 +251,14 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertEqual(sharp["inner_radius_mm"],0)
         self.assertLess(rounded["outer"].difference(sharp["outer"]).area,1e-6)
         self.assertLess(rounded["pcb"].difference(sharp["pcb"]).area,1e-6)
+        # A small edit moves the rear tangent into the fixed hook's outer web.
+        for p in data["candidate"]["parts"]:
+            if p["pair"] == "_C3_R1":
+                p["angle"] = 5.25 if p["side"] == "left" else -5.25
+        edited, _ = validate_shape(data, design)
+        fallback = case_plan(edited, axis, dims, e, case)
+        self.assertEqual(fallback["inner_radius_mm"], 0)
+        self.assertTrue(fallback["outer"].equals(case_plan(edited, axis, dims, e, original)["outer"]))
 
     def test_battery_expands_case(self):
         design = ROOT/"design"
