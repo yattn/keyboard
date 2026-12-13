@@ -1,5 +1,6 @@
 """Check the CAD imported by the deployed 2D and 3D editors."""
 from functools import partial
+from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import shutil
@@ -10,10 +11,12 @@ import threading
 
 pages = Path(sys.argv[1]) if len(sys.argv)>1 else Path("generated/pages")
 integration = Path(sys.argv[2]) if len(sys.argv)>2 else Path("generated/c4-integration")
+generation = sha256((integration/"integration-report.json").read_bytes()).hexdigest()
+models = pages/"cad-models"/generation
 for source in integration.glob("*.stl"):
-    assert (pages/"cad-models"/source.name).read_bytes() == source.read_bytes(), source.name
+    assert (models/source.name).read_bytes() == source.read_bytes(), source.name
 for name in ("c4-clearance-assembly.step", "keyboard-shape.json", "integration-report.json"):
-    assert (pages/"cad-models"/name).read_bytes() == (integration/name).read_bytes(), name
+    assert (models/name).read_bytes() == (integration/name).read_bytes(), name
 
 for name, view in (("shape.html", "3d"), ("cad.html", "cad")):
     redirect = (pages/name).read_text(encoding="utf-8")
@@ -133,7 +136,7 @@ check(!document.querySelector('[data-layer="plate"]') &&
 check([...$("studio-downloads").querySelectorAll("a")].filter(a=>a.href.includes("c4-latch-coupon-")).length===2,
       "two matching latch coupon downloads");
 check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");
-check([...$("studio-downloads").querySelectorAll("a")].every(a=>new URL(a.href).searchParams.get("v")),"all CAD downloads versioned");
+check([...$("studio-downloads").querySelectorAll("a")].every(a=>a.href.includes("/cad-models/__GENERATION__/")),"all CAD downloads versioned");
 const stage3D=$("studio-stage");
 stage3D.style.width="296px";
 check($("studio-status").getBoundingClientRect().right<=stage3D.querySelector(".zoom").getBoundingClientRect().left,"CAD status clears zoom controls");
@@ -244,7 +247,7 @@ for(const side of ["right","left"]){
   const last=pointer("pointermove",endAt(.3),shift,type);
   const height=top(battery);
   const a=worldPoint(first,height).sub(pivot),b=worldPoint(last,height).sub(pivot);
-  const turn=(Math.atan2(b.z,b.x)-Math.atan2(a.z,a.x))*180/Math.PI;
+  const turn=DesignerModel.angle((Math.atan2(b.z,b.x)-Math.atan2(a.z,a.x))*180/Math.PI);
   check(turn>10&&turn<50,"3D rotation has nonzero angle");
   cvs.dispatchEvent(first);
   check(!view.controls.enabled,"3D rotation picked "+side);
@@ -299,6 +302,21 @@ chrome = shutil.which("google-chrome") or shutil.which("chromium")
 with tempfile.TemporaryDirectory() as tmp:
     preview = Path(tmp)/"keyboard"
     shutil.copytree(pages, preview)
+    if len(sys.argv) > 3:
+        # An already-open tab retains the old HTML while the server hosts only the new CAD.
+        shutil.copyfile(Path(sys.argv[3])/"index.html", preview/"old.html")
+        scripts["old.html"] = """
+const urls = [...$("studio-downloads").querySelectorAll("a")].map(a=>a.href);
+for (const suffix of [".stl",".step","keyboard-shape.json"]) {
+  const url=urls.find(u=>u.endsWith(suffix));
+  check(url && (await fetch(url)).status===404,"stale asset not replaced: "+suffix);
+}
+studio.select("cad");
+for(let tries=0;tries<100 && !$("studio-status").textContent.includes("再読み込み");tries++)
+  await new Promise(resolve=>setTimeout(resolve,50));
+check($("studio-status").textContent.includes("再読み込み") && $("studio-canvas").hidden &&
+      $("studio-download-panel").hidden,"missing CAD prompts refresh without offering downloads");
+"""
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=tmp))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -306,7 +324,7 @@ with tempfile.TemporaryDirectory() as tmp:
             file = preview/name
             script = (
                 '<script>(async()=>{try {function check(ok,label){if(!ok)throw Error(label)}\n'
-                + code + '\n document.body.dataset.smoke="PASS";'
+                + code.replace('__GENERATION__', generation) + '\n document.body.dataset.smoke="PASS";'
                 '}catch(error){document.body.dataset.smoke="FAIL "+error.message}})();</script>'
             )
             file.write_text(file.read_text(encoding="utf-8").replace("</body>", script+"</body>"), encoding="utf-8")

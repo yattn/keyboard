@@ -21,11 +21,7 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 
 [tasks."cad:coupon"]
 description = "MX固定寸法のテスト片を生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate coupon"
-
-[tasks."cad:plate"]
-description = "標準C4の配列試作プレートを生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate"
 
 [tasks.calibrate]
 description = "統合設計エディターHTMLを生成"
@@ -34,10 +30,6 @@ run = "sh scripts/run-container.sh python -m scripts.candidate editor"
 [tasks."calibrate:validate"]
 description = "試作案JSONを検証"
 run = "sh scripts/run-container.sh python -m scripts.candidate validate"
-
-[tasks."cad:trial"]
-description = "試作案JSONから配列プレートを生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.plate plate --candidate generated/keyboard-shape.json"
 
 [tasks."cad:orbit-support"]
 description = "40mm球の一体型保持部と支持球の公差試験片を生成"

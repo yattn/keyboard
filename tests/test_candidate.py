@@ -270,7 +270,7 @@ class CandidateTests(unittest.TestCase):
             validate_candidate(self.data, self.design)
 
     def test_partial_or_mixed_bundle_is_not_published(self):
-        from scripts.cad_output import fresh_output
+        from scripts.cad_output import design_hashes, fresh_output
         from scripts.pages import stage
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -281,8 +281,15 @@ class CandidateTests(unittest.TestCase):
                     raise RuntimeError("interrupted")
             self.assertFalse(output.exists())
             (root/"keyboard-shape.json").write_text("{}")
-            (root/"integration-report.json").write_text('{"asset_sha256":{"keyboard-shape.json":"wrong"}}')
+            report = {"asset_sha256": {"keyboard-shape.json": "wrong"},
+                      "design_sha256": design_hashes(self.design)}
+            (root/"integration-report.json").write_text(json.dumps(report))
             with self.assertRaisesRegex(ValueError, "mixed"):
+                stage(root, output)
+            self.assertFalse(output.exists())
+            report["design_sha256"]["case.yaml"] = "changed"
+            (root/"integration-report.json").write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "design inputs changed"):
                 stage(root, output)
             self.assertFalse(output.exists())
             with fresh_output(output) as run:

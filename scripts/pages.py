@@ -3,7 +3,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-from scripts.cad_output import fresh_output
+from scripts.cad_output import design_hashes, fresh_output
 
 from scripts.candidate import editor, engine_bundle
 from scripts.layout import ROOT
@@ -39,7 +39,10 @@ def _stage(integration, output):
     report_bytes = (integration/"integration-report.json").read_bytes()
     report = json.loads(report_bytes)
     hashes = report.get("asset_sha256", {})
-    models = output/"cad-models"
+    if report.get("design_sha256") != design_hashes(ROOT/"design"):
+        raise ValueError("CAD design inputs changed; regenerate C4")
+    # A stale tab must receive its own files or 404, never files from a newer export.
+    models = output/"cad-models"/sha256(report_bytes).hexdigest()
     models.mkdir(parents=True, exist_ok=True)
 
     def publish(name):
@@ -49,7 +52,7 @@ def _stage(integration, output):
         if not data or (not manifest and hashes.get(name) != digest):
             raise ValueError(f"CAD bundle incomplete or mixed: {name}; regenerate C4")
         (models/name).write_bytes(data)
-        return f"cad-models/{name}?v={digest[:12]}"
+        return (models/name).relative_to(output).as_posix()
 
     design = publish("keyboard-shape.json")
     shape = json.loads((models/"keyboard-shape.json").read_bytes())
