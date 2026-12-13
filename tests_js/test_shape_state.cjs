@@ -101,7 +101,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
- const b={mirror_axis:95.25,pcb_edge_clearance:.5,battery_lid_web:2.25,electronics_spec:{mx_body_width_mm:15.6,usb_receptacle_overhang_mm:.08,battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ const b={mirror_axis:95.25,pcb_power_switch:[],case_power_switch:[],pcb_edge_clearance:.5,battery_lid_web:2.25,electronics_spec:{mx_body_width_mm:15.6,usb_receptacle_overhang_mm:.08,battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const x=c.electronics.battery.x,base=model(x),moved=model(x-2);

@@ -1,8 +1,5 @@
-"""Integral supports for the unpowered fit board and detachable optical cup."""
+"""Integral supports for the unpowered fit board."""
 from build123d import Box, Pos
-
-from scripts.orbit_sensor import holder_parts
-from scripts.orbit_support import seats
 
 
 def board_seats(keys, floor, pcb_bottom, pcb_top, deck_z, web, gap):
@@ -19,20 +16,3 @@ def board_seats(keys, floor, pcb_bottom, pcb_top, deck_z, web, gap):
 
         yield (rib(floor-.2, pcb_bottom), rib(pcb_top+gap, deck_z+.2),
                rib(pcb_bottom, pcb_top))
-
-
-def cup_seats(cup, ball, orbit, g, web, gap, height):
-    """Opposed stops at the feet and sensor wedge register XY and yaw."""
-    z = orbit["sensor_case_floor_mm"]
-    x, y = ball.x, -ball.y
-    width = 2*cup.bounding_box().size.X
-    foot = (cup & (Pos(x, y, z+height/2)*Box(width, width, height))).bounding_box()
-    sensor = holder_parts(orbit)[0].bounding_box()
-    pad_x = x+seats(g)[1][0]
-    t = gap+web/2
-    for sign in (-1, 1):
-        end = foot.min if sign == -1 else foot.max
-        edge = sensor.max if sign == -1 else sensor.min
-        yield Pos(end.X+sign*t, y, z+height/2)*Box(web, 4*web, height)
-        yield Pos(pad_x, end.Y+sign*t, z+height/2)*Box(4*web, web, height)
-        yield Pos(foot.max.X-2*web, y-edge.X+sign*t, z+height/2)*Box(4*web, web, height)

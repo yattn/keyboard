@@ -8,7 +8,7 @@ from math import hypot
 from pathlib import Path
 import re
 
-from scripts.layout import ROOT, Part, number, overlaps, read_yaml
+from scripts.layout import ROOT, Part, number, overlaps, power_switch_support, read_yaml
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
@@ -257,6 +257,8 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "latch_pocket_width": case["mechanical_trial"]["latch_pocket_width_mm"],
                        "minimum_latch_wall": case["mechanical_trial"]["latch_pocket_depth_mm"]+case["prototype_plate"]["min_web_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
+                       "pcb_power_switch": power_switch_support(case),
+                       "case_power_switch": power_switch_support(case, case["mechanical_trial"]["pcb_edge_clearance_mm"]),
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
                        "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
                        "battery_lid_recess": recess,

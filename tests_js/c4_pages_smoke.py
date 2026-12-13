@@ -132,7 +132,7 @@ await new Promise((resolve,reject)=>{
 });
 check(!document.querySelector('[data-layer="plate"]') &&
       document.querySelector('[data-layer="upper"]') &&
-      document.querySelector('[data-layer="cup"]'), "integrated upper and cup layers");
+      !document.querySelector('[data-layer="cup"]'), "no detachable bowl layer");
 check([...$("studio-downloads").querySelectorAll("a")].filter(a=>a.href.includes("c4-latch-coupon-b2-")).length===2,
       "two matching latch coupon downloads");
 check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");

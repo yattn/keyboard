@@ -12,7 +12,6 @@ from scripts.layout import ROOT
 PARTS = {
     "upper": ("#ff9a35", "#32baff"),
     "bottom": ("#bc79f2", "#36e58f"),
-    "cup": ("#eece86", "#eece86"),
     "lid": ("#ffb15a", "#ffb15a"),
     "fit-board": ("#aaaaaa", "#aaaaaa"),
     "ref-pcb": ("#00bd64", "#00bd64"),
@@ -61,7 +60,7 @@ def _stage(integration, output):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
         for key, colors in PARTS.items():
-            if side == "left" and key in ("cup", "ref-ball", "ref-fpc-entry"):
+            if side == "left" and key in ("ref-ball", "ref-fpc-entry"):
                 continue
             filename = f"c4-{side}-{key}.stl"
             meshes[side][key] = {"url": publish(filename), "color": colors[index]}

@@ -84,7 +84,7 @@ jobs:
             test -s "generated/c4-integration/$part.stl"
             test -s "generated/c4-integration/$part.step"
           done
-          for part in c4-right-cup c4-latch-coupon-b2-{upper-roof-down,bottom}; do
+          for part in c4-latch-coupon-b2-{upper-roof-down,bottom}; do
             test -s "generated/c4-integration/$part.stl"
             test -s "generated/c4-integration/$part.step"
           done

@@ -61,6 +61,18 @@ class Part:
             number(getattr(self, field), f"{self.id}.{field}", field in ("width", "height"))
 
 
+def power_switch_support(case, margin=0):
+    """K3 locator webs and terminal lands, in right-side design coordinates."""
+    t = case["mechanical_trial"]
+    x = t["power_switch_x_mm"]
+    y = t["power_switch_body_y_mm"] + t["power_switch_body_mm"][1]/2
+    pitch, bore, _, _ = t["power_switch_locators_mm"]
+    edge = bore/2 + case["prototype_plate"]["min_web_mm"] + margin
+    half = pitch/2 + edge
+    rear, front = y-edge, y+t["power_switch_pad_y_mm"][1]+margin
+    return [(x-half,rear), (x+half,rear), (x+half,front), (x-half,front)]
+
+
 def corners(p):
     a = radians(p.angle)
     c, s = cos(a), sin(a)

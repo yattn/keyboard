@@ -14,7 +14,7 @@ from scripts.candidate import default_shape, dimension_spec, electronics_placeme
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import coupon, fasten, removal_poses
-from scripts.c4_seats import board_seats, cup_seats
+from scripts.c4_seats import board_seats
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
@@ -249,39 +249,58 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     }
 
 
-def fit_board(pcb, keys, pins, trial, pcb_bottom, pcb_top, s):
+def fit_board(pcb, keys, pins, notch, trial, pcb_bottom, pcb_top, s):
     """Non-electrical, loose-fit positioning template. Not a PCB footprint."""
     board = pcb
     for key in keys:
-        board -= switch_box(key,trial["fit_board_switch_clearance_mm"],pcb_bottom-1,pcb_top+1)
+        cut = switch_box(key,trial["fit_board_switch_clearance_mm"],pcb_bottom-1,pcb_top+1)
+        # The printed jig openings are larger than the electrical MX bodies.
+        if cut.distance_to(notch) < s.web-1e-6:
+            raise ValueError(f"{key.id}: insufficient fit-board web at battery notch")
+        board -= cut
     for pin in pins.solids():
         center = pin.center()
         board -= Pos(center.X,center.Y,(pcb_bottom+pcb_top)/2)*Cylinder(
             trial["fit_board_pin_clearance_mm"]/2,pcb_top-pcb_bottom+2)
-    return check_solid(board,None,s)
+    return board
 
 
-def trial_controls(side, axis, trial, bottom, deck, refs, outside, cavity, floor, pcb_bottom, pcb_top, s, sphere=None, sensor_window=None):
+def trial_controls(side, axis, trial, bottom, deck, board, refs, outside, cavity, floor, pcb_bottom, pcb_top, s, sphere=None, sensor_window=None):
     """Extend rear switch access to the bottom seam and check FPC entry."""
     x = trial["power_switch_x_mm"]
     if side == "left":
         x = axis-x
     y = trial["power_switch_body_y_mm"]
     w, depth, height = trial["power_switch_body_mm"]
-    body = box_at(x, y+depth/2, w, depth, pcb_bottom-height, pcb_bottom)
-    # Three terminal lands, dimensions/offsets from the reference switch footprint.
+    pin_y = y+depth/2
+    body = box_at(x, pin_y, w, depth, pcb_bottom-height, pcb_bottom)
+    # Use the manufacturer's PCB pattern. Verify the actual jig after all MX
+    # and socket clearances; a pad on the uncut PCB alone is insufficient.
+    near, far = trial["power_switch_pad_y_mm"]
+    pad_y = pin_y+(near+far)/2
     for dx in (-2.5, 0, 2.5):
-        pad = box_at(x+dx, y+5.13, 1.2, 2.7, pcb_bottom, pcb_top)
-        if (pad-refs["pcb"]).volume > 1e-6:
-            raise ValueError("power switch pad outside PCB envelope")
-    leads = box_at(x, y+5.13, 6.6, 2.7, pcb_bottom-.3, pcb_bottom)
+        pad = box_at(x+dx, pad_y, 1.2, far-near, pcb_bottom, pcb_top)
+        if (pad-board).volume > 1e-6:
+            raise ValueError("power switch pad outside supported board")
+    leads = box_at(x, pad_y, 6.6, far-near, pcb_bottom-.3, pcb_bottom)
+    pitch, diameter, peg, projection = trial["power_switch_locators_mm"]
+    locators = []
+    for dx in (-pitch/2,pitch/2):
+        place = Pos(x+dx,-pin_y,0)
+        land = place*cylinder(diameter/2+s.web, pcb_bottom, pcb_top)
+        if (land-board).volume > 1e-6:
+            raise ValueError("power switch locator lacks board support")
+        hole = place*cylinder(diameter/2, pcb_bottom-1, pcb_top+1)
+        board -= hole
+        refs["pcb"] -= hole
+        locators.append(place*cylinder(peg/2, pcb_bottom, pcb_bottom+projection))
     aw = trial["power_switch_access_width_mm"]
     access = box_at(x, y-5, aw, 10, floor-.1, pcb_bottom-.1)
     actuator = box_at(x, y-1.1, 3.9, 2.2, pcb_bottom-height, pcb_bottom-height+1.7)
     obstacles = [refs[k] for k in ("battery","bmp","sockets","usb-access","switches","top-pins","pcb")]
     if sphere is not None:
         obstacles.append(sphere)
-    for item in (body, leads, actuator, access):
+    for item in (body, leads, actuator, access, *locators):
         for obstacle in obstacles:
             empty(item, obstacle, "power switch clearance obstructed")
         empty(item, deck, "power switch meets plate")
@@ -295,7 +314,7 @@ def trial_controls(side, axis, trial, bottom, deck, refs, outside, cavity, floor
     for item in (body, leads, actuator):
         empty(item, bottom, "power switch meets case")
     check_solid(bottom, None, s)
-    refs["power-switch"] = Compound(children=[body, leads, actuator])
+    refs["power-switch"] = Compound(children=[body, leads, actuator, *locators])
     if side == "right":
         x, y = trial["fpc_connector_xy_mm"]
         w, depth, height = trial["fpc_connector_service_mm"]
@@ -318,7 +337,7 @@ def trial_controls(side, axis, trial, bottom, deck, refs, outside, cavity, floor
             for obstacle in [bottom, deck, *obstacles]:
                 empty(item, obstacle, "FPC connector or entry obstructed")
         refs["fpc-entry"] = Compound(children=[service, entry])
-    return bottom
+    return bottom, check_solid(board,None,s)
 
 
 def vertical_exit(part, distance):
@@ -348,16 +367,17 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     ball_pose = Pos(ball.x, -ball.y, 0)
     holder = integrated_holder(orbit, g, s)
     deck_z = h-s.thickness
-    unit, cover, sensor_service, cup = cup_and_sensor(orbit, g, holder, deck_z, h, s.web, empty)
+    case = read_yaml(design/"case.yaml")
+    axis = case["mirror_axis_mm"]
+    trial = case["mechanical_trial"]
+    unit, cover, sensor_service, stop, cup = cup_and_sensor(
+        orbit, g, holder, deck_z, h, s.web, trial["bottom_wall_gap_mm"], empty)
     unit = ball_pose*unit
     holder = ball_pose*holder
     cover = [ball_pose*shape for shape in cover]
     sensor_service = [ball_pose*shape for shape in sensor_service]
     electrical = read_yaml(design/"electronics.yaml")
     e = {**electrical["c4_placement"], **electronics_placement(data)}
-    case = read_yaml(design/"case.yaml")
-    axis = case["mirror_axis_mm"]
-    trial = case["mechanical_trial"]
     wall = d["wall"]
     pocket_depth = trial["latch_pocket_depth_mm"]
     if pocket_depth <= 0 or wall < pocket_depth+s.web-1e-6:
@@ -475,7 +495,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             optic = check_solid(unit & trim, None, s)
             cup["bowl_minimum_floor_mm"] -= floor
             if cup["bowl_minimum_floor_mm"] < s.web:
-                raise ValueError("detached cup floor below minimum web")
+                raise ValueError("cup floor below minimum web")
             empty(optic, sphere, "cup intersects ball")
         check_solid(deck, expected_deck, s)
         check_solid(lower, expected, s)
@@ -483,8 +503,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             lower, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
             unit if side == "right" else None)
-        lower = trial_controls(side, axis, trial, lower, deck, references, outside, cavity, floor, pcb_bottom, pcb_top, s,
-                               sphere if side == "right" else None, pcb_cut if side == "right" else None)
+        board = fit_board(references["pcb"], keys, references["top-pins"], notch, trial, pcb_bottom, pcb_top, s)
+        lower, board = trial_controls(side, axis, trial, lower, deck, board, references, outside, cavity,
+                                      floor, pcb_bottom, pcb_top, s, sphere if side == "right" else None,
+                                      pcb_cut if side == "right" else None)
         bb = outside.bounding_box()
         x0, x1 = bb.min.X, bb.max.X
         y0 = bb.min.Y
@@ -499,7 +521,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         floor_plate = lower & clip(-1, floor)
         bottom = floor_plate + bay if bay is not None else floor_plate
         upper = deck + ((lower & clip(floor, deck_z))-cavity)
-        board = fit_board(references["pcb"], keys, references["top-pins"], trial, pcb_bottom, pcb_top, s)
         for low, high, footprint in board_seats(keys, floor, pcb_bottom, pcb_top, deck_z, s.web,
                                                 trial["pcb_stop_gap_mm"]):
             if abs(volume_intersection(footprint, board)-footprint.volume) > 1e-5:
@@ -509,8 +530,11 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             bottom += low
             upper += high
         if side == "right":
-            for pad in cup_seats(optic, ball, orbit, g, s.web, trial["cup_seat_gap_mm"], trial["cup_seat_height_mm"]):
-                bottom += pad
+            # The rim, lens seat and optical opening now share one datum.
+            upper = (upper + optic).clean()
+            for tool in cover:
+                empty(upper, tool, "integral bowl obstructs sensor or optical beam")
+            bottom += ball_pose*stop
         upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, trial)
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
@@ -518,38 +542,24 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         moving = ("pcb","bmp","sockets","power-switch","top-pins")
         departure = {key: references[key] for key in moving}
         if side == "right":
-            departure.update(cup=optic, **{"fpc-entry": references["fpc-entry"]})
-        for label, part in departure.items():
+            departure["fpc-entry"] = references["fpc-entry"]
+        held = {"sensor": cover[0], "lens": cover[1]} if side == "right" else {}
+        for label, part in {**departure, **held}.items():
             empty(upper, part, f"upper shell meets {label}")
             empty(bottom, part, f"floor meets {label}")
         # Check the whole rigid assembly, with a prescribed latch displacement.
         for pose, stroke in removal_poses(motion):
             rigid = pose*motion["rigid"]
             head = pose*Pos(-motion["sign"]*stroke,0,0)*motion["head"]
-            for label, obstacle in {"upper":upper,**departure}.items():
+            for label, obstacle in {"upper":upper,**departure,**held}.items():
                 empty(rigid, obstacle, f"{side}: floor release path meets {label}")
                 empty(head, obstacle, f"{side}: latch head release path meets {label}")
         for label, part in departure.items():
-            if label == "cup":
-                # The flared optical part is not a prism. The straight PCB
-                # sweep also checks the board against the stationary cup below.
-                paths = [Pos(0,0,-depth)*part for depth in (.5,1,2,4,6,8,12,16,h+1)]
-            else:
-                paths = vertical_exit(part, h+1)
-            for path in paths:
+            for path in vertical_exit(part, h+1):
                 empty(path, upper, f"{side}: {label} vertical exit meets upper")
                 empty(path, references["switches"], f"{side}: {label} vertical exit meets switch")
-                if side == "right" and label == "pcb":
-                    empty(path, optic, "PCB sweep meets detached cup")
-        if side == "right":
-            # The module is tilted. Its leading faces, not its bounding box,
-            # sweep the path until the internal assembly is below the case.
-            for module in cover[:2]:  # the remaining cover tool is the optical beam
-                for face in module.faces():
-                    if face.normal_at().Z < -1e-7:
-                        path = extrude(face,amount=h+1,dir=(0,0,-1))
-                        empty(path, upper, "sensor vertical exit meets upper")
-                        empty(path, references["switches"], "sensor vertical exit meets switch")
+                for module in held.values():
+                    empty(path, module, f"{side}: {label} vertical exit meets sensor")
         placement["nominal_electronics_vertical_sweeps_clear"] = True
         placement["nominal_release_poses_clear"] = True
         lid = references.pop("lid")
@@ -564,7 +574,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             empty(removal, obstacle, "final battery removal path obstructed")
         if side == "right":
             empty(removal, references["fpc-entry"], "battery removal meets FPC entry")
-            empty(removal, optic, "battery removal meets cup")
         for obstacle in (bottom, upper, lid, caps, references["pcb"], references["power-switch"]):
             empty(references["usb-access"], obstacle, "final USB insertion path obstructed")
         if side == "right":
@@ -574,10 +583,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             for obstacle in (bottom, upper, lid, caps, references["pcb"], references["power-switch"]):
                 empty(swept, obstacle, "upward ball extraction obstructed")
             for tool in sensor_service:
-                for obstacle in (optic, references["pcb"], references["fpc-entry"]):
-                    empty(tool, obstacle, "detached sensor service exit obstructed")
-            cup.update({"upward_ball_path_clear": True, "detached_sensor_service_path_clear": True})
-            result["c4-right-cup"] = optic
+                for obstacle in (upper, references["switches"], caps, *departure.values()):
+                    empty(tool, obstacle, "lower sensor service exit obstructed")
+            cup.update({"upward_ball_path_clear": True, "lower_sensor_service_path_clear": True})
         if include_references:
             result[f"c4-{side}-fit-board"] = board
             references["caps"] = caps

@@ -321,6 +321,8 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       const regions=storageRegions(electronics,e,margin,axis),pcbRegions=storageRegions(electronics,e,margin,axis,pcbGap).slice(1);
       // Leave room for the rounded rear wall without enlarging the PCB envelope.
       const rear=electronics.left_controller?regions[2].map(([x,y])=>[x,y-boot.left_bmp_preview.rear_allowance_mm]):[];
+      regions.push(boot.case_power_switch);
+      pcbRegions.push(boot.pcb_power_switch);
       const required=hull([...inner,...regions.flat(),...rear]);
       const pcbRequired=hull([...pcb,...pcbRegions.flat()]);
       let profile=supportProfile(required);

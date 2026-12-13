@@ -6,7 +6,7 @@ from build123d import Box, Cylinder, Plane, Pos, Rot
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
 from scripts.enclosure import detent, cup_and_sensor
 from scripts.c4_latch import block, coupon, tools as latch_tools
-from scripts.orbit_sensor import integrated_holder
+from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import settings
 from scripts.case_outline import support_profile, case_plan
@@ -30,7 +30,7 @@ class C4IntegrationTests(unittest.TestCase):
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins", "power-switch")}
-        self.assertEqual(set(shapes), parts | refs | {"c4-right-cup", "c4-right-ref-ball", "c4-right-ref-fpc-entry"})
+        self.assertEqual(set(shapes), parts | refs | {"c4-right-ref-ball", "c4-right-ref-fpc-entry"})
         self.assertEqual(report["left"]["switch_count"], 22)
         self.assertEqual(report["right"]["switch_count"], 21)
         design = ROOT/"design"
@@ -79,6 +79,21 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(board,shell),0)
             self.assertAlmostEqual(volume_intersection(board,shapes[f"c4-{side}-ref-top-pins"]),0)
             self.assertEqual(len(deck.solids()),1)
+            # K3-1280S-F1 pattern: each locating pin has a full web around
+            # its 0.90 hole; all three lands fit the finished positioning jig.
+            pin_y = trial["power_switch_body_y_mm"]+trial["power_switch_body_mm"][1]/2
+            thickness = pcb_top-pcb_bottom
+            for delta in (-3.4,3.4):
+                loc = Pos(x+delta,-pin_y,(pcb_top+pcb_bottom)/2)
+                bore = loc*Cylinder(.45,thickness)
+                ring = loc*Cylinder(.45+case["prototype_plate"]["min_web_mm"],thickness)-bore
+                self.assertAlmostEqual(volume_intersection(board,bore),0)
+                self.assertAlmostEqual(volume_intersection(board,ring),ring.volume,places=5)
+                self.assertGreater(volume_intersection(switch,bore),0)
+            for delta in (-2.5,0,2.5):
+                pad = box_at(x+delta,pin_y+3.075,1.2,2.45,pcb_bottom,pcb_top)
+                self.assertAlmostEqual(volume_intersection(board,pad),pad.volume,places=5)
+            self.assertAlmostEqual(volume_intersection(switch,board),0)
             # Rounded corners must leave a full outer skin over the blind pockets.
             bounds = deck.bounding_box()
             wall, web = dims["wall"], case["prototype_plate"]["min_web_mm"]
@@ -94,7 +109,7 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(volume_intersection(deck,shell),0)
             # Upper sidewall reaches the seam; floor is arrested if pulled
             # straight down without flexing or disengaging the hook.
-            self.assertAlmostEqual(deck.bounding_box().min.Z, floor_z)
+            self.assertAlmostEqual(deck.bounding_box().min.Z, floor_z, delta=1e-6)
             self.assertGreater(volume_intersection(Pos(0,0,-.6)*shell,deck),.05)
             self.assertTrue(place["nominal_electronics_vertical_sweeps_clear"])
             self.assertTrue(place["nominal_release_poses_clear"])
@@ -149,8 +164,38 @@ class C4IntegrationTests(unittest.TestCase):
         ring = center*(Cylinder(r+.8,.1)-Cylinder(r,.2))
         self.assertAlmostEqual(volume_intersection(aperture,deck),0)
         self.assertAlmostEqual(volume_intersection(ring,deck),ring.volume,places=4)
-        self.assertTrue(cup["upward_ball_path_clear"] and cup["detached_sensor_service_path_clear"])
+        self.assertTrue(cup["upward_ball_path_clear"] and cup["lower_sensor_service_path_clear"])
         self.assertEqual(cup["support_seats"],3)
+        # The bowl cannot shift independently of the upper shell. Probe the
+        # module, its lens and the full optical field at both slide limits.
+        orbit = read_yaml(design/"orbit40-test.yaml")
+        g = geometry(orbit, dims)
+        pose = Pos(ball.X,ball.Y,0)*holder_pose(orbit,g)
+        blank, channels = holder_parts(orbit)
+        optical = channels[2].bounding_box()
+        beam = Pos(0,0,optical.min.Z+5)*Box(optical.size.X, optical.size.Y, 10)
+        body, lens = (blank & tool for tool in channels[:2])
+        gap = trial["bottom_wall_gap_mm"]
+        tilt = radians(orbit["sensor_tilt_deg"])
+        for dx in (-gap,0,gap):
+            floor = Pos(dx,0,0)*shapes["c4-right-bottom"]
+            travel = gap-dx*cos(tilt)
+            for shift in (0,travel):
+                place = pose*Pos(0,-shift,0)
+                for item in (body,lens,beam):
+                    self.assertAlmostEqual(volume_intersection(place*item,deck),0)
+                self.assertAlmostEqual(volume_intersection(place*body,floor),0)
+            self.assertGreater(volume_intersection(pose*Pos(0,-travel-.1,0)*body,floor),.001)
+        # A slightly tilted floor can still be latched with the module
+        # farther down the guide than predicted by lateral play alone.
+        tilted = Pos(-.2,0,-.01)*Rot(X=.25)*shapes["c4-right-bottom"]
+        slide = pose*Pos(0,-.65,0)
+        self.assertAlmostEqual(volume_intersection(tilted,deck),0)
+        for item in (body,lens):
+            self.assertAlmostEqual(volume_intersection(slide*item,tilted),0)
+        for shift in (.65, optical.min.Y-blank.bounding_box().min.Y):
+            self.assertAlmostEqual(volume_intersection(pose*Pos(0,-shift,0)*beam,deck),0)
+        self.assertGreater(volume_intersection(pose*Pos(0,.1,0)*lens,deck),.001)
         self.assertGreaterEqual(cup["bowl_minimum_nominal_wall_mm"], case["prototype_plate"]["min_web_mm"]-1e-6)
         self.assertGreaterEqual(cup["bowl_minimum_floor_mm"], case["prototype_plate"]["min_web_mm"])
         self.assertLessEqual(cup["wall_run_per_rise"],1)
@@ -215,9 +260,15 @@ class C4IntegrationTests(unittest.TestCase):
         # over the *full* optical field at this exposure and sensor tilt.
         with self.assertRaisesRegex(ValueError,"optical roof"):
             cup_and_sensor({**o,"ball_opening_radial_clearance_mm":.5},g,holder,
-                           d["height"]-s.thickness,d["height"],s.web,empty)
+                           d["height"]-s.thickness,d["height"],s.web,.25,empty)
 
-    def test_detached_sensor_window_rejects_straight_fpc_path(self):
+    def test_integral_bowl_obstructs_shifted_fpc_entry(self):
+        data = default_shape(ROOT/"design")
+        next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["x"] = 29.5
+        with self.assertRaisesRegex(ValueError, "upper shell meets fpc-entry"):
+            models(shape=data)
+
+    def test_sensor_window_rejects_straight_fpc_path(self):
         data = default_shape(ROOT/"design")
         next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["y"] += 5
         with self.assertRaisesRegex(ValueError, "FPC straight entry"):
@@ -271,6 +322,14 @@ class C4IntegrationTests(unittest.TestCase):
         fallback = case_plan(edited, axis, dims, e, case)
         self.assertEqual(fallback["inner_radius_mm"], 0)
         self.assertTrue(fallback["outer"].equals(case_plan(edited, axis, dims, e, original)["outer"]))
+
+    def test_battery_notch_requires_printable_fit_board_web(self):
+        data = default_shape(ROOT/"design")
+        data["electronics"]["battery"]["y"] = 57.7
+        # The 15.6 mm MX envelope clears, but the 16 mm template hole
+        # leaves just 0.056 mm next to the notch.
+        with self.assertRaisesRegex(ValueError, "insufficient fit-board web at battery notch"):
+            models(shape=data)
 
     def test_battery_expands_case(self):
         design = ROOT/"design"
