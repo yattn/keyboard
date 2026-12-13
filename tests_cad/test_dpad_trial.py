@@ -64,7 +64,7 @@ class DpadTrialTests(unittest.TestCase):
     def test_bad_fits(self):
         d = self.data
         for key, value in (("opening_diameter_mm", d["neck_diameter_mm"]),
-                           ("socket_width_mm", d["peg_width_mm"]),
+                           ("socket_width_mm", d["peg_width_mm"]-0.1),
                            ("peg_recess_mm", d["arm_thickness_mm"])):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 models({**d, key: value}, self.settings)

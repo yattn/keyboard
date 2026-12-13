@@ -8,7 +8,7 @@ cap_thickness_mm: 3.2
 opening_diameter_mm: 7.8
 neck_diameter_mm: 4.8
 peg_width_mm: 3.2
-socket_width_mm: 3.3
+socket_width_mm: 3.2  # 3.3 mmでは実物の押圧部が脱落した。保持の再試験用。
 peg_recess_mm: 0.4
 arm_clearance_mm: 2.4
 arm_width_mm: 7.2

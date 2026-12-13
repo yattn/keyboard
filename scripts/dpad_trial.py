@@ -47,7 +47,7 @@ def geometry(data, s):
     seat = roof + t
     pivot_z = seat + rise
     radius = hypot(bore, rise)
-    if not (peg < socket < arm*2 and socket/sqrt(2) < neck < bore-d["trial_offset_mm"]
+    if not (peg <= socket < arm*2 and socket/sqrt(2) < neck < bore-d["trial_offset_mm"]
             and 0 < rise and radius < disk < d["footprint_diameter_mm"]/2
             and 0 < foot <= arm < contact and contact+arm < gauge
             and stop < contact < stop+post and stop+post < gauge
