@@ -34,14 +34,22 @@ class HatchTrialTests(unittest.TestCase):
         self.assertFalse(self.report["print_verified"])
         self.assertFalse(self.report["release_force_verified"])
 
-    def test_seating_and_pullout(self):
-        g = self.trial["lid_side_clearance_mm"]
+    def test_closed_play(self):
+        fit = self.report["seat_gap_mm"]
+        self.assertLess(fit, self.trial["lid_side_clearance_mm"])
         for sign in (-1, 1):
-            for step in ((g, 0, 0), (0, g, 0), (0, 0, g)):
-                pose = Pos(*(sign*v for v in step))
-                self.assertAlmostEqual(volume_intersection(pose*self.lid, self.frame), 0)
-                self.assertGreater(volume_intersection(pose*pose*self.lid, self.frame), 0)
-        # One tongue and one button, both supported on opposing flanks.
-        hits = ((Pos(0, 0, -2*g)*self.lid) & self.frame).solids()
-        for sign in (-1, 1):
-            self.assertEqual(sum(sign*p.center().X > 0 for p in hits), 2)
+            for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
+                def contact(distance):
+                    pose = Pos(*(distance*sign*v for v in axis))
+                    return volume_intersection(pose*self.lid, self.frame)
+
+                self.assertAlmostEqual(contact(fit), 0)
+                self.assertGreater(contact(fit+.01), 0)
+
+    def test_pullout(self):
+        # Each end must catch before the lid reaches the former free play.
+        for pull, count in ((self.report["seat_gap_mm"]+.01, 1),
+                            (2*self.trial["lid_side_clearance_mm"], 2)):
+            hits = ((Pos(0, 0, -pull)*self.lid) & self.frame).solids()
+            for sign in (-1, 1):
+                self.assertGreaterEqual(sum(sign*p.center().X > 0 for p in hits), count)
