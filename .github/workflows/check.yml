@@ -230,7 +230,7 @@ jobs:
             west init -l config
             west update --fetch-opt=--filter=tree:0
             west zephyr-export
-            west manifest --freeze
+            west list -f "{name} {revision} {sha}"
             for side in left right; do
               west build -s zmk/app -d "build-$side" -b bmp_boost -- -DSHIELD="c4_probe_$side" -DZMK_CONFIG=/workspace/config
               test -s "build-$side/zephyr/zmk.elf"

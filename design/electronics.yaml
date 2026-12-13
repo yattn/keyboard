@@ -19,7 +19,7 @@ c4_placement:
   peg_projection_mm: 3
   top_pin_projection_mm: 1.4
 
-# LP M/Lの配線に基づく候補。現物照合とDEV-002の承認前は実配線に使用しない。
+# LP M/Lの配線に基づく候補。現物照合とDEV-002の正式確定前は製造・通電に使用しない。
 # 各行は BMP物理端子番号, nRF GPIOポート, GPIO番号。
 matrix_candidate:
   rows: [[20, 0, 5], [19, 0, 0], [18, 0, 30], [17, 0, 3], [16, 1, 14]]
