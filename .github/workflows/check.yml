@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       shape:
-        description: 収容確認CADに使うリポジトリ内の共通JSON（空欄は十字キー統合案）
+        description: 無通電の組立CADに使うリポジトリ内の共通JSON（空欄は登録案）
         required: false
         default: ""
         type: string
@@ -90,27 +90,27 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{upper,bottom,lid,fit-board}; do
-            test -s "generated/c4-integration/$part.stl"
-            test -s "generated/c4-integration/$part.step"
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,dpad-actuator,ref-membrane}; do
+            test -s "generated/c4-dpad/$part.stl"
+            test -s "generated/c4-dpad/$part.step"
           done
           for part in c4-latch-coupon-b2-{upper-roof-down,bottom}; do
-            test -s "generated/c4-integration/$part.stl"
-            test -s "generated/c4-integration/$part.step"
+            test -s "generated/c4-dpad/$part.stl"
+            test -s "generated/c4-dpad/$part.step"
           done
           for side in left right; do
             for kind in pcb battery bmp sockets usb-access hatch switches caps top-pins power-switch; do
-              test -s "generated/c4-integration/c4-$side-ref-$kind.stl"
-              test -s "generated/c4-integration/c4-$side-ref-$kind.step"
+              test -s "generated/c4-dpad/c4-$side-ref-$kind.stl"
+              test -s "generated/c4-dpad/c4-$side-ref-$kind.step"
             done
           done
-          test -s generated/c4-integration/c4-right-ref-fpc-entry.stl
-          test -s generated/c4-integration/c4-right-ref-fpc-entry.step
-          test -s generated/c4-integration/c4-right-ref-ball.stl
-          test -s generated/c4-integration/c4-right-ref-ball.step
-          test -s generated/c4-integration/c4-clearance-assembly.step
-          test -s generated/c4-integration/integration-report.json
-          python3 tests_cad/check_c4_stls.py generated/c4-integration
+          test -s generated/c4-dpad/c4-right-ref-fpc-entry.stl
+          test -s generated/c4-dpad/c4-right-ref-fpc-entry.step
+          test -s generated/c4-dpad/c4-right-ref-ball.stl
+          test -s generated/c4-dpad/c4-right-ref-ball.step
+          test -s generated/c4-dpad/c4-clearance-assembly.step
+          test -s generated/c4-dpad/integration-report.json
+          python3 tests_cad/check_c4_stls.py generated/c4-dpad
       - name: Upload prototype files
         uses: actions/upload-artifact@v4
         with:
@@ -125,7 +125,7 @@ jobs:
           path: generated/orbit-support/
           if-no-files-found: error
 
-      - name: Check reference or supplied design in the editor
+      - name: Check registered or supplied assembly in the editor
         run: |
           sh scripts/run-container.sh python -m scripts.pages
           node --check scripts/studio-view.js
@@ -153,35 +153,23 @@ jobs:
           python3 tests_cad/check_c4_stls.py generated/edited-c4
           sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --output generated/edited-pages
           python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4 generated/pages
-      - name: Generate integrated D-pad candidate
-        if: inputs.shape == ''
-        run: |
-          export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
-          sh scripts/run-container.sh python -m scripts.c4_integration --dpad --output generated/c4-dpad
-          for part in c4-left-{dpad-cap,dpad-face,dpad-actuator,ref-membrane}; do
-            test -s "generated/c4-dpad/$part.stl"
-            test -s "generated/c4-dpad/$part.step"
-          done
-          python3 tests_cad/check_c4_stls.py generated/c4-dpad
-          sh scripts/run-container.sh python -m scripts.pages --integration generated/c4-dpad --output generated/c4-dpad-editor
-          python3 tests_js/c4_pages_smoke.py generated/c4-dpad-editor generated/c4-dpad
       - name: Upload C4 integration files
         uses: actions/upload-artifact@v4
         with:
           name: c4-integration-cad
-          path: ${{ inputs.shape == '' && 'generated/c4-dpad/' || 'generated/c4-integration/' }}
+          path: generated/c4-dpad/
           if-no-files-found: error
       - name: Upload editor and CAD preview
         uses: actions/upload-artifact@v4
         with:
           name: c4-editors
-          path: ${{ inputs.shape == '' && 'generated/c4-dpad-editor/' || 'generated/pages/' }}
+          path: generated/pages/
           if-no-files-found: error
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.shape == ''
         uses: actions/upload-pages-artifact@v4
         with:
-          path: generated/c4-dpad-editor
+          path: generated/pages
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.shape == ''

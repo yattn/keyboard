@@ -669,8 +669,8 @@
         "id": "L_DPAD",
         "side": "left",
         "kind": "dpad",
-        "x": 54,
-        "y": 85,
+        "x": 46.5,
+        "y": 85.5,
         "width": 32.6,
         "height": 32.6,
         "angle": 0,
@@ -703,9 +703,9 @@
       "angle": 90
     },
     "controller": {
-      "x": 68,
-      "y": 100,
-      "angle": 180,
+      "x": -35.5,
+      "y": 7.5,
+      "angle": -90,
       "header_gap": 2.5
     }
   }

@@ -44,7 +44,10 @@ class CandidateTests(unittest.TestCase):
     def test_dpad_placement(self):
         data = copy.deepcopy(self.data)
         dp = next(p for p in data["parts"] if p["kind"] == "dpad")
-        dp.update(x=55, angle=15)
+        dp.update(x=54, y=85)
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            validate_candidate(data, self.design)
+        dp.update(x=46.75, y=85.5, angle=15)
         validate_candidate(data, self.design)
         dp["width"] += 1
         with self.assertRaises(ValueError):
@@ -169,10 +172,9 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "electronics"):
             validate_shape(data, self.design)
 
-    def test_preview_cannot_silently_generate_mirrored_cad(self):
-        trial = json.loads((self.design/"left-bmp-preview.json").read_text())
+    def test_independent_bmp_cannot_silently_generate_mirrored_cad(self):
         data = default_shape(self.design)
-        data["electronics"]["left_controller"] = trial["left_controller"]
+        data["electronics"]["left_controller"] = {**data["electronics"]["controller"], "x": 130, "angle": 90}
         with self.assertRaisesRegex(ValueError, "左BMP"):
             validate_shape(data, self.design)
 

@@ -1,6 +1,6 @@
 """Design input validation and the unified editor."""
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from itertools import combinations
 import json
 import os
@@ -65,6 +65,7 @@ def validate_candidate(data, design):
         raise ValueError("expected fixed 43 keys, ball and D-pad")
     parts, ids = [], set()
     diameter = 0
+    dpad = read_yaml(design / "dpad-test.yaml")
     for item in raw:
         if not isinstance(item, dict) or set(item) != FIELDS:
             raise ValueError("invalid part fields")
@@ -98,7 +99,7 @@ def validate_candidate(data, design):
                 raise ValueError("invalid or multiple trackballs")
             diameter = d
         elif kind == "dpad":
-            footprint = read_yaml(design / "dpad-test.yaml")["footprint_diameter_mm"]
+            footprint = dpad["footprint_diameter_mm"]
             if side != "left" or item["diameter"] is not None or item["width"] != footprint or item["height"] != footprint:
                 raise ValueError("invalid D-pad envelope")
         elif item["diameter"] is not None:
@@ -120,7 +121,10 @@ def validate_candidate(data, design):
             sum(p["pair"] == pair and p["side"] == side for p in raw) != 1
             for pair in set(pairs) for side in ("left", "right")):
         raise ValueError("invalid fixed mirror pairs")
-    for a, b in combinations(parts, 2):
+    # The PCB window stays smaller than the swept disk above the plate.
+    size = dpad["surface_envelope_mm"]
+    top = [replace(p, width=size, height=size) if p.kind == "dpad" else p for p in parts]
+    for a, b in combinations(top, 2):
         if a.side == b.side and overlaps(a, b):
             raise ValueError(f"overlap: {a.id} / {b.id}")
     axis = read_yaml(design / "case.yaml")["mirror_axis_mm"]
@@ -265,8 +269,7 @@ def engine_bundle():
     return path
 
 
-def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None,
-           *, latch_pocket_y=None, integrated_dpad=False):
+def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None):
     default = default_shape(design) if shape is None else normalize_shape(shape, design)
     cat = catalog(design)
     case = read_yaml(design / "case.yaml")
@@ -276,20 +279,15 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     web = case["prototype_plate"]["min_web_mm"]
     recess = trial["lid_recess_margin_mm"]
     dpad = read_yaml(design / "dpad-test.yaml")
-    if integrated_dpad:
-        panel = read_yaml(design / "aa-contact-test.yaml")["panel_mm"]
-        notch = aa_pcb_notch(e, trial, number(panel, "panel_mm", True))
-    else:
-        notch = e["battery_opening_mm"]
-        dpad["cap_diameter_mm"] = dpad["reference_cap_diameter_mm"]
-        dpad["surface_envelope_mm"] = dpad["footprint_diameter_mm"]
+    panel = read_yaml(design / "aa-contact-test.yaml")["panel_mm"]
+    notch = aa_pcb_notch(e, trial, number(panel, "panel_mm", True))
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "previous_revision": PREVIOUS_REVISION,
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "outer_corner_radius": trial["outer_corner_radius_mm"],
-                       "latch_pocket_y": trial["latch_pocket_y_mm"] if latch_pocket_y is None else latch_pocket_y,
+                       "latch_pocket_y": trial["latch_pocket_y_mm"],
                        "latch_pocket_width": trial["latch_pocket_width_mm"],
                        "minimum_latch_wall": trial["latch_pocket_depth_mm"]+web,
                        "pcb_edge_clearance": trial["pcb_edge_clearance_mm"],
@@ -307,10 +305,9 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": default["electronics"],
                        "electronics_spec": e,
-                       "left_bmp_preview": json.loads((design / "left-bmp-preview.json").read_text(encoding="utf-8")),
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
-                       "cad_downloads": cad_downloads, "integrated_dpad": integrated_dpad,
+                       "cad_downloads": cad_downloads,
                        "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"

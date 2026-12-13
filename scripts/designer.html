@@ -238,16 +238,12 @@ label.check { display: flex; gap: 6px; align-items: center; }
     <section class="panel" id="studio-controls" hidden>
       <div class="panel-head"><h2>形状・表示</h2></div>
       <div class="stack" id="electronics-controls" hidden>
-        <p id="assembly-note" class="hint" hidden>
+        <p id="assembly-note" class="hint">
           <strong>無通電の試作です。本体はまだ印刷しないでください。</strong>
-          登録CADは仮のラバー座と、<a href="https://github.com/yattn/keyboard/blob/main/docs/aa-hatch-trial.md">差し込み式の電池蓋</a>の受け・端子の支持壁を底板に一体化した単3電池ケースを含みます。組立後の保持・端子の適合・絶縁は未確認です。
+          組立案は仮のラバー座と、<a href="https://github.com/yattn/keyboard/blob/main/docs/aa-hatch-trial.md">差し込み式の電池蓋</a>の受け・端子の支持壁を底板に一体化した単3電池ケースを含みます。組立後の保持・端子の適合・絶縁は未確認です。
           <a href="https://github.com/yattn/keyboard/blob/main/docs/dpad-trial.md">共通基板面の十字キー</a>と<a href="https://github.com/yattn/keyboard/blob/main/docs/aa-contact-trial.md">単3端子ゲージ</a>は別の試験片です。
         </p>
         <button id="save-previous" type="button" hidden>以前の保存案をJSONで取り出す</button>
-        <div id="bmp-placement" class="stack">
-          <button id="left-bmp-preview" type="button">左右のBMPを電池側に移す案を見る</button>
-          <p class="hint">十字キーを移動し、左右のBMPを対称に配置して自動保存します。必要なら先にJSON保存してください。直前の案には「元に戻す」で戻れます。</p>
-        </div>
         <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集（内部表示）</label>
         <div id="electronics-fields" class="stack" hidden>
           <label class="field">部品 <select id="electronics-kind"><option value="controller">右BMP Boost</option><option value="left_controller" hidden>左BMP Boost</option><option value="battery">右単3電池</option></select></label>

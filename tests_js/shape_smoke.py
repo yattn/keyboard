@@ -76,7 +76,7 @@ try{
  field("height",26);$("studio-reset-dimensions").click();check(dimensions.height===boot.default_dimensions.height,"dimensions reset");
  const saved=snapshot();
  const edge=structuredClone(saved);
- edge.electronics.battery.x=-57;importShape(edge);
+ edge.electronics.battery.x=-62;importShape(edge);
  const justInside=preview().halves[1].width;
  edge.electronics.battery.x-=1;importShape(edge);
  const widthOver=preview().halves[1].width;

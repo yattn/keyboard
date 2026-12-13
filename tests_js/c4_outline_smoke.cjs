@@ -32,7 +32,7 @@ const cases = [
   [
     "controller rotation",
     {
-      "angle": 185
+      "angle": -85
     },
     {},
     true
@@ -40,7 +40,7 @@ const cases = [
   [
     "controller reverse rotation",
     {
-      "angle": 175
+      "angle": -92
     },
     {},
     true
@@ -49,7 +49,7 @@ const cases = [
     "battery rotation",
     {},
     {
-      "angle": 95
+      "angle": 92
     },
     true
   ],
@@ -57,7 +57,7 @@ const cases = [
     "expanded battery inside print bed",
     {},
     {
-      "x": -56
+      "x": -61
     },
     true
   ],
@@ -65,7 +65,7 @@ const cases = [
     "expanded battery near print edge",
     {},
     {
-      "x": -57
+      "x": -62
     },
     true
   ],
@@ -73,7 +73,7 @@ const cases = [
     "outside boundary",
     {},
     {
-      "x": -58
+      "x": -63
     },
     false
   ],
@@ -90,7 +90,7 @@ const cases = [
     "battery front",
     {},
     {
-      "y": 52
+      "y": 51.5
     },
     true
   ],
@@ -104,7 +104,7 @@ const cases = [
   ]
 ];
 // Also exercise the shared margin calculation and current key-derived front.
-cases.push(["controller 190 degrees", {angle:190}, {}, true],
+cases.push(["controller -80 degrees", {angle:-80}, {}, true],
            ["fixed hook web", {}, {}, true, 3.91],
            ["narrow margin", {}, {}, true, 3],
            ["wide margin", {}, {}, true, 7],
@@ -112,6 +112,12 @@ cases.push(["controller 190 degrees", {angle:190}, {}, true],
            ["wall change", {}, {}, true, null, null, 2.1]);
 const low=S.previewModel(boot,standard.candidate,{...standard.dimensions,height:18},standard.electronics,{});
 if(!low.warnings.some(w=>w.includes("センサー保持部")))throw Error("sensor height warning missing");
+const conflict=(controller,battery)=>S.previewModel(boot,standard.candidate,standard.dimensions,{
+ ...standard.electronics,controller:{...standard.electronics.controller,...controller},
+ battery:{...standard.electronics.battery,...battery}},{}).warnings;
+if(!conflict({y:9},{}).some(w=>w.includes("底板フック")))throw Error("USB and fixed hook overlap missed");
+for(const battery of [{angle:95},{y:52}])
+ if(!conflict({},battery).some(w=>w.includes("仮基板")))throw Error("integral AA notch web warning missing");
 const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]) => {
   const shape = structuredClone(standard);
   if (wall != null) shape.dimensions.wall=wall;
@@ -119,7 +125,7 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]
   if (palmShift) for (const p of shape.candidate.parts) if (p.kind === "palm") p.y += palmShift;
   Object.assign(shape.electronics.controller, controller);
   Object.assign(shape.electronics.battery, battery);
-  const model = S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics);
+  const model = S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,{});
   return {name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({
     side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline
   }))};
@@ -138,8 +144,11 @@ for(const [name,valid] of [["manual case",true],["manual tilted hook",false],["m
  const resize=(points,s)=>{const x=points.reduce((n,p)=>n+p[0],0)/points.length,y=points.reduce((n,p)=>n+p[1],0)/points.length;return points.map(([u,v])=>[x+(u-x)*s,y+(v-y)*s])};
  // Tilt one side of the manual case without losing the part envelopes.
  let edited=resize(poly,scale);
- // The rear switch holes need their whole web: shorten only toward the rear.
- if(name==="manual PCB reduced")edited=poly.map(([x,y])=>[x,y*.999]);
+ // Keep the rear BMP support tangent fixed when bringing the front edge inward.
+ if(name==="manual PCB reduced"){
+   const rear=Math.min(...poly.map(([,y])=>y));
+   edited=poly.map(([x,y])=>[x,rear+(y-rear)*.999]);
+ }
  if(name==="manual tilted hook"){
    const minX=Math.min(...poly.map(([x])=>x));
    const frontY=Math.max(...poly.filter(([x])=>x<=minX+1e-6).map(([,y])=>y));
@@ -177,6 +186,7 @@ for (const [name, edit, draftValid, cadValid] of [
       M.sync(s.candidate.parts,[p.id],boot.mirror_axis,"right");
     }
   },false,false]),
+  ["old D-pad center", s=>Object.assign(s.candidate.parts.find(p=>p.kind==="dpad"),{x:54,y:85}),true,false],
   ["overlapping draft", s => {
     const a=s.candidate.parts[0],b=s.candidate.parts[1];
     a.x=b.x;a.y=b.y-.1;
@@ -189,7 +199,7 @@ for (const [name, edit, draftValid, cadValid] of [
   try {
     state.read(shape);
   } catch { draft=false; }
-  const cad=draft&&!M.conflicts(shape.candidate.parts).length;
+  const cad=draft&&!M.conflicts(shape.candidate.parts,boot.dpad.surface_envelope_mm).length;
   if(draft!==draftValid||cad!==cadValid)throw Error(name+": unexpected browser validation");
   results.push({name,shape,input:true,valid:cad});
 }

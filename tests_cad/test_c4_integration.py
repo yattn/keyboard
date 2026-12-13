@@ -1,10 +1,10 @@
 import unittest
-from math import cos, radians, hypot, pi
+from math import cos, sin, radians, hypot, pi
 
 from build123d import Box, Cylinder, Plane, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
-from scripts.enclosure import detent, cup_and_sensor
+from scripts.enclosure import cup_and_sensor
 from scripts.c4_latch import block, coupon, tools as latch_tools
 from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
 from scripts.orbit_support import geometry
@@ -30,7 +30,9 @@ class C4IntegrationTests(unittest.TestCase):
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins", "power-switch")}
-        self.assertEqual(set(shapes), parts | refs | {"c4-right-ref-ball", "c4-right-ref-fpc-entry"})
+        parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face", "actuator"))
+        refs.update(("c4-left-ref-membrane", "c4-right-ref-ball", "c4-right-ref-fpc-entry"))
+        self.assertEqual(set(shapes), parts | refs)
         self.assertEqual(report["left"]["switch_count"], 22)
         self.assertEqual(report["right"]["switch_count"], 21)
         design = ROOT/"design"
@@ -70,9 +72,15 @@ class C4IntegrationTests(unittest.TestCase):
             place = report[side]["placement"]
             self.assertAlmostEqual(place["battery_lid_gap_mm"], floor_z+e["battery_insulation_space_mm"]-trial["lid_thickness_mm"])
             self.assertEqual(place["battery_exchange_direction"], "-Z")
-            self.assertTrue(place["clip_guide_clear_when_compressed"])
-            self.assertAlmostEqual(lid.bounding_box().min.Z,0)
-            self.assertAlmostEqual(lid.bounding_box().max.Z,trial["lid_thickness_mm"]+trial["clip_length_mm"])
+            aa = place["integrated_aa_trial"]
+            self.assertEqual(aa["pcb_notch_mm"], [63, 19.7])
+            self.assertEqual(aa["removal_poses"], 16)
+            self.assertTrue(place["dummy_exchange_sweep_clear"])
+            for check in ("terminal_fit_verified", "insulation_verified", "release_force_verified", "print_verified"):
+                self.assertFalse(aa[check])
+            self.assertEqual(len(shell.solids()), 1)
+            self.assertEqual(len(lid.solids()), 1)
+            self.assertAlmostEqual(lid.bounding_box().min.Z, 0)
             self.assertAlmostEqual(volume_intersection(lid,deck),0)
             self.assertAlmostEqual(volume_intersection(lid,shell),0)
             self.assertAlmostEqual(board.bounding_box().size.Z,e["pcb_thickness_mm"])
@@ -120,21 +128,18 @@ class C4IntegrationTests(unittest.TestCase):
             # The full cell opening projects onto a continuous top deck.
             top_patch = Pos(0,0,h-floor_z)*access
             self.assertAlmostEqual(volume_intersection(top_patch,deck),top_patch.volume, places=4)
+            # A seated lid covers the opening and cannot simply fall straight out.
             self.assertAlmostEqual(volume_intersection(lid,access), access.volume, places=4)
-            cell_pose = data["electronics"]["battery"]
-            angle = cell_pose["angle"] if side=="right" else -cell_pose["angle"]
-            yaw = Pos(access.center().X,access.center().Y,0)*Rot(Z=-angle)
-            rw,rl = (v+2*trial["lid_recess_margin_mm"]-2*trial["lid_side_clearance_mm"] for v in e["battery_hatch_mm"])
-            flange_path = yaw*box_at(0,0,rw,rl,-e["battery_cell_mm"][1],trial["lid_thickness_mm"])
-            self.assertAlmostEqual(volume_intersection(flange_path,shell),0)
+            self.assertGreater(volume_intersection(Pos(0,0,-.6)*lid,shell), .01)
             self.assertAlmostEqual(report[side]["outer_area_mm2"], plan["outer"].area, places=3)
             self.assertGreaterEqual(report["minimum_wall_mm"], dims["wall"]*cos(pi/20)-1e-4)
             x, y = zip(*report[side]["outer_xy_mm"])
-            # The registered connector faces forward; evaluate along its insertion axis.
-            c = default_shape(ROOT/"design")["electronics"]["controller"]
+            # Check both mirrored ports along the actual insertion axis.
+            c = data["electronics"]["controller"]
+            yaw = radians(c["angle"] if side == "right" else -c["angle"])
             cx = c["x"] if side == "right" else axis-c["x"]
             recess = Polygon(report[side]["outer_xy_mm"]).intersection(
-                LineString([(cx, c["y"]), (cx, c["y"]+35)])).length
+                LineString([(cx, c["y"]), (cx+35*sin(yaw), c["y"]-35*cos(yaw))])).length
             self.assertGreater(recess, 0)
             self.assertLess(recess, e["usb_access_mm"][1])
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0], delta=1e-6)
@@ -204,18 +209,15 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
         dp = next(p for p in data["candidate"]["parts"] if p["kind"] == "dpad")
         dd = read_yaml(design/"dpad-test.yaml")
-        cap = next(c for c in shapes["c4-left-ref-caps"].solids()
-                   if abs(c.center().X-dp["x"]) < 1e-6 and abs(c.center().Y+dp["y"]) < 1e-6)
-        self.assertAlmostEqual(cap.bounding_box().size.X, dd["reference_cap_diameter_mm"], places=5)
-        self.assertAlmostEqual(cap.bounding_box().min.Z, h, places=5)
-        self.assertAlmostEqual(cap.bounding_box().max.Z, h+dpad_projection(dd), places=5)
+        cap, face = shapes["c4-left-dpad-cap"], shapes["c4-left-dpad-face"]
+        self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
+        self.assertAlmostEqual(face.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
-        # A reference cap above the roof does not imply a through path for the mechanism.
-        self.assertNotIn("dpad", report)
-        self.assertIn("nominal_clearance_pass", report["status"])
-        bore = Pos(dp["x"], -dp["y"], h/2)*Cylinder(dd["opening_diameter_mm"]/2, h)
+        self.assertTrue(report["dpad"]["nominal_service_path_clear"])
+        self.assertFalse(report["dpad"]["physical_fit_verified"])
+        bore = Pos(dp["x"], -dp["y"], h/2)*Cylinder(1, h)
         for part in ("upper", "fit-board"):
-            self.assertGreater(volume_intersection(bore, shapes[f"c4-left-{part}"]), 0)
+            self.assertAlmostEqual(volume_intersection(bore, shapes[f"c4-left-{part}"]), 0)
         # HW-004: verify the separate PALM envelopes at the common key height.
         for side, width in (("left", 27.525), ("right", 41.8125)):
             p = next(p for p in data["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")
@@ -242,20 +244,6 @@ class C4IntegrationTests(unittest.TestCase):
                 self.assertEqual(len(hits), 2)
                 self.assertTrue(all(hit.volume > .25 for hit in hits))
                 self.assertEqual(sorted(hit.center().Y > 18 for hit in hits), [False, True])
-
-    def test_clip_needs_and_allows_elastic_travel(self):
-        t = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]
-        pin, socket, _, _, travel = detent(t, 1)
-        self.assertEqual(len(pin.solids()), 2)
-        self.assertAlmostEqual(volume_intersection(pin,socket),0)
-        # Engaged, it cannot simply fall straight out as a rigid body.
-        self.assertGreater(volume_intersection(Pos(0,0,-2)*pin,socket),.01)
-        self.assertLess(2*travel,t["clip_slot_mm"])
-        for prong in pin.solids():
-            d = -travel if prong.center().X>0 else travel
-            self.assertAlmostEqual(volume_intersection(Pos(d,0,-2)*prong,socket),0)
-        with self.assertRaisesRegex(ValueError,"printed clip"):
-            detent({**t, "clip_slot_mm": .1},1)
 
     def test_hidden_sensor_window_needs_cover_not_only_ball_clearance(self):
         design = ROOT/"design"
@@ -321,20 +309,17 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertEqual(sharp["inner_radius_mm"],0)
         self.assertLess(rounded["outer"].difference(sharp["outer"]).area,1e-6)
         self.assertLess(rounded["pcb"].difference(sharp["pcb"]).area,1e-6)
-        # A small edit moves the rear tangent into the fixed hook's outer web.
-        for p in data["candidate"]["parts"]:
-            if p["pair"] == "_C3_R1":
-                p["angle"] = 5.25 if p["side"] == "left" else -5.25
-        edited, _ = validate_shape(data, design)
-        fallback = case_plan(edited, axis, dims, e, case)
+        # Do not round away required support if the radius is too large.
+        case["mechanical_trial"]["outer_corner_radius_mm"] = 8
+        fallback = case_plan(parts, axis, dims, e, case)
         self.assertEqual(fallback["inner_radius_mm"], 0)
-        self.assertTrue(fallback["outer"].equals(case_plan(edited, axis, dims, e, original)["outer"]))
+        self.assertTrue(fallback["outer"].equals(sharp["outer"]))
 
     def test_battery_notch_requires_printable_fit_board_web(self):
         data = default_shape(ROOT/"design")
-        data["electronics"]["battery"]["y"] = 57.7
+        data["electronics"]["battery"]["y"] = 51.52
         # The 15.6 mm MX envelope clears, but the 16 mm template hole
-        # leaves just 0.056 mm next to the notch.
+        # leaves just 0.991 mm next to the notch.
         with self.assertRaisesRegex(ValueError, "insufficient fit-board web at battery notch"):
             models(shape=data)
 
@@ -345,17 +330,19 @@ class C4IntegrationTests(unittest.TestCase):
         spec = read_yaml(design/"electronics.yaml")["c4_placement"]
         baseline = case_plan(validate_shape(data, design)[0], case["mirror_axis_mm"],
                              data["dimensions"], {**spec, **electronics_placement(data)}, case)["outer"]
-        x0,y0,x1,y1 = baseline.bounds
         data["electronics"]["battery"]["x"] -= 2
-        _, report = models(shape=data, include_references=True)
-        for side in ("left", "right"):
-            self.assertGreater(report[side]["outer_area_mm2"], baseline.area)
-            self.assertGreater(report[side]["size_mm"][0], x1-x0)
-            self.assertAlmostEqual(report[side]["size_mm"][1], y1-y0, places=2)
-            self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
-        data["electronics"]["controller"]["x"] -= 100
-        with self.assertRaises(ValueError):
+        parts, _ = validate_shape(data, design)
+        expanded = case_plan(parts, case["mirror_axis_mm"], data["dimensions"],
+                             {**spec, **electronics_placement(data)}, case)["outer"]
+        self.assertGreater(expanded.area, baseline.area)
+        self.assertLess(expanded.bounds[0], baseline.bounds[0])
+        # A larger planar outline does not guarantee the integral AA walls fit.
+        with self.assertRaisesRegex(ValueError, "trial AA tray meets component"):
             models(shape=data)
+        data["electronics"]["controller"]["x"] -= 100
+        with self.assertRaisesRegex(ValueError, "printer build volume|latch pocket"):
+            case_plan(parts, case["mirror_axis_mm"], data["dimensions"],
+                      {**spec, **electronics_placement(data)}, case)
 
     def test_edited_shape(self):
         data = default_shape(ROOT/"design")
@@ -366,7 +353,9 @@ class C4IntegrationTests(unittest.TestCase):
         data["electronics"]["battery"]["x"] += .2
         data["electronics"]["controller"]["y"] += .2
         data["electronics"]["controller"]["angle"] += .1
-        shapes, _ = models(shape=data, include_references=True)
+        # Test height and placement edits together in the same assembly.
+        data["dimensions"]["height"] += 1
+        shapes, taller = models(shape=data, include_references=True)
         axis = read_yaml(ROOT/"design/case.yaml")["mirror_axis_mm"]
         x = data["electronics"]["battery"]["x"]
         for side, x in (("right", x), ("left", axis-x)):
@@ -378,9 +367,6 @@ class C4IntegrationTests(unittest.TestCase):
         switches = shapes["c4-left-ref-switches"].solids()
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))
-        # Height changes must be checked by actual geometry, not an equality to the baseline.
-        data["dimensions"]["height"] += 1
-        _, taller = models(shape=data)
         self.assertAlmostEqual(taller["case_height_mm"], data["dimensions"]["height"])
         data["dimensions"]["height"] = 15
         with self.assertRaises(ValueError):

@@ -1,7 +1,7 @@
-"""Printed closures and the cup for the split enclosure. Dimensions are nominal, in mm."""
-from math import cos, hypot, radians, sin, sqrt
+"""Printed shell and cup for the split enclosure. Dimensions are nominal, in mm."""
+from math import cos, radians, sin, sqrt
 
-from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
+from build123d import Axis, Box, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
 
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
@@ -25,49 +25,6 @@ def shell_blank(core_xy, radius, wall, deck_z, plate, edge_radius, web):
     deck = Pos(0, 0, deck_z) * extrude(outer, amount=plate, dir=(0, 0, 1))
     deck = deck.fillet(edge_radius, deck.faces().sort_by(Axis.Z)[-1].edges())
     return inner, outer, deck
-
-
-def detent(trial, web):
-    """A split printed pin and blind socket for the battery door.
-
-    The flange is z=0; the pin inserts along +z. Both faces of the bead have a
-    withdrawal ramp; spring force, fatigue and extrusion tolerances need a coupon.
-    """
-    shank, travel, gap, engagement, length = (trial[key] for key in
-        ("clip_shank_radius_mm", "clip_slot_mm", "lid_side_clearance_mm",
-         "clip_engagement_mm", "clip_length_mm"))
-    bore = shank + gap
-    bead = bore + engagement
-    chamber = bead + gap
-    if not 0 < 2*engagement < travel < 2*shank or length <= 4*web or shank <= travel/2:
-        raise ValueError("invalid printed clip deflection or guide length")
-    # Each leaf is one planar extrusion. Flat, opposed ramps both retain
-    # across their width and print without a thin clipped conical seam.
-    half_y = shank-gap
-    if half_y <= 0:
-        raise ValueError("invalid printed clip width")
-    profile = [(travel/2,-.2),(shank,-.2),(shank,length-2*web),
-               (bead,length-web),(shank-gap,length),(travel/2,length)]
-    prongs = []
-    for sign in (-1,1):
-        outline = Wire.make_polygon([(sign*x,-half_y,z) for x,z in profile],close=True)
-        prongs.append(extrude(Face(outline), amount=2*half_y, dir=(0,1,0)))
-    pin = Compound(children=prongs)
-    def opening(x,lo,hi):
-        return Pos(0,0,(lo+hi)/2)*Box(2*x,2*(half_y+gap),hi-lo)
-    socket_height = length+gap+web
-    outer_r = hypot(chamber,half_y+gap)+web
-    body = cylinder(outer_r,0,socket_height)
-    guide = opening(bore,-.2,length-2*web-gap)
-    pocket = opening(chamber,length-2*web-gap,length+gap)
-    # Each compressed tip fits the entire guide while travelling through it;
-    # the split has positive remaining space, not two colliding rigid leaves.
-    guide_sweep = opening(bore,-.3,length+gap)
-    for sign, prong in zip((-1,1),prongs):
-        deflected = Pos(-sign*engagement,0,0)*prong
-        if sum(v.volume for v in (deflected-guide_sweep).solids())>1e-6:
-            raise ValueError("compressed printed clip obstructed in guide")
-    return pin, body-guide-pocket, outer_r, socket_height, engagement
 
 
 def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):

@@ -5,7 +5,7 @@ const M=typeof module==="undefined"?root.DesignerModel:require("./designer-model
 const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
 function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
   const base=boot.initial, baseKey="keyboard-project-v1:"+base.revision;
-  const key=boot.integrated_dpad?baseKey+":c4-dpad":baseKey;
+  const key=baseKey+":c4-dpad";
   const oldKey=k=>k.replace(base.revision,boot.previous_revision);
   function shape(candidate, dimensions, electronics, manual={}) {
     const result={version:1,candidate,dimensions,electronics:S.electronicsPlacement(electronics)};
@@ -52,10 +52,12 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
   }
   // The public editor changed registration. Never apply or overwrite the previous draft.
   function previousDraft() {
-    if(key===baseKey)return null;
     try {
       const raw=storage.getItem(baseKey)??storage.getItem(oldKey(baseKey));
-      return raw===null?null:read(JSON.parse(raw).draft);
+      if(raw===null)return null;
+      const draft=JSON.parse(raw).draft;
+      read(draft); // Validate, but export the original file without upgrading it.
+      return draft;
     } catch { return null; }
   }
   return {key,defaults,read,shape,open,save,previousDraft};

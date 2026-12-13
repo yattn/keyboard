@@ -437,28 +437,11 @@ on("save",()=>{
  notice(electronics.left_controller?"検討用JSONを保存しました。BMPの個別配置は製造CADには未対応です。":"JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
 });
 on("load",()=>$("file").click());
-if(boot.integrated_dpad){
- $("bmp-placement").remove();
- $("assembly-note").hidden=false;
- $("save-previous").hidden=!project.previousDraft();
- on("save-previous",()=>{
-  const draft=project.previousDraft();
-  if(draft)downloadJSON(draft,"keyboard-shape-previous.json");
-  else notice("以前の保存案を読み出せません。再読み込みしてください。");
- });
-}else on("left-bmp-preview",()=>{
- const draft=snapshot(),trial=boot.left_bmp_preview,left=trial.left_controller;
- Object.assign(draft.candidate.parts.find(p=>p.id==="L_DPAD"),trial.dpad);
- draft.electronics.left_controller=left;
- draft.electronics.controller={...left,x:axis-left.x,angle:-left.angle};
- importShape(draft);
- studio.select("2d");
- if(!studio.electronicsVisible())$("electronics-visible").click();
- for(const name of ["bottom","ref-caps","ref-ball","ref-bmp","ref-battery","ref-usb-access"])
-  if(!studio.visibleLayer(name))document.querySelector('[data-layer="'+name+'"]').click();
- studio.selectElectronic("left_controller");
- fit();
- $("stage").scrollIntoView({block:"nearest"});
+$("save-previous").hidden=!project.previousDraft();
+on("save-previous",()=>{
+ const draft=project.previousDraft();
+ if(draft)downloadJSON(draft,"keyboard-shape-previous.json");
+ else notice("以前の保存案を読み出せません。再読み込みしてください。");
 });
 function importShape(raw){
  const incoming=project.read(raw);

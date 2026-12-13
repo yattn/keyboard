@@ -4,7 +4,7 @@
 
 Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。**本体印刷用ではない。** 左右の底板に[差し込み式の蓋](aa-hatch-trial.md)の受けと端子の支持壁を一体化した。組立後の保持・端子の適合・絶縁は未確認。[端子ゲージ](aa-contact-trial.md)と[共通基板面の十字キー](dpad-trial.md)は別の試験片。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
 
-基準配置の2D・3D編集だけなら `mise run env`、`mise run calibrate` を実行し、`generated/calibration.html` を開く。
+同じ[標準設計](../design/keyboard-shape.json)を2D・3Dで編集するだけなら `mise run env`、`mise run calibrate` を実行し、`generated/calibration.html` を開く。
 
 ## 保存と復元
 
@@ -50,7 +50,7 @@ Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMP
 
 2D・3Dでは十字キーの円盤、十字型操作面と配置を確認する。登録案の「生成CAD」では押圧部と交換ラバーの参考包絡もレイヤーで表示できる。
 
-電池とBMPは左右連動。BMPはUSB端面中心を基準に編集する。保存済みのBMP個別配置を含むJSONは左右を独立して編集でき、左BMP後方に角丸用の余白を設ける。個別配置は2D・3Dでの検討専用で、生成CADには使えない。左右同時にUSBを挿す場合は挿入範囲の重なりを確認する。
+電池とBMPは左右連動。BMPはUSB端面中心を基準に編集する。保存済みのBMP個別配置を含むJSONは左右を独立して編集できる。個別配置は2D・3Dでの検討専用で、生成CADには使えない。左右同時にUSBを挿す場合は挿入範囲の重なりを確認する。
 
 「電子部品を編集（内部表示）」で電池・BMPの位置と角度を変更する。コンスルー間隔は設計JSONの部品寸法として保持する。3Dでは上面か斜めの視点で操作する。2D・3Dとも「ドラッグで回転」でマウス・タッチから回転できる。デスクトップではShift+ドラッグでも回転。編集を終了すると元の表示レイヤーに戻る。
 
@@ -70,13 +70,13 @@ Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMP
 
 JSONを `generated/keyboard-shape.json` に置き、`mise run calibrate:validate` で形式と配置を確認する。編集した筐体をローカルで生成するには `mise run env` と `mise run cad:env` を済ませ、下の統合CAD生成コマンドに `--input generated/keyboard-shape.json` を追加する。
 
-GitHubで筐体を生成する場合はJSONを対象ブランチにコミットし、[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の Run workflow でそのブランチと `shape`（リポジトリ内パス）を指定する。空欄なら十字キー統合案。`shape` 指定時は基準配置用の生成経路で、十字キーの機構は含めず、Web版を更新しない。編集した十字キー統合案の生成は下のローカルコマンドを使う。統合CADは左右・40mm球・外周余白（側壁厚＋PCB組立余裕より大きい値）を必要とする。
+GitHubで筐体を生成する場合はJSONを対象ブランチにコミットし、[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の Run workflow でそのブランチと `shape`（リポジトリ内パス）を指定する。空欄なら標準設計。パス指定時も十字キーと単3電池ケースを含む同じ生成処理を使い、Web版は更新しない。統合CADは左右・40mm球・外周余白（側壁厚＋PCB組立余裕より大きい値）を必要とする。
 
 成果物 `c4-editors` は展開して `python3 -m http.server --bind 127.0.0.1 8000` で配信し、http://localhost:8000 を開く。ローカルで初めて作る場合は `mise run cad:c4-dpad` と `mise run pages` を実行し、`generated/pages/` を同じ方法で配信する。CAD・Pagesともに出力先が空でない場合は、別の生成回が混ざらないよう処理を止める。再生成時は新しい出力先を選び、Pagesの入力にそのCAD一式を指定する。設計定義を変更したらCADから生成し直す。公開更新後にCADやファイルを取得できなくなったときは、JSONを保存してページを再読み込みする。
 
 ```sh
 KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh \
-  python -m scripts.c4_integration --dpad --output generated/c4-next
+  python -m scripts.c4_integration --output generated/c4-next
 sh scripts/run-container.sh python -m scripts.pages \
   --integration generated/c4-next --output generated/pages-next
 ```

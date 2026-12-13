@@ -35,7 +35,7 @@ mise run pages
 
 ## 設計データ
 
-- [keyboard-shape.json](design/keyboard-shape.json): 基準の配置・寸法・電子部品位置。[統合案](docs/c4-dpad.md)では十字キーとBMPの配置を変更
+- [keyboard-shape.json](design/keyboard-shape.json): [組立候補](docs/c4-dpad.md)の配置・寸法・電子部品位置。エディターとCADで共用
 - [case.yaml](design/case.yaml): 筐体・プレート・締結・造形条件
 - [electronics.yaml](design/electronics.yaml): 電子部品の収容寸法
 - [orbit40-test.yaml](design/orbit40-test.yaml): 球支持・センサー

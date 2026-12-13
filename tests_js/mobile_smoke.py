@@ -106,12 +106,12 @@ try {
  angleInput.focus();angleInput.value="15";angleInput.dispatchEvent(new Event("input"));
  focusButton(apply);
  apply.click();check(part("L_DPAD").angle===15,"apply D-pad angle");
- const trial=$("left-bmp-preview");
- trial.scrollIntoView({block:"center"});trial.click();
+ $("electronics-visible").click();$("fit").click();
+ $("stage").scrollIntoView({block:"nearest"});
  const frame=canvas.getBoundingClientRect();
- check(frame.top>=-1&&frame.bottom<=innerHeight+1,"preview visible after applying layout");
- for(const kind of ["left_controller","controller"]){
-   const bmp=drawing.querySelector('[data-electronic="'+kind+'"]').getBoundingClientRect();
+ check(frame.top>=-1&&frame.bottom<=innerHeight+1,"preview visible after fit");
+ for(const side of ["left","right"]){
+   const bmp=drawing.querySelector('[data-electronic="controller"][data-side="'+side+'"]').getBoundingClientRect();
    check(bmp.left>=frame.left&&bmp.right<=frame.right,"both BMPs fit in preview");
  }
  document.body.dataset.smoke="PASS";
