@@ -64,6 +64,10 @@ def _stage(integration, output):
                 continue
             filename = f"c4-{side}-{key}.stl"
             meshes[side][key] = {"url": publish(filename), "color": colors[index]}
+    if report.get("dpad"):
+        for key, color in (("dpad-cap", "#ff9a00"), ("dpad-face", "#ffbc55"), ("dpad-actuator", "#ab82fa"), ("ref-membrane", "#60bd90")):
+            filename = f"c4-left-{key}.stl"
+            meshes["left"][key] = {"url": publish(filename), "color": color}
     downloads = {
         "B2 嵌合試験片 上面 STL": publish("c4-latch-coupon-b2-upper-roof-down.stl"),
         "B2 嵌合試験片 底板 STL": publish("c4-latch-coupon-b2-bottom.stl"),
@@ -71,7 +75,8 @@ def _stage(integration, output):
         "登録設計JSON": design,
         "登録検証結果": publish("integration-report.json"),
     }
-    editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle(), downloads)
+    editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle(), downloads,
+           latch_pocket_y=report["mechanical_trial"]["latch_pocket_y_mm"], integrated_dpad=bool(report.get("dpad")))
     # Old public bookmarks lead to the same application, not a second editor.
     for filename, view in (("shape.html", "3d"), ("cad.html", "cad")):
         target = "./?view="+view

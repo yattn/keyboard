@@ -35,6 +35,24 @@ def settings(design):
     return s
 
 
+def volume_intersection(a, b):
+    # A broad-phase bound only rejects disjoint shapes. The overlap volume
+    # still uses the exact solid boolean; this bound does not size any part.
+    aa, bb = a.bounding_box(optimal=False), b.bounding_box(optimal=False)
+    if any(getattr(aa.max, k) <= getattr(bb.min, k) + 1e-7 or
+           getattr(bb.max, k) <= getattr(aa.min, k) + 1e-7 for k in ('X', 'Y', 'Z')):
+        return 0.0
+    intersection = a & b
+    if intersection is None:
+        return 0.0
+    return sum(v.volume for v in intersection) if isinstance(intersection,list) else intersection.volume
+
+
+def empty(a, b, reason):
+    if volume_intersection(a, b) > 1e-6:
+        raise ValueError(reason)
+
+
 def check_solid(shape, expected, s):
     if len(shape.solids()) != 1 or not shape.is_valid or not shape.is_manifold:
         raise ValueError("expected one valid manifold solid")

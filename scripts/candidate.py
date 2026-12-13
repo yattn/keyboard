@@ -8,7 +8,7 @@ from math import hypot
 from pathlib import Path
 import re
 
-from scripts.layout import ROOT, Part, number, overlaps, power_switch_support, read_yaml
+from scripts.layout import ROOT, Part, dpad_face_outline, dpad_projection, number, overlaps, power_switch_support, read_yaml
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
@@ -241,7 +241,8 @@ def engine_bundle():
     return path
 
 
-def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None):
+def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None,
+           *, latch_pocket_y=None, integrated_dpad=False):
     default = default_shape(design) if shape is None else normalize_shape(shape, design)
     cat = catalog(design)
     case = read_yaml(design / "case.yaml")
@@ -249,12 +250,15 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     electrical = read_yaml(design / "electronics.yaml")
     recess = case["mechanical_trial"]["lid_recess_margin_mm"]
     dpad = read_yaml(design / "dpad-test.yaml")
+    if not integrated_dpad:
+        dpad["cap_diameter_mm"] = dpad["reference_cap_diameter_mm"]
+        dpad["surface_envelope_mm"] = dpad["footprint_diameter_mm"]
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "outer_corner_radius": case["mechanical_trial"]["outer_corner_radius_mm"],
-                       "latch_pocket_y": case["mechanical_trial"]["latch_pocket_y_mm"],
+                       "latch_pocket_y": case["mechanical_trial"]["latch_pocket_y_mm"] if latch_pocket_y is None else latch_pocket_y,
                        "latch_pocket_width": case["mechanical_trial"]["latch_pocket_width_mm"],
                        "minimum_latch_wall": case["mechanical_trial"]["latch_pocket_depth_mm"]+case["prototype_plate"]["min_web_mm"],
                        "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
@@ -263,14 +267,18 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
                        "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
                        "battery_lid_recess": recess,
-                       "orbit": orbit, "dpad": {k: dpad[k] for k in ("cap_diameter_mm", "cap_protrusion_mm")},
+                       "orbit": orbit, "dpad": {"cap_diameter_mm": dpad["cap_diameter_mm"],
+                                                "surface_envelope_mm": dpad["surface_envelope_mm"],
+                                                "cap_protrusion_mm": dpad_projection(dpad),
+                                                "face_thickness_mm": dpad["face_thickness_mm"],
+                                                "face_outline": dpad_face_outline(dpad)},
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": default["electronics"],
                        "electronics_spec": electrical["c4_placement"],
                        "left_bmp_preview": json.loads((design / "left-bmp-preview.json").read_text(encoding="utf-8")),
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
-                       "cad_downloads": cad_downloads,
+                       "cad_downloads": cad_downloads, "integrated_dpad": integrated_dpad,
                        "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"

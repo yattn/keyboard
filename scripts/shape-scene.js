@@ -172,7 +172,9 @@ const ShapeView = (() => {
     const d = model.dpad, r=d.cap_diameter_mm/2;
     const g=new T.Group();
     g.position.set(part.x,model.d.height,part.y);g.rotation.y=-S.radians(part.angle);
-    g.add(extrude(S.circle(0,0,r),d.cap_protrusion_mm,0,mat.dpad));
+    const base=d.cap_protrusion_mm-d.face_thickness_mm;
+    g.add(extrude(S.circle(0,0,r),base,0,mat.dpad));
+    g.add(extrude(d.face_outline,d.face_thickness_mm,base,mat.dpad));
     group.add(g);
   }
 

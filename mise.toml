@@ -55,6 +55,10 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh py
 description = "C4の機構試作CADを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"
 
+[tasks."cad:c4-dpad"]
+description = "十字キーを組み込んだC4の無通電CAD候補を生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration --dpad --output generated/c4-dpad"
+
 [tasks.pages]
 description = "生成済みのC4 CADと統合エディターをGitHub Pagesと同じ構成にまとめる"
 run = "sh scripts/run-container.sh python -m scripts.pages"

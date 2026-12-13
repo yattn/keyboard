@@ -70,8 +70,8 @@ jobs:
           from tests_cad.check_c4_stls import check
           root = Path("generated/cad")
           for stem in (
-              "dpad-trial/dpad-upper", "dpad-trial/dpad-base",
-              "dpad-trial/dpad-cap", "dpad-trial/dpad-actuator",
+              "dpad-trial/dpad-upper", "dpad-trial/dpad-base", "dpad-trial/dpad-cap",
+              "dpad-trial/dpad-face", "dpad-trial/dpad-actuator",
               "aa-hatch-trial/aa-hatch-frame", "aa-hatch-trial/aa-hatch-lid",
           ):
               check(root/f"{stem}.stl")
@@ -155,6 +155,27 @@ jobs:
           python3 tests_cad/check_c4_stls.py generated/edited-c4
           sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --output generated/edited-pages
           python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4 generated/pages
+      - name: Generate integrated D-pad candidate
+        if: inputs.shape == ''
+        run: |
+          export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
+          sh scripts/run-container.sh python -m scripts.c4_integration --dpad --output generated/c4-dpad
+          for part in c4-left-{dpad-cap,dpad-face,dpad-actuator,ref-membrane}; do
+            test -s "generated/c4-dpad/$part.stl"
+            test -s "generated/c4-dpad/$part.step"
+          done
+          python3 tests_cad/check_c4_stls.py generated/c4-dpad
+          sh scripts/run-container.sh python -m scripts.pages --integration generated/c4-dpad --output generated/c4-dpad-editor
+          python3 tests_js/c4_pages_smoke.py generated/c4-dpad-editor generated/c4-dpad
+      - name: Upload integrated D-pad candidate
+        if: inputs.shape == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: c4-dpad-candidate
+          path: |
+            generated/c4-dpad/
+            generated/c4-dpad-editor/
+          if-no-files-found: error
       - name: Upload editor and CAD preview
         uses: actions/upload-artifact@v4
         with:

@@ -152,3 +152,15 @@ test("USB overlap is a posture warning, not a manufacturing dimension",()=>{
  model.halves[1].dx=30;
  assert.equal(S.postureWarnings(model,[access]).length,0);
 });
+
+test("integrated D-pad draft does not replace the standard draft",()=>{
+ const mem=storage(),standard=P.create(boot,mem),s=standard.open().draft;
+ s.dimensions.height=22;standard.save(s);
+ const b={...boot,integrated_dpad:true},trial=P.create(b,mem),t=trial.open().draft;
+ assert.notEqual(trial.key,standard.key);
+ assert.equal(t.dimensions.height,c.dimensions.height);
+ t.dimensions.height=21;trial.save(t);
+ assert.deepEqual(P.create(boot,mem).open().draft,s);
+ assert.deepEqual(P.create(b,mem).open().draft,t);
+ assert.deepEqual(P.create(boot,mem).read(t),t);
+});
