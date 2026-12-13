@@ -57,7 +57,7 @@ const cases = [
     "expanded battery inside print bed",
     {},
     {
-      "x": -60
+      "x": -56
     },
     true
   ],
@@ -65,7 +65,7 @@ const cases = [
     "expanded battery near print edge",
     {},
     {
-      "x": -61
+      "x": -57
     },
     true
   ],
@@ -73,7 +73,7 @@ const cases = [
     "outside boundary",
     {},
     {
-      "x": -65
+      "x": -58
     },
     false
   ],
@@ -161,6 +161,8 @@ for (const [name, edit, draftValid, cadValid] of [
   ["missing part", s => s.candidate.parts.pop(), false, false],
   ["wrong ball diameter", s => s.candidate.parts.find(p=>p.kind==="ball").diameter=34, false, false],
   ["broken mirror", s => s.candidate.parts[0].y+=.1, false, false],
+  ["wrong right PALM", s=>Object.assign(s.candidate.parts.find(k=>k.id==="R_PALM"),{cap:"1.5U",width:27.525}), false, false],
+  ["shifted right PALM alone", s=>s.candidate.parts.find(k=>k.id==="R_PALM").x-=.25, false, false],
   ["wrong keycap type", s => {const p=s.candidate.parts.find(p=>p.cap==="1U");p.cap=["1U"];}, false, false],
   ["invalid row", s => s.candidate.parts[0].row=99, false, false],
   ["unequal margins", s => Object.assign(s.dimensions,{side:s.dimensions.margin,front:s.dimensions.margin+1,back:s.dimensions.margin}), false, false],

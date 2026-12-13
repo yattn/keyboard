@@ -6,6 +6,7 @@ const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
 function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
   const base=boot.initial, baseKey="keyboard-project-v1:"+base.revision;
   const key=boot.integrated_dpad?baseKey+":c4-dpad":baseKey;
+  const oldKey=k=>k.replace(base.revision,boot.previous_revision);
   function shape(candidate, dimensions, electronics, manual={}) {
     const result={version:1,candidate,dimensions,electronics:S.electronicsPlacement(electronics)};
     const outlines=S.manualOutlines(manual);
@@ -16,14 +17,24 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
   function read(raw) {
     if(raw?.version!==1||Object.keys(raw).some(k=>!["version","candidate","dimensions","electronics","outlines"].includes(k)))
       throw Error("現行の keyboard-shape.json を使用してください");
-    const candidate=M.shapeCheck(raw.candidate,base,boot.catalog,boot.mirror_axis);
-    return shape(M.clone(candidate),S.dimensions(raw.dimensions),raw.electronics,raw.outlines);
+    const candidate=structuredClone(raw.candidate);
+    if(boot.previous_revision&&candidate.revision===boot.previous_revision){
+      const right=candidate.parts.find(p=>p.id==="R_PALM");
+      const left=base.parts.find(p=>p.id==="L_PALM"),current=base.parts.find(p=>p.id==="R_PALM");
+      const fields=["cap","width","height"];
+      if(!right||fields.some(k=>right[k]!==left[k]))throw Error("旧PALMの寸法が不正です");
+      for(const k of fields)right[k]=current[k];
+      candidate.revision=base.revision;
+    }
+    M.shapeCheck(candidate,base,boot.catalog,boot.mirror_axis);
+    return shape(candidate,S.dimensions(raw.dimensions),raw.electronics,raw.outlines);
   }
   let seen=null, blocked=false;
   function open() {
     try {
       seen=storage.getItem(key);
-      return {draft:seen===null?M.clone(defaults):read(JSON.parse(seen).draft)};
+      const raw=seen??storage.getItem(oldKey(key));
+      return {draft:raw===null?M.clone(defaults):read(JSON.parse(raw).draft)};
     } catch(error) {
       blocked=true;
       return {draft:M.clone(defaults),notice:"ブラウザ保存を利用できません。元のデータは変更していません。JSON保存を使用してください。"};
@@ -42,7 +53,7 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
   function previousDraft() {
     if(key===baseKey)return null;
     try {
-      const raw=storage.getItem(baseKey);
+      const raw=storage.getItem(baseKey)??storage.getItem(oldKey(baseKey));
       return raw===null?null:read(JSON.parse(raw).draft);
     } catch { return null; }
   }

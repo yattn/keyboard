@@ -3,7 +3,8 @@ const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
 const c=require("../design/keyboard-shape.json");
 const boot={mirror_axis:95.25,initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
-  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]}}};
+  previous_revision:"req-038-dpad-placement-v1",
+  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18],"2.25U":[41.8125,18]}}};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("current draft survives reload; unrelated data and newer edits are preserved",()=>{
  const mem=storage(),a=P.create(boot,mem),b=P.create(boot,mem);
@@ -34,6 +35,24 @@ test("the public D-pad registration can export but never replace an earlier draf
  assert.equal(mem.getItem(previous.key),"broken");
 });
 
+test("HW-004: previous files and both browser drafts retain edits, not the old right cap",()=>{
+ const mem=storage(),old=structuredClone(c),next=structuredClone(c);
+ old.candidate.revision=boot.previous_revision;
+ const right=old.candidate.parts.find(p=>p.id==="R_PALM");
+ Object.assign(right,{cap:"1.5U",width:27.525});
+ for(const integrated_dpad of [false,true]){
+  const editor=P.create({...boot,integrated_dpad},mem),key="keyboard-project-v1:"+boot.previous_revision+(integrated_dpad?":c4-dpad":"");
+  old.dimensions.height=next.dimensions.height=integrated_dpad?22:23;
+  const stored=JSON.stringify({draft:old});mem.setItem(key,stored);
+  if(integrated_dpad)assert.equal(editor.previousDraft().dimensions.height,23);
+  assert.deepEqual(editor.open().draft,next);
+  assert.deepEqual(editor.read(old),next);
+  assert.equal(JSON.stringify({draft:old}),stored);
+  editor.save(next);assert.equal(mem.getItem(key),stored);
+  assert.equal(JSON.parse(mem.getItem(editor.key)).draft.candidate.revision,c.candidate.revision);
+ }
+ right.width++;assert.throws(()=>P.create(boot,mem).read(old),/PALM/);
+});
 test("current shape only, independent of the registered layout",()=>{
  const edited=structuredClone(c);
  edited.candidate.parts.find(p=>p.kind==="dpad").x++;

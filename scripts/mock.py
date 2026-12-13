@@ -13,7 +13,7 @@ from shapely.geometry import box, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-from scripts.candidate import default_shape, normalize_shape, validate_shape, electronics_placement, manual_outlines
+from scripts.candidate import default_shape, read_shape, normalize_shape, validate_shape, electronics_placement, manual_outlines
 from scripts.case_outline import case_plan, mirror
 from scripts.layout import ROOT, read_yaml
 
@@ -204,7 +204,7 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--profile", choices=SHELL_WALL, default="standard")
     args = parser.parse_args()
-    data = json.loads(args.input.read_text(encoding="utf-8")) if args.input else default_shape(ROOT/"design")
+    data = read_shape(args.input, ROOT/"design") if args.input else default_shape(ROOT/"design")
     out = args.output or ROOT / "generated" / ("print-mock" if args.profile == "standard" else "print-mock-fast")
     generate(data, out, args.profile)
 

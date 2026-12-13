@@ -5,7 +5,7 @@ const boot=JSON.parse($("design-data").textContent),base=boot.initial,cat=boot.c
 const ns="http://www.w3.org/2000/svg";
 const colors={key:"#9298a4",thumb:"var(--thumb)",palm:"var(--palm)",ball:"var(--ball)",dpad:"#ff9a00"};
 const fills={key:"#363940",thumb:"#402758",palm:"#163d2c",ball:"#0d4b72",dpad:"#674000"};
-const kindNames={key:"メインキー",thumb:"親指キー",palm:"PALM",dpad:"十字キー"};
+const kindNames={key:"メインキー",thumb:"親指キー",dpad:"十字キー"};
 const project=ShapeState.create(boot),storageKey=project.key;
 const loaded=project.open();
 let dimensions=loaded.draft.dimensions,electronics=loaded.draft.electronics,manual=loaded.draft.outlines??{};
@@ -153,7 +153,7 @@ function drawPart(root,p,{bad=false,chosen=false}={}){
   element("rect",{...common,x:-p.width/2,y:-p.height/2,width:p.width,height:p.height,rx:1.1},g);
   if(M.keys(p))element("rect",{x:-boot.switch_cutout/2,y:-boot.switch_cutout/2,width:boot.switch_cutout,height:boot.switch_cutout,fill:"none",stroke:"#626771","stroke-width":.2,"pointer-events":"none"},g);
  }
- element("text",{class:"part-label",y:1,fill:"#eee","font-size":p.kind==="ball"?3.6:2.7,"text-anchor":"middle"},g).textContent=p.kind==="ball"?"Ø"+p.diameter:p.kind==="dpad"?"":p.id;
+ element("text",{class:"part-label",y:1,fill:"#eee","font-size":p.kind==="ball"?3.6:2.7,"text-anchor":"middle"},g).textContent=p.kind==="ball"?"Ø"+p.diameter:p.kind==="dpad"?"":p.kind==="palm"?p.id+" "+p.cap:p.id;
  if(chosen&&p.kind!=="ball"&&p.id===active){
   element("path",{d:"M0 "+(-p.height/2)+" v-5",stroke:"var(--accent)","stroke-width":.5},g);
   const h=element("circle",{cx:0,cy:-p.height/2-5,r:2.2,fill:"var(--accent)",class:"handle"},g);h.dataset.rotate=p.id;
@@ -219,7 +219,7 @@ function render(){
  trimSelection();const bad=draw();const list=$("parts");list.replaceChildren();
  for(const p of data.parts){
   const button=document.createElement("button");
-  button.textContent=p.id+" · "+(p.kind==="ball"?"Ø"+p.diameter:kindNames[p.kind])+(p.pair?" ↔":"");
+  button.textContent=p.id+" · "+(p.kind==="ball"?"Ø"+p.diameter:p.kind==="palm"?p.cap:kindNames[p.kind])+(p.pair?" ↔":"");
   button.style.setProperty("--part-color",colors[p.kind]);
   button.disabled=!visiblePart(p);button.setAttribute("aria-pressed",String(selected.has(p.id)));
   button.classList.toggle("bad",bad.has(p.id));

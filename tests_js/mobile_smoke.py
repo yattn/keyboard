@@ -83,7 +83,7 @@ try {
  $("fitRight").click();tap("R_BALL");check(act().id==="R_BALL","right focus and ball selection");
  check(!document.querySelector('[data-prop="diameter"]')&&!document.querySelector('[data-prop="width"]').disabled,"fixed ball, envelope enabled");
  check(getComputedStyle(document.querySelector('[data-prop="angle"]').closest("label")).display==="none","irrelevant props hidden");
- check(snapshot().dimensions.height===boot.default_dimensions.height&&data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"),"shape settings retained");
+ check(snapshot().dimensions.height===boot.default_dimensions.height&&part("L_PALM").cap==="1.5U"&&part("R_PALM").cap==="2.25U","shape settings retained");
  $("fitRight").click();$("touchEdit").click();$("electronics-visible").click();$("electronics-turn").click();
  const battery=structuredClone(electronics.battery),target=drawing.querySelector('[data-electronic="battery"][data-side="right"]');
  const projected=(dx,dy)=>{const [x,y]=worldPoint("right",battery.x+dx,battery.y+dy);

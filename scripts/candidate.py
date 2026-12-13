@@ -11,6 +11,7 @@ import re
 from scripts.layout import (ROOT, Part, aa_pcb_notch, dpad_face_outline, dpad_projection,
                             number, overlaps, power_switch_support, read_yaml)
 
+PREVIOUS_REVISION = "req-038-dpad-placement-v1"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
           "pair", "row", "column", "cap", "diameter"}
@@ -85,8 +86,8 @@ def validate_candidate(data, design):
         if original is None or any(item[k] != original[k] for k in ("side", "kind", "pair", "row", "column")):
             raise ValueError("invalid fixed layout")
         if kind in ("key", "thumb", "palm"):
-            if kind == "palm" and item["cap"] != "1.5U":
-                raise ValueError("PALM requires a standard 1.5U keycap")
+            if kind == "palm" and item["cap"] != original["cap"]:
+                raise ValueError(f"{side} PALM requires a standard {original['cap']} keycap")
             if not isinstance(item["cap"], str) or cat["keycaps"].get(item["cap"]) != [item["width"], item["height"]]:
                 raise ValueError("keycap must use catalog dimensions")
         elif item["cap"] is not None:
@@ -131,7 +132,8 @@ def validate_candidate(data, design):
             q = by_pair[p["pair"]]
             if (abs(p["x"]+q["x"]-axis) > .0001 or abs(p["y"]-q["y"]) > .0001
                     or abs((p["angle"]+q["angle"]+180) % 360-180) > .0001
-                    or any(p[k] != q[k] for k in ("kind", "row", "column", "cap", "width", "height"))):
+                    or any(p[k] != q[k] for k in ("kind", "row", "column", "height"))
+                    or p["kind"] != "palm" and p["cap"] != q["cap"]):
                 raise ValueError("invalid mirrored layout")
     if not column_stagger(raw):
         raise ValueError("main keys must form three ordered rows and six staggered columns")
@@ -146,9 +148,27 @@ def validate_candidate(data, design):
     return parts, diameter
 
 
-def load_candidate(path, design):
+def read_shape(path, design):
+    """Upgrade only the previous fixed PALM pair, never a current invalid edit."""
     data = json.loads(path.read_text(encoding="utf-8"))
-    return validate_shape(data, design)
+    candidate = data.get("candidate") if isinstance(data, dict) else None
+    if isinstance(candidate, dict) and candidate.get("revision") == PREVIOUS_REVISION:
+        current = default_shape(design)["candidate"]
+        palms = {p["id"]: p for p in current["parts"] if p["kind"] == "palm"}
+        parts = candidate.get("parts")
+        if not isinstance(parts, list):
+            raise ValueError("invalid previous layout")
+        right = next((p for p in parts if isinstance(p, dict) and p.get("id") == "R_PALM"), None)
+        fields = ("cap", "width", "height")
+        if not right or any(right.get(k) != palms["L_PALM"][k] for k in fields):
+            raise ValueError("invalid previous PALM dimensions")
+        right.update({k: palms["R_PALM"][k] for k in fields})
+        candidate["revision"] = current["revision"]
+    return data
+
+
+def load_candidate(path, design):
+    return validate_shape(read_shape(path, design), design)
 
 
 def electronics_placement(data):
@@ -261,6 +281,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
         dpad["cap_diameter_mm"] = dpad["reference_cap_diameter_mm"]
         dpad["surface_envelope_mm"] = dpad["footprint_diameter_mm"]
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
+                       "previous_revision": PREVIOUS_REVISION,
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],

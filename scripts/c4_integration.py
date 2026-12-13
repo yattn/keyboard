@@ -10,7 +10,7 @@ from pathlib import Path
 from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
 from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank
-from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
+from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, dpad_projection, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import coupon, fasten, removal_poses
@@ -684,7 +684,7 @@ def main():
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.input:
-        data = json.loads(args.input.read_text(encoding="utf-8"))
+        data = read_shape(args.input, ROOT/"design")
     else:
         data = proposed_shape(ROOT/"design") if args.dpad else default_shape(ROOT/"design")
     output = args.output or ROOT/"generated"/("c4-dpad" if args.dpad else "c4-integration")

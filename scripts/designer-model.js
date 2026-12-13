@@ -62,8 +62,8 @@ function sync(parts,ids,axis,activeSide) {
   for(const p of parts.filter(p=>set.has(p.id))){
     const q=counterpart(parts,p);
     if(!q||set.has(q.id)&&p.side!==activeSide)continue;
-    Object.assign(q,{x:round(axis-p.x),y:p.y,angle:angle(-p.angle),width:p.width,height:p.height,
-      cap:p.cap});
+    Object.assign(q,{x:round(axis-p.x),y:p.y,angle:angle(-p.angle)});
+    if(p.kind!=="palm")Object.assign(q,{width:p.width,height:p.height,cap:p.cap});
   }
 }
 function move(parts,ids,dx,dy) {
@@ -117,7 +117,7 @@ function shapeCheck(data,base,cat,axis){
     ids.add(p.id);
     const original=standard.get(p.id);
     if(!original||["side","kind","pair","row","column"].some(k=>p[k]!==original[k]))throw Error("固定配列に反しています");
-    if(p.kind==="palm"&&p.cap!=="1.5U")throw Error("PALMは既製1.5Uキーキャップを使用");
+    if(p.kind==="palm"&&p.cap!==original.cap)throw Error(p.id+"は"+original.cap+"固定です");
     if(keys(p)){const dims=typeof p.cap==="string"&&cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
     else if(p.cap!==null)throw Error("不正なキーサイズ");
     if(p.kind==="ball"){
@@ -138,7 +138,7 @@ function shapeCheck(data,base,cat,axis){
   for(const p of data.parts.filter(p=>p.side==="left"&&p.pair)){
     const q=counterpart(data.parts,p);
     if(!q||Math.abs(p.x+q.x-axis)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||
-      ["kind","row","column","cap","width","height"].some(k=>p[k]!==q[k]))throw Error("左右鏡映に反しています");
+      ["kind","row","column","height"].some(k=>p[k]!==q[k])||p.kind!=="palm"&&p.cap!==q.cap)throw Error("左右鏡映に反しています");
   }
   if(!columnStagger(data.parts))throw Error("メインキーは3行×6列のカラムスタッガード配列にしてください");
   const ball=data.parts.find(p=>p.kind==="ball");

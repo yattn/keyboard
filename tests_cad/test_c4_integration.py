@@ -216,12 +216,12 @@ class C4IntegrationTests(unittest.TestCase):
         bore = Pos(dp["x"], -dp["y"], h/2)*Cylinder(dd["opening_diameter_mm"]/2, h)
         for part in ("upper", "fit-board"):
             self.assertGreater(volume_intersection(bore, shapes[f"c4-left-{part}"]), 0)
-        # Both PALM references use the normal keycap envelope at common key height.
-        for side in ("left", "right"):
-            p = next(p for p in default_shape(ROOT/"design")["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")
+        # HW-004: verify the separate PALM envelopes at the common key height.
+        for side, width in (("left", 27.525), ("right", 41.8125)):
+            p = next(p for p in data["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")
             caps = shapes[f"c4-{side}-ref-caps"].solids()
             cap = next(c for c in caps if abs(c.center().X-p["x"]) < 1e-6 and abs(c.center().Y+p["y"]) < 1e-6)
-            self.assertAlmostEqual(cap.bounding_box().size.X, 27.525)
+            self.assertAlmostEqual(cap.bounding_box().size.X, width)
             self.assertAlmostEqual(cap.bounding_box().size.Y, 18)
             self.assertAlmostEqual(cap.bounding_box().max.Z, h+dims["key"])
         self.assertLessEqual(shapes["c4-right-bottom"].bounding_box().max.Z, h-.5+1e-6)

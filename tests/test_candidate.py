@@ -99,8 +99,9 @@ class CandidateTests(unittest.TestCase):
         self.assertGreater(d["height"] + d["exposure"] - diameter, 0)
         self.assertEqual(raw["candidate"]["revision"], revision(self.design))
         palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
-        self.assertEqual([(p["width"], p["height"]) for p in palms], [(27.525, 18)]*2)
-        self.assertTrue(all(p["cap"] == "1.5U" for p in palms))
+        self.assertEqual([(p["id"], p["cap"], p["width"], p["height"], p["x"], p["y"], p["angle"])
+                          for p in palms], [("L_PALM", "1.5U", 27.525, 18, 8, 83.5, 0),
+                                             ("R_PALM", "2.25U", 41.8125, 18, 87.25, 83.5, 0)])
 
     def test_design_directory_supplies_json(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -116,12 +117,36 @@ class CandidateTests(unittest.TestCase):
             editor(design, html)
             self.assertIn('"name": "alternate"', html.read_text())
 
-    def test_palm_requires_15u(self):
+    def test_only_palm_cap_width_can_differ(self):
+        for ident, change, reason in (("L_PALM", dict(cap="2.25U", width=41.8125), "1.5U"),
+                                      ("R_PALM", dict(cap="1.5U", width=27.525), "2.25U"),
+                                      ("R_PALM", dict(width=40), "catalog"),
+                                      ("R_PALM", dict(x=87), "mirrored"),
+                                      ("R_PALM", dict(angle=1), "mirrored")):
+            with self.subTest(ident=ident, change=change):
+                data = default_shape(self.design)
+                next(p for p in data["candidate"]["parts"] if p["id"] == ident).update(change)
+                with self.assertRaisesRegex(ValueError, reason):
+                    validate_shape(data, self.design)
+
+    def test_previous_shape_keeps_adjustments_and_only_upgrades_right_palm(self):
         current = default_shape(self.design)
-        palm = next(p for p in current["candidate"]["parts"] if p["kind"] == "palm")
-        palm.update(cap="1U", width=18, height=18)
-        with self.assertRaisesRegex(ValueError, "1.5U"):
-            validate_shape(current, self.design)
+        for p in current["candidate"]["parts"]:
+            if p["kind"] == "palm":
+                p["y"] += 1
+        old = copy.deepcopy(current)
+        old["candidate"]["revision"] = "req-038-dpad-placement-v1"
+        right = next(p for p in old["candidate"]["parts"] if p["id"] == "R_PALM")
+        right.update(cap="1.5U", width=27.525)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"saved.json"
+            path.write_text(json.dumps(old))
+            self.assertEqual(load_candidate(path, self.design), validate_shape(current, self.design))
+            self.assertEqual(json.loads(path.read_text()), old)
+            right["width"] += 1
+            path.write_text(json.dumps(old))
+            with self.assertRaisesRegex(ValueError, "PALM"):
+                load_candidate(path, self.design)
 
     def test_electronics_placement(self):
         data = default_shape(self.design)

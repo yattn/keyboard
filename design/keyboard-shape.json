@@ -2,7 +2,7 @@
   "version": 1,
   "candidate": {
     "version": 2,
-    "revision": "req-038-dpad-placement-v1",
+    "revision": "hw-004-palm-v1",
     "name": "キーボード設計",
     "parts": [
       {
@@ -641,13 +641,13 @@
         "kind": "palm",
         "x": 87.25,
         "y": 83.5,
-        "width": 27.525,
+        "width": 41.8125,
         "height": 18,
         "angle": 0,
         "pair": "_PALM",
         "row": null,
         "column": null,
-        "cap": "1.5U",
+        "cap": "2.25U",
         "diameter": null
       },
       {
