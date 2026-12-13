@@ -241,7 +241,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
         <p class="hint">十字キーと左BMPの配置を変更し、自動保存します。必要なら先にJSON保存してください。直前の案には「元に戻す」で戻れます。</p>
         <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集（内部表示）</label>
         <div id="electronics-fields" class="stack" hidden>
-          <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost（右）</option><option value="left_controller" hidden>BMP Boost（左）</option><option value="battery">単3電池（右）</option></select></label>
+          <label class="field">部品 <select id="electronics-kind"><option value="controller">右BMP Boost</option><option value="left_controller" hidden>左BMP Boost</option><option value="battery">右単3電池</option></select></label>
           <label class="check"><input id="electronics-turn" type="checkbox">ドラッグで回転</label>
           <div id="electronics-numbers" class="stack"></div>
           <button id="electronics-reset" type="button">電子部品を登録時の配置に戻す</button>
