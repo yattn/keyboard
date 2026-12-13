@@ -8,6 +8,7 @@ from scripts import dpad_trial
 from scripts.candidate import default_shape
 from scripts.enclosure import cylinder
 from scripts.plate import empty
+from scripts.layout import dpad_projection
 
 
 def proposed_shape(design):
@@ -27,7 +28,7 @@ class MountedDpad:
         self.z = h-self.parts["upper"].bounding_box().max.Z
         self.seat = Pos(dp.x, -dp.y, self.z)*Rot(Z=-dp.angle)
         self.h, self.floor = h, floor
-        self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "actuator")}
+        self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "face", "actuator")}
         gauge = d["gauge_diameter_mm"]/2
         self.membrane = self.seat*cylinder(gauge, 0, self.feet_z)
         # Leave a full landing under all four guide corners, including the bed-facing side.
@@ -64,7 +65,10 @@ class MountedDpad:
     def check(self, upper, bottom, board, references, removal):
         dp, d = self.dp, self.d
         cap, arm = self.rocker["cap"], self.rocker["actuator"]
+        face = self.rocker["face"]
         empty(cap, arm, "D-pad peg meets actuator")
+        empty(cap, face, "D-pad face peg meets disk")
+        empty(face, arm, "D-pad face meets actuator")
         # The downward projection of the cross (including the square socket) also
         # covers the smaller feet. Leave the disk in the bearing during removal.
         face = max((f for f in arm.faces() if f.normal_at().Z > 1-1e-7), key=lambda f: f.area)
@@ -78,7 +82,7 @@ class MountedDpad:
         # The rubber envelope describes neutral height only; it is deliberately
         # not a rigid obstacle for the pressed poses.
         fixed = (upper, bottom, board, removal, *references.values())
-        for part in (*fixed, cap, arm):
+        for part in (*fixed, cap, face, arm):
             empty(self.membrane, part, "D-pad membrane overlaps at rest")
         # Check the common window once against every fixed part except the roof.
         # Each pose must then be wholly inside this volume and clear of the actual
@@ -89,7 +93,7 @@ class MountedDpad:
         motion = dpad_trial.check_motion(d, self.parts, self.feet, self.feet_z,
                                          self.pivot, (upper & travel,), self.seat, travel)
         return {**motion, "center_xy_mm": [dp.x, dp.y], "angle_deg": dp.angle,
-                "cap_diameter_mm": d["cap_diameter_mm"], "projection_mm": d["cap_protrusion_mm"],
+                "cap_diameter_mm": d["cap_diameter_mm"], "projection_mm": dpad_projection(d),
                 "opening_diameter_mm": d["opening_diameter_mm"], "board_window_mm": dp.width,
                 "contact_plane_z_mm": self.z, "pivot_z_mm": self.z+self.pivot,
                 "contact_centers_xy_mm": [[p.X, -p.Y] for p in

@@ -6,7 +6,7 @@ from build123d import Box, Pos, Rot
 from scripts.c4_dpad import MountedDpad, proposed_shape
 from scripts.candidate import default_shape, validate_shape
 from scripts.enclosure import cylinder
-from scripts.layout import ROOT, read_yaml
+from scripts.layout import ROOT, dpad_projection, read_yaml
 from scripts.plate import settings, volume_intersection
 
 
@@ -47,7 +47,7 @@ class MountedDpadTests(unittest.TestCase):
         self.assertAlmostEqual(pad.membrane.bounding_box().min.Z, pad.z)
         self.assertAlmostEqual(pad.rocker["actuator"].bounding_box().min.Z,
                                pad.membrane.bounding_box().max.Z)
-        self.assertAlmostEqual(pad.rocker["cap"].bounding_box().max.Z, self.h+self.d["cap_protrusion_mm"])
+        self.assertAlmostEqual(pad.rocker["face"].bounding_box().max.Z, self.h+dpad_projection(self.d))
         for fixed in (upper, bottom, board):
             for part in (*pad.rocker.values(), pad.membrane):
                 self.assertLess(volume_intersection(part, fixed), 1e-6)

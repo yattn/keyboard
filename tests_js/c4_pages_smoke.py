@@ -329,6 +329,7 @@ for (let i=0; i<100 && $("studio-canvas").hidden; i++)
 check(!$("studio-canvas").hidden, "candidate CAD loads");
 const loaded = name => studio.viewer.assembly.children.some(g=>g.children.some(m=>m.userData.cad===name));
 check(loaded("dpad-cap"), "actual D-pad cap mesh");
+check(loaded("dpad-face"), "actual D-pad face mesh");
 const capMesh=studio.viewer.assembly.children.flatMap(g=>g.children).find(m=>m.userData.cad==="dpad-cap");
 const size=new Shape3D.Box3().setFromObject(capMesh,true).getSize(new Shape3D.Vector3());
 check(Math.abs(size.x-boot.dpad.cap_diameter_mm)<.1, "2D/3D diameter equals actual CAD");

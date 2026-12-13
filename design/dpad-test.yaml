@@ -4,6 +4,15 @@ cap_diameter_mm: 29.6
 cap_protrusion_mm: 6
 cap_thickness_mm: 3.2
 
+# 表側の別体十字。既存円盤を削らず、追加層だけに角穴を設ける。
+face_socket_depth_mm: 2.4
+face_pin_length_mm: 2.0
+face_pin_offset_mm: 8.0
+face_thickness_mm: 1.2
+face_arm_width_mm: 10.0
+face_corner_radius_mm: 2.0
+face_edge_margin_mm: 0.4
+
 # 円盤の下半球を天板の開口縁で支え、首の下端に十字を突き当てる。
 opening_diameter_mm: 7.8
 neck_diameter_mm: 4.8

@@ -4,11 +4,11 @@ import json
 from math import cos, hypot, radians, sin, sqrt
 from pathlib import Path
 
-from build123d import Box, Compound, Pos, Rot, Sphere
+from build123d import Box, Compound, Face, Pos, Rot, Sphere, Wire, extrude
 
 from scripts.cad_output import fresh_output
 from scripts.enclosure import cylinder
-from scripts.layout import ROOT, number, read_yaml
+from scripts.layout import ROOT, dpad_face_outline, number, read_yaml
 from scripts.plate import check_solid, save, settings, volume_intersection
 
 
@@ -79,6 +79,25 @@ def geometry(data, s):
     cap += cylinder(neck, hi, pivot_z)
     cap += Pos(0, 0, (tip+hi)/2)*Box(peg, peg, hi-tip)
 
+    # Keep the complete original disk. Only the additional layer has sockets.
+    top = seat + d["cap_protrusion_mm"]
+    depth, pin = d["face_socket_depth_mm"], d["face_pin_length_mm"]
+    offset, face_t = d["face_pin_offset_mm"], d["face_thickness_mm"]
+    face_outline = dpad_face_outline(d)
+    if not (0 < pin < depth and socket/2 < offset
+            and hypot(offset+socket/2, socket/2) < disk-d["face_edge_margin_mm"]
+            and socket < d["face_arm_width_mm"]):
+        raise ValueError("invalid D-pad face pin dimensions")
+    layer = cylinder(disk, top, top+depth)
+    face = extrude(Face(Wire.make_polygon([(x, y, top+depth) for x, y in face_outline],
+                                          close=True)), amount=face_t, dir=(0, 0, 1))
+    for x in (-offset, offset):
+        layer -= Pos(x, 0, top+depth/2)*Box(socket, socket, depth+2)
+        face += Pos(x, 0, top+depth-pin/2)*Box(peg, peg, pin)
+    cap += layer
+    if volume_intersection(cap, face) > 1e-6:
+        raise ValueError("D-pad face pin interferes")
+
     # The broad cross lies flat. Four pads grow on it, not below it.
     actuator = Pos(0, 0, (lo+hi)/2)*Box(2*contact, 2*arm, thick)
     actuator += Rot(Z=90)*actuator
@@ -87,7 +106,7 @@ def geometry(data, s):
         actuator += Pos(x, y, 0)*cylinder(arm, lo, hi)
         actuator += Pos(x, y, 0)*cylinder(foot, feet_z, lo)
     actuator -= Pos(0, 0, (lo+hi)/2)*Box(socket, socket, thick+2)
-    parts = {"upper": upper, "base": base, "cap": cap, "actuator": actuator}
+    parts = {"upper": upper, "base": base, "cap": cap, "face": face, "actuator": actuator}
     for part in parts.values():
         check_solid(part, None, s)
     return parts, feet, feet_z, pivot_z
@@ -104,7 +123,7 @@ def models(d, s):
 
 def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=None):
     """Use the same pivot, eight directions and eccentricity samples in both assemblies."""
-    rocker = Compound(children=[parts["cap"], parts["actuator"]])
+    rocker = Compound(children=[parts[name] for name in ("cap", "face", "actuator")])
     bore, offset = d["opening_diameter_mm"]/2, d["trial_offset_mm"]
     rise = d["cap_protrusion_mm"] - d["cap_thickness_mm"]
     # Off-centre, a rigid sphere climbs onto the nearest point of the rim.

@@ -47,7 +47,7 @@ if __name__ == "__main__":
         for part in ("upper", "bottom", "lid", "fit-board"):
             check(root/f"c4-{side}-{part}.stl")
     if "dpad" in json.loads((root/"integration-report.json").read_text()):
-        for part in ("cap", "actuator"):
+        for part in ("cap", "face", "actuator"):
             check(root/f"c4-left-dpad-{part}.stl")
     for part in ("c4-latch-coupon-b2-upper-roof-down", "c4-latch-coupon-b2-bottom"):
         check(root/f"{part}.stl")

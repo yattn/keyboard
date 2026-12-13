@@ -11,7 +11,7 @@ from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wir
 
 from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank
 from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
-from scripts.layout import ROOT, overlaps, read_yaml
+from scripts.layout import ROOT, dpad_projection, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import coupon, fasten, removal_poses
 from scripts.c4_seats import board_seats
@@ -595,7 +595,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
             if side == "left" and not pad:
                 dp = next(p for p in parts if p.kind == "dpad")
                 dd = read_yaml(design/"dpad-test.yaml")
-                cap = cylinder(dd["cap_diameter_mm"]/2, h, h+dd["cap_protrusion_mm"])
+                cap = cylinder(dd["cap_diameter_mm"]/2, h, h+dpad_projection(dd))
                 references["caps"] = Compound(children=[caps, Pos(dp.x,-dp.y,0)*Rot(Z=-dp.angle)*cap])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape

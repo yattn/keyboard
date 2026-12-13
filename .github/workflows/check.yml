@@ -68,7 +68,7 @@ jobs:
           from pathlib import Path
           from tests_cad.check_c4_stls import check
           root = Path("generated/cad/dpad-trial")
-          for name in ("upper", "base", "cap", "actuator"):
+          for name in ("upper", "base", "cap", "face", "actuator"):
               check(root/f"dpad-{name}.stl")
               assert (root/f"dpad-{name}.step").stat().st_size
           PY
@@ -155,7 +155,7 @@ jobs:
         run: |
           export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
           sh scripts/run-container.sh python -m scripts.c4_integration --dpad --output generated/c4-dpad
-          for part in c4-left-{dpad-cap,dpad-actuator,ref-membrane}; do
+          for part in c4-left-{dpad-cap,dpad-face,dpad-actuator,ref-membrane}; do
             test -s "generated/c4-dpad/$part.stl"
             test -s "generated/c4-dpad/$part.step"
           done

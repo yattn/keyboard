@@ -12,7 +12,7 @@ from scripts.plate import settings
 from scripts.case_outline import support_profile, case_plan
 from shapely.geometry import box, Polygon, LineString
 from scripts.candidate import default_shape, electronics_placement, validate_shape
-from scripts.layout import ROOT, read_yaml
+from scripts.layout import ROOT, dpad_projection, read_yaml
 
 
 class C4IntegrationTests(unittest.TestCase):
@@ -208,7 +208,7 @@ class C4IntegrationTests(unittest.TestCase):
                    if abs(c.center().X-dp["x"]) < 1e-6 and abs(c.center().Y+dp["y"]) < 1e-6)
         self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
         self.assertAlmostEqual(cap.bounding_box().min.Z, h, places=5)
-        self.assertAlmostEqual(cap.bounding_box().max.Z, h+dd["cap_protrusion_mm"], places=5)
+        self.assertAlmostEqual(cap.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):

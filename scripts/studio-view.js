@@ -25,11 +25,14 @@ function createStudioView(boot, edit) {
   const dpadCAD = boot.integrated_dpad;
   if (dpadCAD) {
     names["ref-caps"] = "キーキャップ";
-    names["dpad-cap"] = "十字キー操作円盤（組立姿勢）";
+    names["dpad-cap"] = "十字キー円盤（組立姿勢）";
+    names["dpad-face"] = "十字型操作面（組立姿勢）";
     names["dpad-actuator"] = "十字キー押圧部（組立姿勢）";
     names["ref-membrane"] = "交換ラバーの参考包絡";
     layers.add("dpad-cap");
+    layers.add("dpad-face");
     cadOnly.add("dpad-cap");
+    cadOnly.add("dpad-face");
     cadOnly.add("dpad-actuator");
     cadOnly.add("ref-membrane");
   }
@@ -112,7 +115,7 @@ function createStudioView(boot, edit) {
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
-      layers.delete("upper");layers.delete("lid");layers.delete("ref-caps");layers.delete("dpad-cap");
+      layers.delete("upper");layers.delete("lid");layers.delete("ref-caps");layers.delete("dpad-cap");layers.delete("dpad-face");
     }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });
