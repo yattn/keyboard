@@ -64,13 +64,18 @@ jobs:
           test -s generated/orbit-support/orbit40-integrated.stl
           test -s generated/orbit-support/orbit40-integrated.step
           sh scripts/run-container.sh python -m scripts.dpad_trial
+          sh scripts/run-container.sh python -m scripts.aa_hatch_trial
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
-          root = Path("generated/cad/dpad-trial")
-          for name in ("upper", "base", "cap", "face", "actuator"):
-              check(root/f"dpad-{name}.stl")
-              assert (root/f"dpad-{name}.step").stat().st_size
+          root = Path("generated/cad")
+          for stem in (
+              "dpad-trial/dpad-upper", "dpad-trial/dpad-base", "dpad-trial/dpad-cap",
+              "dpad-trial/dpad-face", "dpad-trial/dpad-actuator",
+              "aa-hatch-trial/aa-hatch-frame", "aa-hatch-trial/aa-hatch-lid",
+          ):
+              check(root/f"{stem}.stl")
+              assert (root/f"{stem}.step").stat().st_size
           PY
       - name: Generate C4 integration
         env:

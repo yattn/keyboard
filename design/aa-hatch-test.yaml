@@ -1,0 +1,7 @@
+# 無通電の蓋・受け試験片。筐体の採用寸法ではない。
+tongue_width_mm: 11       # 固定爪の首幅
+button_width_mm: 5        # 可動爪の首幅
+beam_width_mm: 1.3        # 面内でしなる板ばねの幅
+trial_xy_mm: 0.2          # CAD嵌合の相対変位。製造公差の保証ではない
+trial_press_mm: 1.9        # 爪先の仮変位と回転。許容変形量ではない
+trial_yaw_deg: 14
