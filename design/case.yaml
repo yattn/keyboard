@@ -3,6 +3,9 @@ printer_build_volume_mm: [180, 180, 180]
 # 共通JSONの座標系。鏡映は x -> mirror_axis_mm - x。物理的な左右間隔とは別。
 mirror_axis_mm: 95.25
 
+# 左右のBMPを電池側に連動配置する十字キー統合案のみ、USB開口を避ける。
+dpad_fixed_hook_y_mm: 18
+
 # MXプレートと公差試験片。
 prototype_plate:
   thickness_mm: 1.5

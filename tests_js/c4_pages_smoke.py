@@ -3,6 +3,7 @@ from functools import partial
 from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import json
 import shutil
 import sys
 import subprocess
@@ -308,6 +309,47 @@ $("undo").click();
 check(!electronics.left_controller&&!$("studio-download-panel").hidden&&studio.electronicKind()==="controller","undo restores mirrored CAD");
 """,
 }
+
+report = json.loads((integration/"integration-report.json").read_bytes())
+if report.get("dpad"):
+    # The integrated candidate has its own real meshes; the editable preview
+    # must still use the same position/dimensions and must not show stale CAD.
+    scripts["index.html"] = """
+const circle = document.querySelector('[data-id="L_DPAD"] circle:nth-of-type(2)');
+check(circle && Number(circle.getAttribute("r")) === boot.dpad.cap_diameter_mm/2, "2D D-pad diameter");
+const sweep = document.querySelector('[data-id="L_DPAD"] circle');
+check(Number(sweep.getAttribute("r")) === boot.dpad.surface_envelope_mm/2, "2D D-pad sweep");
+check(cadMatchesLayout(), "registered D-pad placement");
+check(JSON.stringify(boot.latch_pocket_y) === "__LATCH_POCKET_Y__", "candidate latch position matches CAD");
+function cadMatchesLayout() {
+  return !!ShapeModel.cadOutlines(boot,data,dimensions,electronics,snapshot().outlines??{});
+}
+check(studio.model.dpad.cap_protrusion_mm === boot.dpad.cap_protrusion_mm, "3D D-pad height source");
+studio.select("cad");
+for (let i=0; i<100 && $("studio-canvas").hidden; i++)
+  await new Promise(resolve=>setTimeout(resolve,50));
+check(!$("studio-canvas").hidden, "candidate CAD loads");
+const loaded = name => studio.viewer.assembly.children.some(g=>g.children.some(m=>m.userData.cad===name));
+check(loaded("dpad-cap"), "actual D-pad cap mesh");
+check(loaded("dpad-face"), "actual D-pad face mesh");
+const capMesh=studio.viewer.assembly.children.flatMap(g=>g.children).find(m=>m.userData.cad==="dpad-cap");
+const size=new Shape3D.Box3().setFromObject(capMesh,true).getSize(new Shape3D.Vector3());
+check(Math.abs(size.x-boot.dpad.cap_diameter_mm)<.1, "2D/3D diameter equals actual CAD");
+document.querySelector('[data-layer="dpad-actuator"]').click();
+check(loaded("dpad-actuator"), "actual D-pad actuator mesh");
+check($("studio-metrics").textContent.includes("接点未検証"), "unpowered candidate notice");
+const draft=snapshot();
+draft.candidate.parts.find(p=>p.id==="L_DPAD").x += .1;
+importShape(draft);
+check(!cadMatchesLayout() && $("studio-canvas").hidden && $("studio-download-panel").hidden, "changed D-pad blocks stale CAD");
+// The original location clears the board window but not the larger disk.
+Object.assign(draft.candidate.parts.find(p=>p.kind==="dpad"),{x:54,y:85});
+importShape(draft);
+studio.select("3d");
+check($("status").textContent.includes("L_T0") && $("studio-warning").textContent.includes("部品の重なり"),
+      "D-pad sweep conflicts with the thumb in both editors");
+""".replace("__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
+
 
 chrome = shutil.which("google-chrome") or shutil.which("chromium")
 with tempfile.TemporaryDirectory() as tmp:

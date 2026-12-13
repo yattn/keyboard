@@ -1,6 +1,6 @@
 """Shared layout geometry and YAML input validation."""
 from dataclasses import dataclass
-from math import cos, isfinite, radians, sin
+from math import asin, cos, isfinite, pi, radians, sin
 from pathlib import Path
 
 import yaml
@@ -41,6 +41,24 @@ def number(value, name, positive=False):
     if positive and value <= 0:
         raise ValueError(f"{name}: expected positive number")
     return float(value)
+
+
+def dpad_projection(d):
+    """Total height above the bearing rim, including the separate face."""
+    return d["cap_protrusion_mm"] + d["face_socket_depth_mm"] + d["face_thickness_mm"]
+
+
+def dpad_face_outline(d):
+    """Shared rounded cross outline; the disk remains circular."""
+    r = d["cap_diameter_mm"]/2 - d["face_edge_margin_mm"]
+    a, c = d["face_arm_width_mm"]/2, d["face_corner_radius_mm"]
+    if not (0 < a < r and 0 < c and (a+c)**2+a*a < r*r):
+        raise ValueError("invalid D-pad face outline")
+    angle = asin(a/r)
+    quarter = [(r*cos(-angle+2*angle*i/8), r*sin(-angle+2*angle*i/8)) for i in range(9)]
+    quarter += [(a+c+c*cos(-pi/2-pi*i/16), a+c+c*sin(-pi/2-pi*i/16)) for i in range(9)]
+    return [(x*cos(k*pi/2)-y*sin(k*pi/2), x*sin(k*pi/2)+y*cos(k*pi/2))
+            for k in range(4) for x, y in quarter]
 
 
 @dataclass(frozen=True)

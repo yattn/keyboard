@@ -22,6 +22,20 @@ function createStudioView(boot, edit) {
   let previousLayers;
   const layerInputs = new Map();
   const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
+  const dpadCAD = boot.integrated_dpad;
+  if (dpadCAD) {
+    names["ref-caps"] = "キーキャップ";
+    names["dpad-cap"] = "十字キー円盤（組立姿勢）";
+    names["dpad-face"] = "十字型操作面（組立姿勢）";
+    names["dpad-actuator"] = "十字キー押圧部（組立姿勢）";
+    names["ref-membrane"] = "交換ラバーの参考包絡";
+    layers.add("dpad-cap");
+    layers.add("dpad-face");
+    cadOnly.add("dpad-cap");
+    cadOnly.add("dpad-face");
+    cadOnly.add("dpad-actuator");
+    cadOnly.add("ref-membrane");
+  }
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
@@ -101,7 +115,7 @@ function createStudioView(boot, edit) {
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
-      layers.delete("upper");layers.delete("lid");layers.delete("ref-caps");
+      layers.delete("upper");layers.delete("lid");layers.delete("ref-caps");layers.delete("dpad-cap");layers.delete("dpad-face");
     }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });
@@ -151,7 +165,9 @@ function createStudioView(boot, edit) {
     if(!model.caseSizeKnown)rows.push("ケース外寸: 算出不能（参考外形）");
     else for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
-    if(model.dpad)rows.push("十字キー：配置確認用（保持機構・接点・PCB未統合）");
+    if(model.dpad)rows.push("十字キー円盤: Ø"+mm(model.dpad.cap_diameter_mm),model.integratedDpad
+      ? "十字キー：筐体に組み込んだ機構試案（無通電・接点未検証）"
+      : "十字キー：配置確認用（保持機構・接点・PCB未統合）");
     if(draft.electronics?.left_controller){
       if(!draft.outlines?.case)rows.push("個別配置の自動外形: 左BMP後方に角丸用の余白 "+mm(boot.left_bmp_preview.rear_allowance_mm)+"（連動配置では追加なし）");
       warnings.push("BMPの個別配置は検討用です。製造CADには未対応です");
@@ -171,7 +187,7 @@ function createStudioView(boot, edit) {
       const excess=over.map((n,i)=>n>1e-6?["幅","奥行","高さ"][i]+" "+mm(n):"").filter(Boolean);
       if(excess.length)warnings.push("プリンターの造形範囲を超過: "+excess.join("、"));
     }
-    if(DesignerModel.conflicts(draft.candidate.parts).length)warnings.push("配列に部品の重なりがあります");
+    if(DesignerModel.conflicts(draft.candidate.parts,boot.dpad.surface_envelope_mm).length)warnings.push("配列に部品の重なりがあります");
     for(const [i,group] of groups.entries()){
       const box=new Shape3D.Box3().setFromObject(group,true);
       if(box.isEmpty())continue;
@@ -209,7 +225,7 @@ function createStudioView(boot, edit) {
     $("studio-info").textContent=mode==="2d"&&!draft.electronics?.left_controller?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics,draft.outlines??{});
     const cadMatches = Boolean(outlines && boot.cad_meshes);
-    model = {...edit.preview()};
+    model = {...edit.preview(), integratedDpad: dpadCAD && cadMatches};
     const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));
     const sectionInput=$("studio-section");
     sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ballOpeningRadius;

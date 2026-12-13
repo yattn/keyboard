@@ -11,37 +11,20 @@ from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wir
 
 from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank
 from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
-from scripts.layout import ROOT, overlaps, read_yaml
+from scripts.layout import ROOT, dpad_projection, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import coupon, fasten, removal_poses
 from scripts.c4_seats import board_seats
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
-from scripts.plate import check_solid, save, settings
+from scripts.plate import check_solid, empty, save, settings, volume_intersection
+from scripts.c4_dpad import MountedDpad, proposed_shape
 
 
 def prism(points, z, height):
     face = Face(Wire.make_polygon([(x, y, z) for x, y in points], close=True))
     return extrude(face, amount=height, dir=(0, 0, 1))
-
-
-def volume_intersection(a, b):
-    # A broad-phase bound only rejects disjoint shapes. The overlap volume
-    # still uses the exact solid boolean; this bound does not size any part.
-    aa, bb = a.bounding_box(optimal=False), b.bounding_box(optimal=False)
-    if any(getattr(aa.max, k) <= getattr(bb.min, k) + 1e-7 or
-           getattr(bb.max, k) <= getattr(aa.min, k) + 1e-7 for k in ('X', 'Y', 'Z')):
-        return 0.0
-    intersection = a & b
-    if intersection is None:
-        return 0.0
-    return sum(v.volume for v in intersection) if isinstance(intersection,list) else intersection.volume
-
-
-def empty(a, b, reason):
-    if volume_intersection(a, b) > 1e-6:
-        raise ValueError(reason)
 
 
 def window(ball, radius, bounds, z0, z1, web):
@@ -351,8 +334,8 @@ def vertical_exit(part, distance):
         yield extrude(roof,amount=height+distance,dir=(0,0,-1))
 
 
-def models(design=ROOT/"design", include_references=False, shape=None):
-    data = default_shape(design) if shape is None else shape
+def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=False):
+    data = shape if shape is not None else (proposed_shape(design) if dpad else default_shape(design))
     parts, diameter = validate_shape(data, design)
     d = shape_dimensions(data["dimensions"], design)
     s = settings(design)
@@ -370,6 +353,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
     trial = case["mechanical_trial"]
+    if dpad:
+        trial["latch_pocket_y_mm"][0] = case["dpad_fixed_hook_y_mm"]
     unit, cover, sensor_service, stop, cup = cup_and_sensor(
         orbit, g, holder, deck_z, h, s.web, trial["bottom_wall_gap_mm"], empty)
     unit = ball_pose*unit
@@ -425,7 +410,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "dummy-cell fit, terminal retention and insulation",
                              "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
-                             "printability and physical tests", "D-pad retention, contacts and PCB integration"]}
+                             "printability and physical tests",
+                             "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"
+                             if dpad else "D-pad retention, contacts and PCB integration"]}
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
@@ -458,8 +445,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         for key in keys:
             empty(notch, switch_box(key, e["mx_body_width_mm"], pcb_bottom, pcb_top), "battery opening meets MX envelope")
         pcb -= notch
+        pad = None
         if side == "right":
             pcb -= pcb_cut
+        elif dpad:
+            dp = next(p for p in parts if p.kind == "dpad")
+            pad = MountedDpad(dp, read_yaml(design/"dpad-test.yaml"), h, floor, s)
+            pcb -= pad.window
         check_solid(pcb, None, s)
         wall_shape = outside-cavity-floor_shape
         empty(pcb, wall_shape, "PCB meets case wall")
@@ -535,6 +527,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             for tool in cover:
                 empty(upper, tool, "integral bowl obstructs sensor or optical beam")
             bottom += ball_pose*stop
+        elif pad:
+            upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, trial)
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
@@ -544,6 +538,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         if side == "right":
             departure["fpc-entry"] = references["fpc-entry"]
         held = {"sensor": cover[0], "lens": cover[1]} if side == "right" else {}
+        if pad:
+            held.update(pad.rocker)
         for label, part in {**departure, **held}.items():
             empty(upper, part, f"upper shell meets {label}")
             empty(bottom, part, f"floor meets {label}")
@@ -554,15 +550,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             for label, obstacle in {"upper":upper,**departure,**held}.items():
                 empty(rigid, obstacle, f"{side}: floor release path meets {label}")
                 empty(head, obstacle, f"{side}: latch head release path meets {label}")
+                if pad:
+                    empty(pose*pad.membrane, obstacle, f"membrane release path meets {label}")
         for label, part in departure.items():
             for path in vertical_exit(part, h+1):
                 empty(path, upper, f"{side}: {label} vertical exit meets upper")
                 empty(path, references["switches"], f"{side}: {label} vertical exit meets switch")
                 for module in held.values():
-                    empty(path, module, f"{side}: {label} vertical exit meets sensor")
+                    empty(path, module, f"{side}: {label} vertical exit meets retained part")
         placement["nominal_electronics_vertical_sweeps_clear"] = True
         placement["nominal_release_poses_clear"] = True
         lid = references.pop("lid")
+        empty(lid, bottom, "battery door meets final floor or latch")
         result[f"c4-{side}-lid"] = check_solid(lid,None,s)
         caps = Compound(children=[
             Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
@@ -586,13 +585,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 for obstacle in (upper, references["switches"], caps, *departure.values()):
                     empty(tool, obstacle, "lower sensor service exit obstructed")
             cup.update({"upward_ball_path_clear": True, "lower_sensor_service_path_clear": True})
+        if pad:
+            report["dpad"] = pad.check(upper, bottom, board, {**references, "caps": caps, "lid": lid}, removal)
+            for name, part in pad.rocker.items():
+                result[f"c4-left-dpad-{name}"] = part
+            references["membrane"] = pad.membrane
         if include_references:
             result[f"c4-{side}-fit-board"] = board
             references["caps"] = caps
-            if side == "left":
+            if side == "left" and not pad:
                 dp = next(p for p in parts if p.kind == "dpad")
                 dd = read_yaml(design/"dpad-test.yaml")
-                cap = cylinder(dd["cap_diameter_mm"]/2, h, h+dd["cap_protrusion_mm"])
+                cap = cylinder(dd["reference_cap_diameter_mm"]/2, h, h+dpad_projection(dd))
                 references["caps"] = Compound(children=[caps, Pos(dp.x,-dp.y,0)*Rot(Z=-dp.angle)*cap])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
@@ -608,20 +612,30 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     return result, report
 
 
-def generate(data, output):
+def generate(data, output, *, dpad=False):
     with fresh_output(output) as staged:
-        _generate(data, staged)
+        _generate(data, staged, dpad)
 
 
-def _generate(data, output):
+def _generate(data, output, dpad=False):
     inputs = design_hashes(ROOT/"design")
     data = normalize_shape(data, ROOT/"design")
-    shapes, report = models(include_references=True, shape=data)
+    shapes, report = models(include_references=True, shape=data, dpad=dpad)
     left = shapes["c4-left-upper"].bounding_box()
     right = shapes["c4-right-upper"].bounding_box()
     standard_gap = default_shape(ROOT/"design")["dimensions"]["gap"]
     lo, hi, _ = dimension_spec(ROOT/"design")["gap"]
-    shift = left.max.X-right.min.X+min(max(standard_gap, lo), hi)
+    gap = min(max(standard_gap, lo), hi)
+    shift = left.max.X-right.min.X+gap
+    if dpad:
+        # HW-009 requires access to each port, not simultaneous insertion.
+        left_plug = shapes["c4-left-ref-usb-access"]
+        right_plug = Pos(shift, 0, 0)*shapes["c4-right-ref-usb-access"]
+        for name in ("upper", "bottom", "lid"):
+            empty(left_plug, Pos(shift, 0, 0)*shapes[f"c4-right-{name}"], "left USB meets right case")
+            empty(right_plug, shapes[f"c4-left-{name}"], "right USB meets left case")
+        report["paired_usb"] = {"registered_gap_mm": gap, "individual_access_clear": True,
+                                "simultaneous_overlap_mm3": volume_intersection(left_plug, right_plug)}
     assembly_parts = []
     for name, shape in shapes.items():
         save(shape, output/name)
@@ -650,10 +664,15 @@ def _generate(data, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="common keyboard-shape.json (defaults to C4)")
-    parser.add_argument("--output", type=Path, default=ROOT/"generated/c4-integration")
+    parser.add_argument("--dpad", action="store_true", help="integrate the unpowered D-pad with rear BMP proposal")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    data = json.loads(args.input.read_text(encoding="utf-8")) if args.input else default_shape(ROOT/"design")
-    generate(data, args.output)
+    if args.input:
+        data = json.loads(args.input.read_text(encoding="utf-8"))
+    else:
+        data = proposed_shape(ROOT/"design") if args.dpad else default_shape(ROOT/"design")
+    output = args.output or ROOT/"generated"/("c4-dpad" if args.dpad else "c4-integration")
+    generate(data, output, dpad=args.dpad)
 
 
 if __name__ == "__main__":

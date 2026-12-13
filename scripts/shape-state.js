@@ -4,7 +4,7 @@
 const M=typeof module==="undefined"?root.DesignerModel:require("./designer-model.js");
 const S=typeof module==="undefined"?root.ShapeModel:require("./shape-model.js");
 function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}) {
-  const base=boot.initial, key="keyboard-project-v1:"+base.revision;
+  const base=boot.initial, key="keyboard-project-v1:"+base.revision+(boot.integrated_dpad?":c4-dpad":"");
   function shape(candidate, dimensions, electronics, manual={}) {
     const result={version:1,candidate,dimensions,electronics:S.electronicsPlacement(electronics)};
     const outlines=S.manualOutlines(manual);

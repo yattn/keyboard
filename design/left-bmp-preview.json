@@ -1,5 +1,6 @@
 {
   "dpad": {"x": 46.5, "y": 85.5, "angle": 0},
+  "c4_controller": {"x": -35.5, "y": 7.5, "angle": -90},
   "left_controller": {"x": 133.75, "y": 9, "angle": 90, "header_gap": 2.5},
   "rear_allowance_mm": 0.95
 }
