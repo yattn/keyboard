@@ -50,9 +50,6 @@ endif
         compatible = "zmk,non-lipo-battery";
         io-channels = <&adc 4>;
     };
-    bootloader_trigger: bootloader_trigger {
-        compatible = "zmk,cdc-acm-bootloader-trigger";
-    };
 };
 &vbatt { status = "disabled"; };
 """
@@ -63,16 +60,16 @@ endif
     def psel(signal, name):
         _, port, pin = pins[name]
         return f"NRF_PSEL({signal}, {port}, {pin})"
-    signals = ", ".join(psel(s, n) for s, n in (
+    signals = ", ".join(f"<{psel(s, n)}>" for s, n in (
         ("SPIM_SCK", "sclk"), ("SPIM_MOSI", "sdio"), ("SPIM_MISO", "sdio")))
     pointing = f"""
 #include <zephyr/dt-bindings/gpio/nordic-nrf-gpio.h>
 &pinctrl {{
     c4_spi_default: c4_spi_default {{
-        group1 {{ psels = <{signals}>; }};
+        group1 {{ psels = {signals}; }};
     }};
     c4_spi_sleep: c4_spi_sleep {{
-        group1 {{ psels = <{signals}>; low-power-enable; }};
+        group1 {{ psels = {signals}; low-power-enable; }};
     }};
 }};
 &spi0 {{
@@ -100,9 +97,8 @@ endif
     for side in ("left", "right"):
         overlay = (source/f"{side}.overlay").read_text(encoding="utf-8")
         write(f"c4_probe_{side}.overlay", overlay+battery+(pointing if side=="right" else ""))
-        conf = "CONFIG_ZMK_CDC_ACM_BOOTLOADER_TRIGGER=y\n"
         # Non-LiPo driver selects ZMK_SLEEP. Do not claim motion wake works.
-        conf += "CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=9000000\n"
+        conf = "CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=9000000\n"
         if side == "right":
             conf += "CONFIG_ZMK_POINTING=y\nCONFIG_PAW3222=y\n"
         else:
