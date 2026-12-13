@@ -130,7 +130,9 @@ def validate_candidate(data, design):
             raise ValueError("invalid unpaired part")
         if p["side"] == "left" and p["pair"] is not None:
             q = by_pair[p["pair"]]
-            if (abs(p["x"]+q["x"]-axis) > .0001 or abs(p["y"]-q["y"]) > .0001
+            # HW-004: align the outer PALM edges at 0°, not the switch centres.
+            offset = (q["width"]-p["width"])/2 if p["kind"] == "palm" else 0
+            if (abs(p["x"]+q["x"]-axis+offset) > .0001 or abs(p["y"]-q["y"]) > .0001
                     or abs((p["angle"]+q["angle"]+180) % 360-180) > .0001
                     or any(p[k] != q[k] for k in ("kind", "row", "column", "height"))
                     or p["kind"] != "palm" and p["cap"] != q["cap"]):
@@ -162,6 +164,7 @@ def read_shape(path, design):
         fields = ("cap", "width", "height")
         if not right or any(right.get(k) != palms["L_PALM"][k] for k in fields):
             raise ValueError("invalid previous PALM dimensions")
+        right["x"] = bounded(right.get("x"), "R_PALM.x", -1000, 1000) - (palms["R_PALM"]["width"]-right["width"])/2
         right.update({k: palms["R_PALM"][k] for k in fields})
         candidate["revision"] = current["revision"]
     return data

@@ -22,7 +22,8 @@ function create(boot, storage = {getItem:key=>localStorage.getItem(key),setItem:
       const right=candidate.parts.find(p=>p.id==="R_PALM");
       const left=base.parts.find(p=>p.id==="L_PALM"),current=base.parts.find(p=>p.id==="R_PALM");
       const fields=["cap","width","height"];
-      if(!right||fields.some(k=>right[k]!==left[k]))throw Error("旧PALMの寸法が不正です");
+      if(!right||!Number.isFinite(right.x)||fields.some(k=>right[k]!==left[k]))throw Error("旧PALMの寸法が不正です");
+      right.x-=(current.width-right.width)/2;
       for(const k of fields)right[k]=current[k];
       candidate.revision=base.revision;
     }

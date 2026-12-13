@@ -39,7 +39,7 @@ test("HW-004: previous files and both browser drafts retain edits, not the old r
  const mem=storage(),old=structuredClone(c),next=structuredClone(c);
  old.candidate.revision=boot.previous_revision;
  const right=old.candidate.parts.find(p=>p.id==="R_PALM");
- Object.assign(right,{cap:"1.5U",width:27.525});
+ Object.assign(right,{cap:"1.5U",width:27.525,x:87.25});
  for(const integrated_dpad of [false,true]){
   const editor=P.create({...boot,integrated_dpad},mem),key="keyboard-project-v1:"+boot.previous_revision+(integrated_dpad?":c4-dpad":"");
   old.dimensions.height=next.dimensions.height=integrated_dpad?22:23;

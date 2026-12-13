@@ -34,7 +34,10 @@ class CandidateTests(unittest.TestCase):
             if p["side"] != "left" or p["pair"] is None:
                 continue
             q = next(q for q in self.data["parts"] if q["side"] == "right" and q["pair"] == p["pair"])
-            self.assertAlmostEqual(p["x"]+q["x"], axis, places=3)
+            if p["kind"] == "palm":
+                self.assertAlmostEqual((p["x"]-p["width"]/2)+(q["x"]+q["width"]/2), axis)
+            else:
+                self.assertAlmostEqual(p["x"]+q["x"], axis, places=3)
             self.assertAlmostEqual(p["y"], q["y"], places=3)
             self.assertAlmostEqual(p["angle"], -q["angle"], places=3)
 
@@ -101,7 +104,7 @@ class CandidateTests(unittest.TestCase):
         palms = [p for p in raw["candidate"]["parts"] if p["kind"] == "palm"]
         self.assertEqual([(p["id"], p["cap"], p["width"], p["height"], p["x"], p["y"], p["angle"])
                           for p in palms], [("L_PALM", "1.5U", 27.525, 18, 8, 83.5, 0),
-                                             ("R_PALM", "2.25U", 41.8125, 18, 87.25, 83.5, 0)])
+                                             ("R_PALM", "2.25U", 41.8125, 18, 80.10625, 83.5, 0)])
 
     def test_design_directory_supplies_json(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -117,11 +120,11 @@ class CandidateTests(unittest.TestCase):
             editor(design, html)
             self.assertIn('"name": "alternate"', html.read_text())
 
-    def test_only_palm_cap_width_can_differ(self):
+    def test_only_palm_width_and_inward_offset_can_differ(self):
         for ident, change, reason in (("L_PALM", dict(cap="2.25U", width=41.8125), "1.5U"),
                                       ("R_PALM", dict(cap="1.5U", width=27.525), "2.25U"),
                                       ("R_PALM", dict(width=40), "catalog"),
-                                      ("R_PALM", dict(x=87), "mirrored"),
+                                      ("R_PALM", dict(x=87.25), "mirrored"),
                                       ("R_PALM", dict(angle=1), "mirrored")):
             with self.subTest(ident=ident, change=change):
                 data = default_shape(self.design)
@@ -134,10 +137,11 @@ class CandidateTests(unittest.TestCase):
         for p in current["candidate"]["parts"]:
             if p["kind"] == "palm":
                 p["y"] += 1
+                p["x"] += .25 if p["side"] == "left" else -.25
         old = copy.deepcopy(current)
         old["candidate"]["revision"] = "req-038-dpad-placement-v1"
         right = next(p for p in old["candidate"]["parts"] if p["id"] == "R_PALM")
-        right.update(cap="1.5U", width=27.525)
+        right.update(cap="1.5U", width=27.525, x=87)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"saved.json"
             path.write_text(json.dumps(old))

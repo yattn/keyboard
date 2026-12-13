@@ -9,12 +9,15 @@ test("paired movement and rotation preserve the fixed layout",()=>{
  assert.equal(q.x,M.round(axis-p.x));assert.equal(q.y,p.y);assert.equal(q.angle,-20);
  check(d);
 });
-test("HW-004: PALM move and rotation mirror pose, never the cap",()=>{
+test("HW-004: preserve PALM offset, width and angle when moving from either side",()=>{
  for(const id of ["L_PALM","R_PALM"]){
   const d=M.clone(base),p=d.parts.find(p=>p.id===id),q=M.counterpart(d.parts,p);
   M.move(d.parts,[id],.25,1);M.rotate(d.parts,[id],3);M.sync(d.parts,[id],axis,p.side);
   check(d);
-  assert.equal(q.x,axis-p.x);assert.equal(q.y,p.y);assert.equal(q.angle,-3);
+  assert.equal(p.x,base.parts.find(k=>k.id===id).x+.25);
+  assert.equal(M.round(p.x+q.x),88.10625);assert.equal(q.y,p.y);assert.equal(q.angle,-3);
+  M.move(d.parts,[id],-.25,-1);M.rotate(d.parts,[id],-3);M.sync(d.parts,[id],axis,p.side);
+  assert.deepEqual(d,base);
   assert.notEqual(q.cap,p.cap);
   Object.assign(q,{cap:p.cap,width:p.width});assert.throws(()=>check(d),/PALM/);
  }
