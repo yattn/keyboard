@@ -63,8 +63,8 @@ def _stage(integration, output):
             filename = f"c4-{side}-{key}.stl"
             meshes[side][key] = {"url": publish(filename), "color": colors[index]}
     downloads = {
-        "嵌合試験片 上面 STL": publish("c4-latch-coupon-upper-roof-down.stl"),
-        "嵌合試験片 底板 STL": publish("c4-latch-coupon-bottom.stl"),
+        "B2 嵌合試験片 上面 STL": publish("c4-latch-coupon-b2-upper-roof-down.stl"),
+        "B2 嵌合試験片 底板 STL": publish("c4-latch-coupon-b2-bottom.stl"),
         "登録組立STEP": publish("c4-clearance-assembly.step"),
         "登録設計JSON": design,
         "登録検証結果": publish("integration-report.json"),

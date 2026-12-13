@@ -1,10 +1,9 @@
-"""Integral perimeter closure shared by both C4 shells and the print coupon."""
-from build123d import Box, Face, Plane, Pos, Rot, Wire, extrude
+"""Integral perimeter closure for C4 shells and a separate two-sided print trial."""
+from build123d import Box, Cylinder, Face, Plane, Pos, Rot, Wire, extrude
 
 # Physical trial dimensions, not manufacturing tolerances.
 HEAD_WIDTH = 6.0
 BEAM_LENGTH = 20.0
-COUPON_WIDTH = 80.0
 RELEASE_PUSH, RELEASE_TRAVEL = .85, 1.0
 PROFILE = ((.4, 0), (1.6, 0), (1.6, 3.4), (.4, 3.4),
            (-.5, 2.5), (-.5, 2.0), (.4, 2.0))
@@ -75,14 +74,38 @@ def removal_poses(motion):
         yield Pos(sign*travel,0,-depth)*Pos(x,0,z)*Rot(Y=sign*angle)*Pos(-x,0,-z),stroke
 
 
-def coupon(floor,wall,height,deck,trial):
-    """Shorten only the width; retain the real floor, wall, head and relief."""
-    w,y0,y1 = COUPON_WIDTH,-8,29
-    upper = (block(0,w,y0,y1,height-deck,height)
-             +block(0,wall,y0,y1,floor,height)
-             +block(w-wall,w,y0,y1,floor,height))
-    bottom = block(0,w,y0,y1,0,floor)
-    hook,head,beam,slot,pockets = tools(0,w,floor,wall,{**trial,"latch_pocket_y_mm":(0,0)})
-    upper = upper-pockets[0]-pockets[1]
-    bottom = bottom-slot+hook+beam+head
-    return Pos(0,y1,height)*Rot(X=180)*upper,bottom
+def coupon():
+    """B2: fixed calibration pair, not a scaled slice of an edited case."""
+    height, floor, roof, wall = 18.4, 1.2, 1.5, 2
+    guide = .22
+    mid = Plane(origin=(0,18,0), x_dir=(1,0,0), z_dir=(0,1,0))
+    upper = block(-10,34,0,36,floor,height)-block(-8,32,wall,36-wall,0,height-roof)
+    bottom = block(-10,34,0,36,0,floor)
+
+    # Opposed 3.2 mm catches, blind against the exterior. Only the heads
+    # retain the floor; separate guides take up side play before it can slip.
+    pocket = block(-5.15,5.15,1,2.1,3,5)
+    for x0,x1 in ((-5.15,-1.6),(1.6,5.15)):
+        pocket += block(x0,x1,1,2.1,1.1,3.2)
+    slot = block(-5.2,5.2,-1,8.45,-1,floor+.1)+block(4,26,1.55,5.55,-1,floor+.1)
+    upper = upper-pocket-pocket.mirror(mid)
+    bottom = bottom-slot-slot.mirror(mid)
+
+    # A continuous 1.2 mm leaf lies flat on the bed, with a rounded root.
+    arm = block(4.3,26,2.4,3.6,0,3.6)
+    for y,cy in ((1.6,1.6),(3.6,4.4)):
+        arm += block(25.2,26,y,y+.8,0,3.6)-Pos(25.2,cy,1.8)*Cylinder(.8,4)
+    arm -= block(24.5,26.1,1.4,2.4,floor,4)
+    head = block(-4.3,4.3,2.4,6.4,0,3.6)+block(-4.3,4.3,2.4,4.3,3.6,4.6)
+    profile = [(1.35,0),(2.45,0),(2.45,4.6),(2.4,4.6),(1.35,3.55)]
+    lip = Face(Wire.make_polygon([(-4.3,y,z) for y,z in profile], close=True))
+    head += extrude(lip,amount=8.6,dir=(1,0,0))-block(-2.35,2.35,1.15,2.4,-.1,3.2)
+    for y in (3.1,4.9):
+        head -= block(-3.5,3.5,y,y+.8,-.1,.4)
+
+    for part in (block(26,30,2.4,4.8,0,3.6), arm+head,
+                 block(-7.3,-5.5,wall+guide,5,.5,3.6), block(28.5,31,wall+guide,5,.5,3.6),
+                 block(-8+guide,-5.75+guide,6,9.5,.7,3.6), block(29.75-guide,32-guide,6,9.5,.7,3.6)):
+        bottom += part
+        bottom += part.mirror(mid)
+    return Pos(0,36,height)*Rot(X=180)*upper.clean(), bottom.clean()
