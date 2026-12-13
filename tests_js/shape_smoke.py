@@ -25,12 +25,20 @@ try{
  const original=JSON.stringify(data.parts);
  const symmetry=()=>{const [l,r]=studio.model.halves;check(Math.abs(l.width-r.width)<1e-8&&Math.abs(l.depth-r.depth)<1e-8,"symmetric dimensions")};
  symmetry();
- const standardPalms=()=>data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"&&p.width===27.525&&p.height===18);
- check(standardPalms(),"standard 1.5U PALM");
+ for(const [id,width] of [["L_PALM",27.525],["R_PALM",41.8125]]){
+  const rect=drawing.querySelector('[data-id="'+id+'"] rect.outline');
+  check(+rect.getAttribute("width")===width&&+rect.getAttribute("height")===18&&
+        rect.parentNode.querySelector("text").textContent.includes(part(id).cap),"2D "+id);
+ }
  check(!$("studio-palm")&&!$("studio-palm-pressed"),"no custom cap controls");
- if(gpu)for(const half of studio.viewer.assembly.children){
-  let caps=0;half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.palm)caps++});
-  check(caps===1,"ordinary PALM keycap");
+ if(gpu)for(const [i,half] of studio.viewer.assembly.children.entries()){
+  const caps=[];half.traverse(mesh=>{if(mesh.material===studio.viewer.materials.palm)caps.push(mesh)});
+  check(caps.length===1,"ordinary PALM keycap");
+  const geom=caps[0].geometry;geom.computeBoundingBox();
+  const {min,max}=geom.boundingBox;
+  // The sculpted preview subtracts .45 mm from all keycaps; CAD uses the full envelope.
+  const p=part(i===0?"L_PALM":"R_PALM");
+  check(Math.abs(max.x-min.x-(p.width-.45))<.0001&&Math.abs(max.z-min.z-(p.height-.45))<.0001,"3D PALM footprint");
  }
  if(gpu){
   const groups=studio.viewer.assembly.children;

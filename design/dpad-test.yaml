@@ -1,6 +1,5 @@
 # REQ-038: 共通JSONの占有径は天板下の機構用。上の円盤とその傾動は別に確保する。
 footprint_diameter_mm: 32.6
-reference_cap_diameter_mm: 29.6  # 標準C4の配置見本。親指キーまでの距離が18 mm
 cap_diameter_mm: 38
 surface_envelope_mm: 40
 cap_protrusion_mm: 6

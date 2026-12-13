@@ -9,9 +9,9 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank
-from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
-from scripts.layout import ROOT, dpad_projection, overlaps, read_yaml
+from scripts.enclosure import cup_and_sensor, cylinder, shell_blank
+from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
+from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import coupon, fasten, removal_poses
 from scripts.aa_hatch_trial import models as aa_models
@@ -21,7 +21,7 @@ from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import check_solid, empty, save, settings, volume_intersection
-from scripts.c4_dpad import MountedDpad, proposed_shape
+from scripts.c4_dpad import MountedDpad
 
 
 def prism(points, z, height):
@@ -75,72 +75,8 @@ def socket_envelopes(p, pcb_bottom, e):
             for x, y, w, length, depth in items]
 
 
-def battery_bay(pose, e, trial, web, floor, outside, bottom, battery, obstacles):
-    """Continuous, bottom-facing shoulder and cell restraints, integral with the shell."""
-    bw, bl = e["battery_hatch_mm"]
-    hw, hl = e["battery_opening_mm"]
-    length, diameter = e["battery_cell_mm"]
-    insulation = e["battery_insulation_space_mm"]
-    lip, gap, thick = (trial[k] for k in ("lid_recess_margin_mm","lid_side_clearance_mm","lid_thickness_mm"))
-    if not 0 < gap < lip or not 0 < thick <= floor or hw <= length or hl <= diameter:
-        raise ValueError("invalid bottom battery door dimensions")
-    rw, rl = bw+2*lip, bl+2*lip
-    def local(w, l, lo, hi):
-        return box_at(0, 0, w, l, lo, hi)
-    door = local(rw-2*gap, rl-2*gap, 0, thick)
-    frame = local(rw+2*web, rl+2*web, 0, thick+web)
-    if abs(frame.volume-volume_intersection(pose*frame,outside)) > 1e-5:
-        raise ValueError("battery door frame outside case")
-    removal = local(hw, hl, -diameter, floor+insulation+diameter)
-    frame -= removal
-    # Two transverse pairs restrict roll; end stops leave the specified contact allowance.
-    for x in (-length/4, length/4):
-        for y in (-(hl+web)/2, (hl+web)/2):
-            frame += box_at(x,y,2*web,web,thick, floor+insulation+diameter/2)
-    for x in (-(hw+web)/2, (hw+web)/2):
-        frame += box_at(x,0,web,hl,thick, floor+insulation+diameter/2)
-    pin, socket, r, _, lateral = detent(trial, web)
-    hatch = local(rw,rl,-.1,thick)
-    bottom += pose*frame
-    bottom -= pose*removal
-    bottom -= pose*hatch
-    for x in (-(hw/2+r+gap), hw/2+r+gap):
-        if abs(x)+trial["clip_shank_radius_mm"]+gap > rw/2-gap:
-            raise ValueError("battery door too short for printed clips")
-        loc = Pos(x,0,thick)
-        # Clear the previously solid lip behind the socket bore, retain its outer wall.
-        bottom -= pose*Pos(x,0,0)*cylinder(r-.2, -.1, thick+web+.1)
-        bottom += pose*loc*socket
-        door += loc*pin
-    # A blind fingernail scoop spans one end, exposing the door's edge without
-    # a through-hole into the battery cavity; the shoulder is continuous above.
-    grip = Pos(-rw/2, 0, 0)*Sphere(2*web)
-    grip &= local(rw+4*web, rl, -.1, thick*.6)
-    bottom -= pose*grip
-    door -= grip
-    door = pose*door
-    empty(pose*removal, bottom, "integral bay obstructs downward battery exchange")
-    empty(door,bottom,"battery door intersects shell when clipped")
-    # All pre-existing shell faces were already checked. Only components
-    # reaching the added bay can acquire a new collision.
-    envelope = pose*local(rw+2*web,rl+2*web,0,max(floor+insulation+diameter/2,thick+trial["clip_length_mm"]+gap+web))
-    for item in [battery, *obstacles]:
-        if not volume_intersection(envelope,item):
-            continue
-        empty(door, item, "battery door clips meet component")
-        empty(bottom, item, "integral battery frame meets component")
-    return bottom, door, pose*removal, pose*local(hw,hl,0,floor), {
-        "battery_lid_gap_mm": round(floor+insulation-thick, 6),
-        "battery_opening_mm": [hw,hl],
-        "battery_exchange_direction": "-Z", "printed_door_clips": 2,
-        "cell_removal_verified": False, "dummy_exchange_sweep_clear": True,
-        "clip_required_lateral_motion_mm": round(lateral,6),
-        "clip_guide_clear_when_compressed": True,
-    }
-
-
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-                bottom, deck, wall_shape, cavity, outside, web, trial, sphere=None, unit=None, aa=None):
+                bottom, deck, wall_shape, cavity, outside, aa, sphere=None, unit=None):
     """Check component envelopes and cut access openings."""
     def placement(kind):
         x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
@@ -220,14 +156,10 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
     check_usb_exit(outside, bmp_pose, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
-    if aa:
-        revised, lid, bay = install_aa(*aa, side, battery_pose, floor, outside,
-                                      bottom-access, battery, removal,
-                                      [wall_shape, *controller, *obstacles])
-        hatch = battery_pose*box_at(0, 0, *e["battery_opening_mm"], 0, floor)
-    else:
-        revised, lid, removal, hatch, bay = battery_bay(battery_pose, e, trial, web, floor,
-                outside, bottom-access, battery, [*controller, *sockets, *mx, pcb])
+    revised, lid, bay = install_aa(*aa, side, battery_pose, floor, outside,
+                                   bottom-access, battery, removal,
+                                   [wall_shape, *controller, *obstacles])
+    hatch = battery_pose*box_at(0, 0, *e["battery_opening_mm"], 0, floor)
     references = {"pcb": pcb, "battery": battery,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
@@ -342,8 +274,8 @@ def vertical_exit(part, distance):
         yield extrude(roof,amount=height+distance,dir=(0,0,-1))
 
 
-def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=False):
-    data = shape if shape is not None else (proposed_shape(design) if dpad else default_shape(design))
+def models(design=ROOT/"design", include_references=False, shape=None):
+    data = shape if shape is not None else default_shape(design)
     parts, diameter = validate_shape(data, design)
     d = shape_dimensions(data["dimensions"], design)
     s = settings(design)
@@ -361,8 +293,6 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
     trial = case["mechanical_trial"]
-    if dpad:
-        trial["latch_pocket_y_mm"][0] = case["dpad_fixed_hook_y_mm"]
     unit, cover, sensor_service, stop, cup = cup_and_sensor(
         orbit, g, holder, deck_z, h, s.web, trial["bottom_wall_gap_mm"], empty)
     unit = ball_pose*unit
@@ -401,8 +331,6 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
 
     result = {}
     status = "non-electrical mechanical fit trial; not release-ready"
-    if not dpad:
-        status += "; D-pad position marker only; nominal_clearance_pass excludes D-pad motion and service paths"
     report = {"status": status,
               "case_height_mm": h, "floor_mm": floor, "nominal_wall_mm": wall,
               "plate_mm": s.thickness, "ball_center_z_mm": g["ball_center_z"],
@@ -422,9 +350,8 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
                              "dummy-cell fit, terminal retention and insulation",
                              "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
                              "printability and physical tests",
-                             "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"
-                             if dpad else "D-pad retention, contacts and PCB integration"]}
-    aa = aa_models(design, integrated=True) if dpad else None
+                             "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"]}
+    aa = aa_models(design, integrated=True)
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
@@ -452,7 +379,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         p = e["battery"]
         bx, angle = (p["x"], p["angle"]) if side == "right" else (axis-p["x"], -p["angle"])
         pose = Pos(bx, -p["y"], 0)*Rot(Z=-angle)
-        hw, hl = aa[1]["pcb_notch_mm"] if aa else e["battery_opening_mm"]
+        hw, hl = aa[1]["pcb_notch_mm"]
         notch = pose*box_at(0, 0, hw, hl, pcb_bottom-1, pcb_top+1)
         for key in keys:
             empty(notch, switch_box(key, e["mx_body_width_mm"], pcb_bottom, pcb_top), "battery opening meets MX envelope")
@@ -460,7 +387,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         pad = None
         if side == "right":
             pcb -= pcb_cut
-        elif dpad:
+        else:
             dp = next(p for p in parts if p.kind == "dpad")
             pad = MountedDpad(dp, read_yaml(design/"dpad-test.yaml"), h, floor, s)
             pcb -= pad.window
@@ -505,8 +432,8 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         check_solid(lower, expected, s)
         lower, deck, references, removal, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-            lower, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
-            unit if side == "right" else None, aa)
+            lower, deck, wall_shape, cavity, outside, aa, sphere if side == "right" else None,
+            unit if side == "right" else None)
         board = fit_board(references["pcb"], keys, references["top-pins"], notch, trial, pcb_bottom, pcb_top, s)
         lower, board = trial_controls(side, axis, trial, lower, deck, board, references, outside, cavity,
                                       floor, pcb_bottom, pcb_top, s, sphere if side == "right" else None,
@@ -539,16 +466,15 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
             for tool in cover:
                 empty(upper, tool, "integral bowl obstructs sensor or optical beam")
             bottom += ball_pose*stop
-        elif pad:
+        else:
             upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, trial)
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
-        if aa:
-            service = place_aa(aa[0]["service"], side, pose)
-            empty(service, bottom, "bottom obstructs AA hatch release")
-            empty(service, upper, "upper shell obstructs AA hatch release")
+        service = place_aa(aa[0]["service"], side, pose)
+        empty(service, bottom, "bottom obstructs AA hatch release")
+        empty(service, upper, "upper shell obstructs AA hatch release")
         moving = ("pcb","bmp","sockets","power-switch","top-pins")
         departure = {key: references[key] for key in moving}
         if side == "right":
@@ -609,11 +535,6 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         if include_references:
             result[f"c4-{side}-fit-board"] = board
             references["caps"] = caps
-            if side == "left" and not pad:
-                dp = next(p for p in parts if p.kind == "dpad")
-                dd = read_yaml(design/"dpad-test.yaml")
-                cap = cylinder(dd["reference_cap_diameter_mm"]/2, h, h+dpad_projection(dd))
-                references["caps"] = Compound(children=[caps, Pos(dp.x,-dp.y,0)*Rot(Z=-dp.angle)*cap])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":
@@ -628,30 +549,29 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
     return result, report
 
 
-def generate(data, output, *, dpad=False):
+def generate(data, output):
     with fresh_output(output) as staged:
-        _generate(data, staged, dpad)
+        _generate(data, staged)
 
 
-def _generate(data, output, dpad=False):
+def _generate(data, output):
     inputs = design_hashes(ROOT/"design")
     data = normalize_shape(data, ROOT/"design")
-    shapes, report = models(include_references=True, shape=data, dpad=dpad)
+    shapes, report = models(include_references=True, shape=data)
     left = shapes["c4-left-upper"].bounding_box()
     right = shapes["c4-right-upper"].bounding_box()
     standard_gap = default_shape(ROOT/"design")["dimensions"]["gap"]
     lo, hi, _ = dimension_spec(ROOT/"design")["gap"]
     gap = min(max(standard_gap, lo), hi)
     shift = left.max.X-right.min.X+gap
-    if dpad:
-        # HW-009 requires access to each port, not simultaneous insertion.
-        left_plug = shapes["c4-left-ref-usb-access"]
-        right_plug = Pos(shift, 0, 0)*shapes["c4-right-ref-usb-access"]
-        for name in ("upper", "bottom", "lid"):
-            empty(left_plug, Pos(shift, 0, 0)*shapes[f"c4-right-{name}"], "left USB meets right case")
-            empty(right_plug, shapes[f"c4-left-{name}"], "right USB meets left case")
-        report["paired_usb"] = {"registered_gap_mm": gap, "individual_access_clear": True,
-                                "simultaneous_overlap_mm3": volume_intersection(left_plug, right_plug)}
+    # HW-009 requires access to each port, not simultaneous insertion.
+    left_plug = shapes["c4-left-ref-usb-access"]
+    right_plug = Pos(shift, 0, 0)*shapes["c4-right-ref-usb-access"]
+    for name in ("upper", "bottom", "lid"):
+        empty(left_plug, Pos(shift, 0, 0)*shapes[f"c4-right-{name}"], "left USB meets right case")
+        empty(right_plug, shapes[f"c4-left-{name}"], "right USB meets left case")
+    report["paired_usb"] = {"registered_gap_mm": gap, "individual_access_clear": True,
+                            "simultaneous_overlap_mm3": volume_intersection(left_plug, right_plug)}
     assembly_parts = []
     for name, shape in shapes.items():
         save(shape, output/name)
@@ -680,15 +600,10 @@ def _generate(data, output, dpad=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="common keyboard-shape.json (defaults to C4)")
-    parser.add_argument("--dpad", action="store_true", help="integrate the unpowered D-pad with rear BMP proposal")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    if args.input:
-        data = json.loads(args.input.read_text(encoding="utf-8"))
-    else:
-        data = proposed_shape(ROOT/"design") if args.dpad else default_shape(ROOT/"design")
-    output = args.output or ROOT/"generated"/("c4-dpad" if args.dpad else "c4-integration")
-    generate(data, output, dpad=args.dpad)
+    data = read_shape(args.input, ROOT/"design") if args.input else default_shape(ROOT/"design")
+    generate(data, args.output or ROOT/"generated/c4-dpad")
 
 
 if __name__ == "__main__":

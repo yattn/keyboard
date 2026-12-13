@@ -308,11 +308,9 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(inner&&pcb){
       const margin=Math.max(0,boot.battery_lid_web-wall);
       const regions=storageRegions(electronics,e,margin,axis),pcbRegions=storageRegions(electronics,e,margin,axis,pcbGap).slice(1);
-      // Leave room for the rounded rear wall without enlarging the PCB envelope.
-      const rear=electronics.left_controller?regions[2].map(([x,y])=>[x,y-boot.left_bmp_preview.rear_allowance_mm]):[];
       regions.push(boot.case_power_switch);
       pcbRegions.push(boot.pcb_power_switch);
-      const required=hull([...inner,...regions.flat(),...rear]);
+      const required=hull([...inner,...regions.flat()]);
       const pcbRequired=hull([...pcb,...pcbRegions.flat()]);
       let profile=supportProfile(required);
       if(manual.case){
@@ -377,18 +375,15 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
   model.caseProfile=caseProfile;
   model.caseSizeKnown=Boolean(exact||caseProfile||manual.case);
-  // The USB datum, not the choice of controls, identifies the known interference.
-  if(boot.left_bmp_preview&&electronics){
-    const trial=boot.left_bmp_preview.left_controller;
-    const {controller:right,left_controller:left}=electronics;
-    const atTrial=(x,y,a)=>Math.abs(x-trial.x)<1e-6&&Math.abs(y-trial.y)<1e-6&&
-      Math.abs(designer.angle(a-trial.angle))<1e-6;
-    if(atTrial(boot.mirror_axis-right.x,right.y,-right.angle)||left&&atTrial(left.x,left.y,left.angle))
-      warnings.push("電池側のBMP基準配置は現行の電池蓋の受け・底板フックと干渉します。製造不可");
-  }
   for(const h of model.halves){
     h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side];
     if(e&&electronics){
+      if(boot.latch_pocket_y&&e.usb_access_mm){
+        const port=electronicsBoxes(electronics,e,boot.electronics_floor,dims.height,boot.mirror_axis,h.side).find(p=>p.name==="usb");
+        const x=h.side==="right"?h.x0+wall/2:h.x1-wall/2;
+        if(designer.overlap(port,{x,y:boot.latch_pocket_y[0],angle:0,width:wall,height:boot.latch_pocket_width}))
+          warnings.push((h.side==="right"?"右":"左")+"USB挿入範囲と底板フックのXY包絡が重なります");
+      }
       // Match the through opening in ref-hatch, not the larger external lid recess.
       const p=electronics.battery,[width,height]=e.battery_opening_mm;
       const pose=h.side==="right"?p:{...p,x:boot.mirror_axis-p.x,angle:-p.angle};

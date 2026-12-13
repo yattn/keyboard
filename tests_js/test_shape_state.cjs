@@ -3,7 +3,9 @@ const assert=require("node:assert/strict");
 const P=require("../scripts/shape-state.js");
 const c=require("../design/keyboard-shape.json");
 const boot={mirror_axis:95.25,initial:c.candidate,default_dimensions:c.dimensions,default_electronics:c.electronics,
-  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18]}}};
+  previous_revision:"req-038-dpad-placement-v1",
+  catalog:{keycaps:{"1U":[18,18],"1.5U":[27.525,18],"2.25U":[41.8125,18]}}};
+const leftBMP={...c.electronics.controller,x:boot.mirror_axis-c.electronics.controller.x,angle:-c.electronics.controller.angle};
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}};
 test("current draft survives reload; unrelated data and newer edits are preserved",()=>{
  const mem=storage(),a=P.create(boot,mem),b=P.create(boot,mem);
@@ -18,22 +20,43 @@ test("current draft survives reload; unrelated data and newer edits are preserve
 });
 
 test("the public D-pad registration can export but never replace an earlier draft",()=>{
- const mem=storage(),previous=P.create(boot,mem);
- const draft=previous.open().draft;draft.dimensions.height=22;
- draft.electronics.left_controller=require("../design/left-bmp-preview.json").left_controller;
- previous.save(draft);
- const saved=mem.getItem(previous.key);
- const current=P.create({...boot,integrated_dpad:true},mem);
+ const mem=storage(),previous="keyboard-project-v1:"+boot.initial.revision;
+ const draft=structuredClone(c);draft.dimensions.height=22;
+ draft.electronics.left_controller=leftBMP;
+ draft.outlines={case:[[0,0],[105,0],[105,110],[0,110]]};
+ Object.assign(draft.candidate.parts.find(p=>p.kind==="dpad"),{x:54,y:85});
+ const saved=JSON.stringify({draft});mem.setItem(previous,saved);
+ const current=P.create(boot,mem);
  assert.deepEqual(current.open().draft,c);
  assert.deepEqual(current.previousDraft(),draft);
  current.save(c);
- assert.equal(mem.getItem(previous.key),saved);
- mem.setItem(previous.key,"broken");
+ assert.equal(mem.getItem(previous),saved);
+ mem.setItem(previous,"broken");
  assert.equal(current.previousDraft(),null);
  assert.deepEqual(current.open().draft,c);
- assert.equal(mem.getItem(previous.key),"broken");
+ assert.equal(mem.getItem(previous),"broken");
 });
 
+test("HW-004: previous files and both browser drafts retain edits, not the old right cap",()=>{
+ const mem=storage(),old=structuredClone(c),next=structuredClone(c);
+ old.candidate.revision=boot.previous_revision;
+ const right=old.candidate.parts.find(p=>p.id==="R_PALM");
+ Object.assign(right,{cap:"1.5U",width:27.525,x:87.25});
+ const editor=P.create(boot,mem),base="keyboard-project-v1:"+boot.previous_revision;
+ old.dimensions.height=23;
+ const legacy=JSON.stringify({draft:old});mem.setItem(base,legacy);
+ assert.deepEqual(editor.previousDraft(),old);
+ old.dimensions.height=next.dimensions.height=22;
+ const stored=JSON.stringify({draft:old});mem.setItem(base+":c4-dpad",stored);
+ assert.deepEqual(editor.open().draft,next);
+ assert.deepEqual(editor.read(old),next);
+ assert.equal(JSON.stringify({draft:old}),stored);
+ editor.save(next);
+ assert.equal(mem.getItem(base),legacy);
+ assert.equal(mem.getItem(base+":c4-dpad"),stored);
+ assert.equal(JSON.parse(mem.getItem(editor.key)).draft.candidate.revision,c.candidate.revision);
+ right.width++;assert.throws(()=>P.create(boot,mem).read(old),/PALM/);
+});
 test("current shape only, independent of the registered layout",()=>{
  const edited=structuredClone(c);
  edited.candidate.parts.find(p=>p.kind==="dpad").x++;
@@ -77,16 +100,16 @@ test("electronics placement survives shared draft and rejects stale CAD",()=>{
 });
 
 test("independent left BMP uses local motion and survives save/reopen",()=>{
- const S=require("../scripts/shape-model.js"),trial=require("../design/left-bmp-preview.json");
+ const S=require("../scripts/shape-model.js");
  const mem=storage(),a=P.create(boot,mem),d=a.open().draft;
- d.electronics.left_controller=trial.left_controller;
+ d.electronics.left_controller=leftBMP;
  const moved=S.moveElectronics(d.electronics,"left_controller","left",1,2);
  d.electronics=S.turnElectronics(moved,"left_controller","left",[1,0],[0,1]);
  a.save(d);
  const e=P.create(boot,mem).open().draft.electronics;
  assert.deepEqual(e.controller,c.electronics.controller);
- assert.equal(e.left_controller.x,trial.left_controller.x+1);
- assert.equal(e.left_controller.y,trial.left_controller.y+2);
+ assert.equal(e.left_controller.x,leftBMP.x+1);
+ assert.equal(e.left_controller.y,leftBMP.y+2);
  assert.equal(Math.abs(e.left_controller.angle),180);
  assert.throws(()=>S.electronicsPlacement({...e,left_controller:{...e.left_controller,header_gap:null}}));
 });
@@ -180,16 +203,4 @@ test("USB overlap is a posture warning, not a manufacturing dimension",()=>{
  assert.equal(S.postureWarnings(model,[access]).length,1);
  model.halves[1].dx=30;
  assert.equal(S.postureWarnings(model,[access]).length,0);
-});
-
-test("integrated D-pad draft does not replace the standard draft",()=>{
- const mem=storage(),standard=P.create(boot,mem),s=standard.open().draft;
- s.dimensions.height=22;standard.save(s);
- const b={...boot,integrated_dpad:true},trial=P.create(b,mem),t=trial.open().draft;
- assert.notEqual(trial.key,standard.key);
- assert.equal(t.dimensions.height,c.dimensions.height);
- t.dimensions.height=21;trial.save(t);
- assert.deepEqual(P.create(boot,mem).open().draft,s);
- assert.deepEqual(P.create(b,mem).open().draft,t);
- assert.deepEqual(P.create(boot,mem).read(t),t);
 });

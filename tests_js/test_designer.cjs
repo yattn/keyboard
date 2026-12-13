@@ -1,13 +1,26 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const M=require("../scripts/designer-model.js");
 const base=require("../design/keyboard-shape.json").candidate,axis=95.25;
-const cat={keycaps:{"1U":[18,18],"1.5U":[27.525,18],"2U":[37.05,18]}};
+const cat={keycaps:{"1U":[18,18],"1.5U":[27.525,18],"2U":[37.05,18],"2.25U":[41.8125,18]}};
 const check=d=>M.shapeCheck(d,base,cat,axis);
 test("paired movement and rotation preserve the fixed layout",()=>{
  const d=M.clone(base),p=d.parts[0],q=M.counterpart(d.parts,p);
  M.move(d.parts,[p.id],5,3);p.angle=20;M.sync(d.parts,[p.id],axis,p.side);
  assert.equal(q.x,M.round(axis-p.x));assert.equal(q.y,p.y);assert.equal(q.angle,-20);
  check(d);
+});
+test("HW-004: preserve PALM offset, width and angle when moving from either side",()=>{
+ for(const id of ["L_PALM","R_PALM"]){
+  const d=M.clone(base),p=d.parts.find(p=>p.id===id),q=M.counterpart(d.parts,p);
+  M.move(d.parts,[id],.25,1);M.rotate(d.parts,[id],3);M.sync(d.parts,[id],axis,p.side);
+  check(d);
+  assert.equal(p.x,base.parts.find(k=>k.id===id).x+.25);
+  assert.equal(M.round(p.x+q.x),88.10625);assert.equal(q.y,p.y);assert.equal(q.angle,-3);
+  M.move(d.parts,[id],-.25,-1);M.rotate(d.parts,[id],-3);M.sync(d.parts,[id],axis,p.side);
+  assert.deepEqual(d,base);
+  assert.notEqual(q.cap,p.cap);
+  Object.assign(q,{cap:p.cap,width:p.width});assert.throws(()=>check(d),/PALM/);
+ }
 });
 test("geometry and rotated group",()=>{
  const a={id:"a",kind:"key",x:0,y:0,width:18,height:18,angle:0,side:"left"};

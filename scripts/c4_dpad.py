@@ -1,23 +1,12 @@
 """REQ-038: install the coupon's moving parts, not its test stand, in the left shell."""
-import json
 from math import hypot
 
 from build123d import Pos, Rot, extrude
 
 from scripts import dpad_trial
-from scripts.candidate import default_shape
 from scripts.enclosure import cylinder
 from scripts.plate import empty
 from scripts.layout import dpad_projection
-
-
-def proposed_shape(design):
-    """Start from the common shape, with a linked (mirrored) pair of USB ports."""
-    data = default_shape(design)
-    trial = json.loads((design/"left-bmp-preview.json").read_text(encoding="utf-8"))
-    next(p for p in data["candidate"]["parts"] if p["kind"] == "dpad").update(trial["dpad"])
-    data["electronics"]["controller"].update(trial["c4_controller"])
-    return data
 
 
 class MountedDpad:

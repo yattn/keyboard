@@ -51,17 +51,13 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh py
 description = "側壁0.9mmの実験用STLを生成（標準案は維持）"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:mock sh scripts/run-container.sh python -m scripts.mock --profile fast"
 
-[tasks."cad:c4-integration"]
-description = "C4の機構試作CADを生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"
-
 [tasks."cad:c4-dpad"]
 description = "十字キーを組み込んだC4の無通電CAD候補を生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration --dpad --output generated/c4-dpad"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"
 
 [tasks.pages]
 description = "生成済みのC4 CADと統合エディターをGitHub Pagesと同じ構成にまとめる"
-run = "sh scripts/run-container.sh python -m scripts.pages --integration generated/c4-dpad"
+run = "sh scripts/run-container.sh python -m scripts.pages"
 
 [tasks."cad:dpad-trial"]
 description = "REQ-038の無通電機構試験片を生成"

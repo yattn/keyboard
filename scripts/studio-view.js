@@ -11,34 +11,20 @@ function createStudioView(boot, edit) {
   const inputs = new Map();
   let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
-    upper: "上面一体シェル（右は球受け込み）", bottom: "底板", lid: "底面の電池蓋（試作）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
+    upper: "上面一体シェル（右は球受け込み）", bottom: "底板（単3電池ケース一体）", lid: "電池蓋（差し込み式）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
-    "ref-switches": "MX本体", "ref-caps": "キーキャップ・十字キー",
-    "ref-top-pins": "端子", "ref-ball": "球",
+    "ref-switches": "MX本体", "ref-caps": "キーキャップ",
+    "dpad-cap": "十字キー円盤（組立姿勢）", "dpad-face": "十字型操作面（組立姿勢）",
+    "dpad-actuator": "十字キー押圧部（組立姿勢）", "ref-membrane": "交換ラバーの参考包絡",
+    "ref-top-pins": "BMP上面ピン", "ref-ball": "球",
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
-  const layers = new Set(["upper", "bottom", "lid", "ref-caps", "ref-ball"]);
+  const layers = new Set(["upper", "bottom", "lid", "ref-caps", "ref-ball", "dpad-cap", "dpad-face"]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry"]);
-  const dpadCAD = boot.integrated_dpad;
-  if (dpadCAD) {
-    names["ref-caps"] = "キーキャップ";
-    names.bottom = "底板（単3電池ケース一体）";
-    names.lid = "電池蓋（差し込み式）";
-    names["ref-top-pins"] = "BMP上面ピン";
-    names["dpad-cap"] = "十字キー円盤（組立姿勢）";
-    names["dpad-face"] = "十字型操作面（組立姿勢）";
-    names["dpad-actuator"] = "十字キー押圧部（組立姿勢）";
-    names["ref-membrane"] = "交換ラバーの参考包絡";
-    layers.add("dpad-cap");
-    layers.add("dpad-face");
-    cadOnly.add("dpad-cap");
-    cadOnly.add("dpad-face");
-    cadOnly.add("dpad-actuator");
-    cadOnly.add("ref-membrane");
-  }
+  const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry",
+                           "dpad-cap","dpad-face","dpad-actuator","ref-membrane"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":
@@ -172,7 +158,6 @@ function createStudioView(boot, edit) {
       ? "十字キー：筐体に組み込んだ機構試案（無通電・接点未検証）"
       : "十字キー：配置確認用（保持機構・接点・PCB未統合）");
     if(draft.electronics?.left_controller){
-      if(!draft.outlines?.case)rows.push("個別配置の自動外形: 左BMP後方に角丸用の余白 "+mm(boot.left_bmp_preview.rear_allowance_mm)+"（連動配置では追加なし）");
       warnings.push("BMPの個別配置は検討用です。製造CADには未対応です");
     }
     if(model.ball){
@@ -228,7 +213,7 @@ function createStudioView(boot, edit) {
     $("studio-info").textContent=mode==="2d"&&!draft.electronics?.left_controller?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics,draft.outlines??{});
     const cadMatches = Boolean(outlines && boot.cad_meshes);
-    model = {...edit.preview(), integratedDpad: dpadCAD && cadMatches};
+    model = {...edit.preview(), integratedDpad: cadMatches};
     const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));
     const sectionInput=$("studio-section");
     sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ballOpeningRadius;
@@ -252,8 +237,7 @@ function createStudioView(boot, edit) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
       status.textContent = draft.electronics?.left_controller ? "BMPの個別配置は2D・3Dでの検討用です。生成CADには未対応です。" :
-        dpadCAD ? "登録CADと配置・寸法が異なります。JSONを保存し、ローカルで --dpad を付けて再生成してください。" :
-        "編集中の設計に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
+        "登録CADと配置・寸法が異なります。JSONを保存し、Actions またはローカルの --input で再生成してください。";
       return;
     }
     if (mode === "cad" && !viewer.cad) {

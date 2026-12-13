@@ -83,7 +83,7 @@ try {
  $("fitRight").click();tap("R_BALL");check(act().id==="R_BALL","right focus and ball selection");
  check(!document.querySelector('[data-prop="diameter"]')&&!document.querySelector('[data-prop="width"]').disabled,"fixed ball, envelope enabled");
  check(getComputedStyle(document.querySelector('[data-prop="angle"]').closest("label")).display==="none","irrelevant props hidden");
- check(snapshot().dimensions.height===boot.default_dimensions.height&&data.parts.filter(p=>p.kind==="palm").every(p=>p.cap==="1.5U"),"shape settings retained");
+ check(snapshot().dimensions.height===boot.default_dimensions.height&&part("L_PALM").cap==="1.5U"&&part("R_PALM").cap==="2.25U","shape settings retained");
  $("fitRight").click();$("touchEdit").click();$("electronics-visible").click();$("electronics-turn").click();
  const battery=structuredClone(electronics.battery),target=drawing.querySelector('[data-electronic="battery"][data-side="right"]');
  const projected=(dx,dy)=>{const [x,y]=worldPoint("right",battery.x+dx,battery.y+dy);
@@ -106,12 +106,12 @@ try {
  angleInput.focus();angleInput.value="15";angleInput.dispatchEvent(new Event("input"));
  focusButton(apply);
  apply.click();check(part("L_DPAD").angle===15,"apply D-pad angle");
- const trial=$("left-bmp-preview");
- trial.scrollIntoView({block:"center"});trial.click();
+ $("electronics-visible").click();$("fit").click();
+ $("stage").scrollIntoView({block:"nearest"});
  const frame=canvas.getBoundingClientRect();
- check(frame.top>=-1&&frame.bottom<=innerHeight+1,"preview visible after applying layout");
- for(const kind of ["left_controller","controller"]){
-   const bmp=drawing.querySelector('[data-electronic="'+kind+'"]').getBoundingClientRect();
+ check(frame.top>=-1&&frame.bottom<=innerHeight+1,"preview visible after fit");
+ for(const side of ["left","right"]){
+   const bmp=drawing.querySelector('[data-electronic="controller"][data-side="'+side+'"]').getBoundingClientRect();
    check(bmp.left>=frame.left&&bmp.right<=frame.right,"both BMPs fit in preview");
  }
  document.body.dataset.smoke="PASS";
