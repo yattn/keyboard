@@ -392,7 +392,10 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
             raise ValueError("PCB keepout does not cover the ball or sensor")
 
     result = {}
-    report = {"status": "non-electrical mechanical fit trial; not release-ready",
+    status = "non-electrical mechanical fit trial; not release-ready"
+    if not dpad:
+        status += "; D-pad position marker only; nominal_clearance_pass excludes D-pad motion and service paths"
+    report = {"status": status,
               "case_height_mm": h, "floor_mm": floor, "nominal_wall_mm": wall,
               "plate_mm": s.thickness, "ball_center_z_mm": g["ball_center_z"],
               "sensor_tilt_deg": orbit["sensor_tilt_deg"],

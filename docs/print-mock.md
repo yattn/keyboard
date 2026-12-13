@@ -2,6 +2,8 @@
 
 電子部品を含まない、手の位置・高さ確認用ケース。統合筐体の印刷は [機構試作](https://github.com/yattn/keyboard/blob/main/docs/c4-integration.md) を参照。
 
+共通JSONに十字キーの座標があっても、薄肉モックには十字キーの開口や機構はない。傾動や着脱時の干渉は[十字キー統合案](https://github.com/yattn/keyboard/blob/main/docs/c4-dpad.md)で確認する。
+
 ## 生成
 
 [Print mock](https://github.com/yattn/keyboard/actions/workflows/print-mock.yml) の Run workflow で `shape` を空欄（標準）またはJSONのリポジトリ内パスにする。通常のCIでは標準の `keyboard-print-mock` のみを生成する。薄壁との比較が必要なときだけ手動実行で `compare_fast` を選ぶと、追加の `keyboard-print-mock-fast` と形状体積の比較を得られる。
