@@ -15,7 +15,8 @@ try {
   check(M.counterpart(data.parts,part("L_T1")).id==="R_T1","middle thumb pair");
   check(!M.counterpart(data.parts,part("L_T0"))&&!M.counterpart(data.parts,part("R_BALL")),"independent thumb and ball");
   const dp=part("L_DPAD"),dpStart=JSON.stringify(data.parts);
-  check(drawing.querySelector('[data-id="L_DPAD"] polygon'),"D-pad top view");
+  const dpadIcon=drawing.querySelector('[data-id="L_DPAD"]');
+  check(dpadIcon.querySelector("path")&&[...dpadIcon.querySelectorAll("circle")].some(c=>Number(c.getAttribute("r"))===boot.dpad.cap_diameter_mm/2),"D-pad top view");
   select("L_DPAD");render();
   for(const [key,value] of [["x",dp.x+1],["angle",15]]){
     const input=document.querySelector('[data-prop="'+key+'"]');

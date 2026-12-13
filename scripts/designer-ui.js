@@ -145,8 +145,10 @@ function drawPart(root,p,{bad=false,chosen=false}={}){
   element("circle",{r:p.diameter/2,stroke:color,fill,"stroke-width":.5},g);
  }else if(p.kind==="dpad"){
   element("circle",{...common,r:p.width/2,"stroke-dasharray":"1 1",fill:"none"},g);
-  element("circle",{...common,r:boot.dpad.cap_diameter_mm/2},g);
-  element("polygon",{points:ShapeModel.dpadCross(boot.dpad).map(p=>p.join(",")).join(" "),fill:color,"pointer-events":"none"},g);
+  const r=boot.dpad.cap_diameter_mm/2;
+  element("circle",{...common,r},g);
+  const arm=r/2; // A placement icon, not modeled surface relief.
+  element("path",{d:`M ${-arm} 0 H ${arm} M 0 ${-arm} V ${arm}`,stroke:color,"pointer-events":"none"},g);
  }else{
   element("rect",{...common,x:-p.width/2,y:-p.height/2,width:p.width,height:p.height,rx:1.1},g);
   if(M.keys(p))element("rect",{x:-boot.switch_cutout/2,y:-boot.switch_cutout/2,width:boot.switch_cutout,height:boot.switch_cutout,fill:"none",stroke:"#626771","stroke-width":.2,"pointer-events":"none"},g);

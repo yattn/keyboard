@@ -68,7 +68,7 @@ jobs:
           from pathlib import Path
           from tests_cad.check_c4_stls import check
           root = Path("generated/cad/dpad-trial")
-          for name in ("upper", "base", "rocker"):
+          for name in ("upper", "base", "cap", "actuator"):
               check(root/f"dpad-{name}.stl")
               assert (root/f"dpad-{name}.step").stat().st_size
           PY

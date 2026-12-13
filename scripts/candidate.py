@@ -96,8 +96,8 @@ def validate_candidate(data, design):
                 raise ValueError("invalid or multiple trackballs")
             diameter = d
         elif kind == "dpad":
-            flange = read_yaml(design / "dpad-test.yaml")["flange_diameter_mm"]
-            if side != "left" or item["diameter"] is not None or item["width"] != flange or item["height"] != flange:
+            footprint = read_yaml(design / "dpad-test.yaml")["footprint_diameter_mm"]
+            if side != "left" or item["diameter"] is not None or item["width"] != footprint or item["height"] != footprint:
                 raise ValueError("invalid D-pad envelope")
         elif item["diameter"] is not None:
             raise ValueError("unexpected diameter")
@@ -248,6 +248,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     orbit = read_yaml(design / "orbit40-test.yaml")
     electrical = read_yaml(design / "electronics.yaml")
     recess = case["mechanical_trial"]["lid_recess_margin_mm"]
+    dpad = read_yaml(design / "dpad-test.yaml")
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
@@ -262,7 +263,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
                        "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
                        "battery_lid_recess": recess,
-                       "orbit": orbit, "dpad": read_yaml(design / "dpad-test.yaml"),
+                       "orbit": orbit, "dpad": {k: dpad[k] for k in ("cap_diameter_mm", "cap_protrusion_mm")},
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": default["electronics"],
                        "electronics_spec": electrical["c4_placement"],
