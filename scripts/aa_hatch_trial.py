@@ -28,7 +28,10 @@ def models(design):
     margin = trial["lid_recess_margin_mm"]
     t, gap = trial["lid_thickness_mm"], trial["lid_side_clearance_mm"]
     tongue, button = d["tongue_width_mm"]/2, d["button_width_mm"]/2
-    beam, offset = d["beam_width_mm"], d["trial_xy_mm"]
+    beam = d["beam_width_mm"]
+    # Keep the printed frame, working slot and travel stop unchanged.
+    fit = d["seat_gap_mm"]
+    takeup = gap-fit
 
     # +X: release. Keep the opposite corner clear of the case fastener.
     # Both exterior faces print at Z=0. Y flares carry pull-out loads; the
@@ -42,7 +45,7 @@ def models(design):
     outer = inner+beam
     anchor = low+gap+t
     r = beam/2
-    if not (offset < gap < t/2 and t <= floor and tongue+t+gap < hh
+    if not (fit < gap < t/2 and t <= floor and tongue+takeup+t+gap < hh
             and -low-2*gap > hh and back+2*gap < -hw and outer+gap < front
             and outer+r < right-gap and anchor+r < fy-button-t and 2*button > 2*t):
         raise ValueError("invalid AA latch dimensions")
@@ -67,9 +70,9 @@ def models(design):
     fixed = socket(left, back, 0, tongue)
     catch = socket(front, right, fy, button, fy-button-2*t-gap)
     frame += fixed+catch
-    body = block(back+gap, stop, low+gap, high-gap, 0, t)
-    body += jaw(left+gap, back+gap, 0, tongue)
-    body += block(stop, right-gap, low+gap, anchor, 0, t)
+    body = block(back+fit, stop, low+fit, high-fit, 0, t)
+    body += jaw(left+fit, back+fit, 0, tongue+takeup)
+    body += block(stop, right-fit, low+fit, anchor, 0, t)
     # Round both roots of the horizontal cantilever. The solid cover on
     # its inner side also limits the press, outside the AA exchange path.
     leaf = block(inner, outer, anchor, fy-button, 0, 2*t)
@@ -77,7 +80,9 @@ def models(design):
     for x in (inner-r, outer):
         leaf += block(x, x+r, anchor, anchor+r, 0, 2*t) - (
                 Pos(x+r if x == outer else x, anchor+r, t)*Cylinder(r, 3*t))
-    head = jaw(inner, right-gap, fy, button)
+    # Widening the moving jaw would bind as it yaws. Bring its bearing
+    # flank closer and leave the opposite flank clear for rotation.
+    head = jaw(inner, right-gap, fy-takeup, button)
     # The upper lead-in ramp depresses the button during insertion.
     ramp = Face(Wire.make_polygon([(x, low, z) for x, z in (
         (right-gap, 2*t), (right-gap-t, 3*t), (right, 3*t), (right, 2*t))], close=True))
@@ -92,21 +97,23 @@ def models(design):
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
     empty(lid, dummy, "lid meets cell")
 
-    # Closed fit and positive retention at the four XY trial offsets.
-    for dx in (-offset, offset):
-        for dy in (-offset, offset):
-            moved = Pos(dx, dy, 0)*lid
-            empty(moved, frame, "no clearance in closed pose")
-            for seat in (fixed, catch):
-                if volume_intersection(Pos(0, 0, -t/2)*moved, seat) < 1e-6:
-                    raise ValueError("pull bypasses retaining seat")
+    # At the limits of the closed fit, both ends must still retain the lid.
+    corners = [Pos(x, y, 0) for x in (-fit, fit) for y in (-fit, fit)]
+    for corner in corners:
+        moved = corner*lid
+        empty(moved, frame, "no clearance in closed pose")
+        for seat in (fixed, catch):
+            if volume_intersection(Pos(0, 0, -t/2)*moved, seat) < 1e-6:
+                raise ValueError("pull bypasses retaining seat")
 
-    # Prescribe the tip motion including yaw, not the beam stress or force.
+    # Prescribe motion at the end of the beam, not its stress or force.
+    # The head passes the corner of the receiver around 35–40% travel.
     stroke, yaw = d["trial_press_mm"], d["trial_yaw_deg"]
     cx = (inner+outer)/2
-    for fraction in (.25, .5, .75, 1):
+    for fraction in (.25, .35, .4, .5, .75, 1):
         pressed = (Pos(cx-stroke*fraction, fy, 0)*Rot(Z=yaw*fraction)*Pos(-cx, -fy, 0))*head
-        empty(pressed, frame, "release button binds")
+        for corner in corners:
+            empty(corner*pressed, frame, "release button binds")
         empty(pressed, body, "release hits travel limit early")
         empty(pressed, sweep, "release enters AA path")
     if volume_intersection(Pos(-gap, 0, 0)*pressed, body) < 1e-6:
@@ -115,7 +122,7 @@ def models(design):
     for obstacle in (frame, lid):
         empty(nail, obstacle, "release notch blocked")
 
-    # Reverse these samples to insert the tongue while tilted, then seat
+    # Reverse these centred samples to insert the tongue while tilted, then seat
     # the cover. The leaf sweep stays inside the outer rest edge.
     blade = block(inner-stroke, outer, anchor, fy-button, 0, 2*t)
     rigid = body+leaf+blade
@@ -130,7 +137,7 @@ def models(design):
             empty(pose*part, dummy, "hatch removal meets AA")
 
     report = {"opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
-              "trial_xy_mm": offset, "nominal_end_overlap_mm": t-gap,
+              "seat_gap_mm": fit, "end_overlap_mm": [round(t-fit, 6), round(t-gap, 6)],
               "trial_press_mm": stroke, "trial_yaw_deg": yaw, "removal_poses": len(path),
               "print_verified": False, "release_force_verified": False}
     return {"frame": frame, "lid": lid}, report
