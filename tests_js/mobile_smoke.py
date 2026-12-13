@@ -97,6 +97,14 @@ try {
  const hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
  check(hit===apply,"preview covers apply after editing angle");
  hit.click();check(part("L_DPAD").angle===15,"apply D-pad angle");
+ const trial=$("left-bmp-preview");
+ trial.scrollIntoView({block:"center"});trial.click();
+ const frame=canvas.getBoundingClientRect();
+ check(frame.top>=-1&&frame.bottom<=innerHeight+1,"preview visible after applying layout");
+ for(const kind of ["left_controller","controller"]){
+   const bmp=drawing.querySelector('[data-electronic="'+kind+'"]').getBoundingClientRect();
+   check(bmp.left>=frame.left&&bmp.right<=frame.right,"both BMPs fit in preview");
+ }
  document.body.dataset.smoke="PASS";
 }catch(e){document.body.dataset.smoke="FAIL "+e.message}
 </script>

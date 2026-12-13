@@ -435,20 +435,22 @@ on("save",()=>{
  const out=M.clone(data);out.name=$("name").value.trim()||"無題の設計";
  try{M.shapeCheck(out,base,cat,axis)}catch(e){notice(e.message);return}
  downloadJSON(snapshot(out),"keyboard-shape.json");
- notice(electronics.left_controller?"検討用JSONを保存しました。左BMP独立配置は製造CADには未対応です。":"JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
+ notice(electronics.left_controller?"検討用JSONを保存しました。BMPの個別配置は製造CADには未対応です。":"JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
 });
 on("load",()=>$("file").click());
 on("left-bmp-preview",()=>{
- const draft=snapshot(),trial=boot.left_bmp_preview;
+ const draft=snapshot(),trial=boot.left_bmp_preview,left=trial.left_controller;
  Object.assign(draft.candidate.parts.find(p=>p.id==="L_DPAD"),trial.dpad);
- draft.electronics.left_controller=trial.left_controller;
+ draft.electronics.left_controller=left;
+ draft.electronics.controller={...left,x:axis-left.x,angle:-left.angle};
  importShape(draft);
  studio.select("2d");
  if(!studio.electronicsVisible())$("electronics-visible").click();
- for(const name of ["bottom","ref-caps","ref-bmp","ref-battery","ref-usb-access"])
+ for(const name of ["bottom","ref-caps","ref-ball","ref-bmp","ref-battery","ref-usb-access"])
   if(!studio.visibleLayer(name))document.querySelector('[data-layer="'+name+'"]').click();
  studio.selectElectronic("left_controller");
- fitView("left");
+ fit();
+ $("stage").scrollIntoView({block:"nearest"});
 });
 function importShape(raw){
  const incoming=project.read(raw,snapshot());
