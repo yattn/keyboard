@@ -208,6 +208,7 @@ class C4IntegrationTests(unittest.TestCase):
                    if abs(c.center().X-dp["x"]) < 1e-6 and abs(c.center().Y+dp["y"]) < 1e-6)
         self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
         self.assertAlmostEqual(cap.bounding_box().min.Z, h, places=5)
+        self.assertAlmostEqual(cap.bounding_box().max.Z, h+dd["cap_protrusion_mm"], places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):

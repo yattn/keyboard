@@ -1,87 +1,137 @@
-"""Unpowered REQ-038 rocker trial. No membrane or production PCB geometry."""
+"""Unpowered REQ-038 coupon. No membrane or production PCB geometry."""
 import argparse
 import json
-from math import cos, radians, sin
+from math import cos, hypot, radians, sin, sqrt
 from pathlib import Path
 
-from build123d import Box, Pos, Rot, Sphere
+from build123d import Box, Compound, Pos, Rot, Sphere
 
 from scripts.cad_output import fresh_output
 from scripts.c4_integration import volume_intersection
-from scripts.enclosure import cylinder, dpad_cap
+from scripts.enclosure import cylinder
 from scripts.layout import ROOT, number, read_yaml
 from scripts.plate import check_solid, save, settings
 
 
-def ring(outer, inner, lo, hi):
-    return cylinder(outer, lo, hi) - cylinder(inner, lo-1, hi+1)
-
-
-def models(data, s):
+def geometry(data, s):
     d = {k: number(v, k, True) for k, v in data.items()}
-    floor = d["base_height_mm"]
-    outer = d["housing_diameter_mm"]/2
-    inner = outer-d["housing_wall_mm"]
-    opening = d["opening_diameter_mm"]/2
-    cap = d["cap_diameter_mm"]/2
-    flange = d["flange_diameter_mm"]/2
-    flange_lo, flange_hi = d["flange_bottom_z_mm"], d["flange_top_z_mm"]
-    roof = d["housing_roof_z_mm"]
-    top = d["cap_top_z_mm"]
-    guide = inner-d["base_guide_clearance_mm"]
-    guide_inner = guide-d["base_guide_wall_mm"]
-    pivot = d["pivot_radius_mm"]
-    pivot_z = floor+pivot
-    contact = d["contact_radius_mm"]
-    actuator = d["actuator_diameter_mm"]/2
-    feet_z = d["actuator_bottom_z_mm"]
-    cross_half = d["cap_cross_width_mm"]/2
-    relief = d["cap_cross_relief_mm"]
-    # Positive joint overlap is a boolean construction allowance, not a fit gap.
-    overlap = .2
-    if not (0 < cross_half < cap < opening < flange < inner < outer
-            and 0 < guide_inner < guide < inner
-            and 0 < pivot < contact-actuator and contact+actuator < flange
-            and floor < feet_z < flange_lo < flange_hi < roof
-            and roof+d["housing_roof_thickness_mm"] < top
-            and pivot_z < flange_lo and 0 < relief < top-flange_hi
-            and 0 < d["trial_tilt_deg"] <= 15):
+    t, width, post = d["plate_thickness_mm"], d["fixture_width_mm"], d["post_width_mm"]
+    clearance = d["guide_clearance_mm"]
+    gauge = d["gauge_diameter_mm"]/2 + clearance
+    disk = d["cap_diameter_mm"]/2
+    rise = d["cap_protrusion_mm"] - d["cap_thickness_mm"]
+    bore, neck = d["opening_diameter_mm"]/2, d["neck_diameter_mm"]/2
+    peg, socket = d["peg_width_mm"], d["socket_width_mm"]
+    arm, thick, gap = d["arm_width_mm"]/2, d["arm_thickness_mm"], d["arm_clearance_mm"]
+    stop = arm + d["stop_gap_mm"]
+    contact, foot = d["contact_radius_mm"], d["foot_diameter_mm"]/2
+    # Assembly datum: top of the stand is Z=0. No post goes through the rubber.
+    feet_z = d["trial_membrane_height_mm"]
+    lo = feet_z + d["foot_height_mm"]
+    hi = lo + thick
+    tip = lo + d["peg_recess_mm"]
+    roof = hi + gap
+    seat = roof + t
+    pivot_z = seat + rise
+    radius = hypot(bore, rise)
+    if not (peg < socket < arm*2 and socket/sqrt(2) < neck < bore-d["trial_offset_mm"]
+            and 0 < rise and radius < disk < d["footprint_diameter_mm"]/2
+            and 0 < foot <= arm < contact and contact+arm < gauge
+            and stop < contact < stop+post and stop+post < gauge
+            and gauge+t < width/2 and tip < hi and t < feet_z
+            and pivot_z-radius > hi
+            and d["trial_tilt_deg"] <= 15 and d["trial_yaw_deg"] < 45):
         raise ValueError("invalid D-pad trial dimensions")
-    base = cylinder(outer, 0, floor) + ring(
-        guide, guide_inner, floor-overlap, floor+d["base_guide_height_mm"])
-    upper = ring(outer, inner, floor, roof+overlap) + ring(
-        outer, opening, roof, roof+d["housing_roof_thickness_mm"])
-    rocker = cylinder(flange, flange_lo, flange_hi) + dpad_cap(
-        cap, cross_half, relief, flange_hi-overlap, top)
-    rocker += cylinder(pivot, pivot_z-overlap, flange_lo+overlap)
-    rocker += Pos(0, 0, pivot_z)*Rot(X=90)*Sphere(pivot)
+
+    # Flat roof on the bed. Its four corners and the yaw stops grow vertically.
+    upper = Pos(0, 0, roof+t/2)*Box(width, width, t) - cylinder(bore, roof-1, seat+1)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            p = (width-post)/2
+            upper += Pos(x*p, y*p, roof/2)*Box(post, post, roof)
+            p = stop+post/2
+            bottom = lo+thick/2
+            upper += Pos(x*p, y*p, (bottom+roof)/2)*Box(post, post, roof-bottom)
+
+    # Shallow rim registers the roof. Only guide the round part of the rubber;
+    # leave all four diagonals open for the unmeasured locating tab.
+    inside = width+2*clearance
+    outside = inside+2*t
+    base = Box(outside, outside, 2*t) - Pos(0, 0, t)*Box(inside, inside, 2*t)
+    for angle in range(0, 360, 90):
+        base += Rot(Z=angle)*Pos(gauge+t/2, 0, t/2)*Box(t, 2*post, t)
+
+    # Face down: the hemisphere shrinks towards the neck. Its equator
+    # meets the disk; the opening rim touches the sphere in neutral.
+    cap = cylinder(disk, pivot_z, seat+d["cap_protrusion_mm"])
+    cap += Pos(0, 0, pivot_z)*Sphere(radius, arc_size2=0, align=None)
+    cap += cylinder(neck, hi, pivot_z)
+    cap += Pos(0, 0, (tip+hi)/2)*Box(peg, peg, hi-tip)
+
+    # The broad cross lies flat. Four pads grow on it, not below it.
+    actuator = Pos(0, 0, (lo+hi)/2)*Box(2*contact, 2*arm, thick)
+    actuator += Rot(Z=90)*actuator
     feet = ((contact, 0), (-contact, 0), (0, contact), (0, -contact))
-    for x,y in feet:
-        rocker += Pos(x,y,0)*cylinder(actuator, feet_z, flange_lo+overlap)
-    parts = {name: check_solid(shape, None, s) for name, shape in
-             (("upper", upper), ("base", base), ("rocker", rocker))}
-    if volume_intersection(upper, base) > 1e-6:
-        raise ValueError("trial fixture seat interferes")
-    # Eight directions, at intermediate angular positions as well as maximum.
-    # Rigid sampled poses: not a membrane model or continuous-motion proof.
-    samples = []
-    for i in range(8):
-        angle = d["trial_tilt_deg"]*i/7
-        for azimuth in range(0, 360, 45):
-            pose = (Pos(0,0,pivot_z)*Rot(Z=azimuth)*Rot(Y=angle)
-                    *Rot(Z=-azimuth)*Pos(0,0,-pivot_z))
-            tilted = pose*rocker
-            intersections = [volume_intersection(tilted, part) for part in (upper,base)]
-            if max(intersections) > 1e-6:
-                raise ValueError(f"D-pad collision at {angle}°, {azimuth}°")
-            a, b = radians(angle), radians(azimuth)
-            drops = [feet_z-pivot_z-(feet_z-pivot_z)*cos(a)
-                     + (x*cos(b)+y*sin(b))*sin(a) for x,y in feet]
-            samples.append({"tilt_deg": angle, "azimuth_deg": azimuth,
-                            "foot_center_drop_mm": drops,
-                            "max_intersection_mm3": max(intersections)})
-    return parts, {"rigid_sampled_poses": samples, "membrane_verified": False,
-                   "electrical_verified": False, "print_verified": False}
+    for x, y in feet:
+        actuator += Pos(x, y, 0)*cylinder(arm, lo, hi)
+        actuator += Pos(x, y, 0)*cylinder(foot, feet_z, lo)
+    actuator -= Pos(0, 0, (lo+hi)/2)*Box(socket, socket, thick+2)
+    parts = {"upper": upper, "base": base, "cap": cap, "actuator": actuator}
+    for part in parts.values():
+        check_solid(part, None, s)
+    return parts, feet, feet_z, pivot_z
+
+
+def models(d, s):
+    parts, feet, feet_z, pivot_z = geometry(d, s)
+    if (volume_intersection(parts["upper"], parts["base"]) > 1e-6
+            or volume_intersection(parts["cap"], parts["actuator"]) > 1e-6):
+        raise ValueError("D-pad trial fit interferes")
+    rocker = Compound(children=[parts["cap"], parts["actuator"]])
+    bore, offset = d["opening_diameter_mm"]/2, d["trial_offset_mm"]
+    rise = d["cap_protrusion_mm"] - d["cap_thickness_mm"]
+    # Off-centre, a rigid sphere climbs onto the nearest point of the rim.
+    lift = sqrt(rise**2 + offset*(2*bore-offset))-rise
+
+    def sample(angle, azimuth, shift=None, yaw=0):
+        dx, dy, dz = (0, 0, 0) if shift is None else (
+            offset*cos(radians(shift)), offset*sin(radians(shift)), lift)
+        pose = (Pos(dx, dy, pivot_z+dz)*Rot(Z=azimuth)*Rot(Y=angle)
+                *Rot(Z=yaw-azimuth)*Pos(0, 0, -pivot_z))
+        tilted = pose*rocker
+        conflict = max(volume_intersection(tilted, parts[name]) for name in ("upper", "base"))
+        if conflict > 1e-6:
+            raise ValueError(f"D-pad collision at {angle}°, {azimuth}°, offset {shift}°, yaw {yaw}°")
+        points = [(pose*Pos(x, y, feet_z)).position for x, y in feet]
+        shift_xy = max(hypot(p.X-x, p.Y-y) for p, (x, y) in zip(points, feet))
+        return {"tilt_deg": angle, "azimuth_deg": azimuth,
+                "foot_center_drop_mm": [feet_z-p.Z for p in points],
+                "max_foot_center_shift_mm": shift_xy, "max_intersection_mm3": conflict}
+
+    directions = range(0, 360, 45)
+    tilt, yaw = d["trial_tilt_deg"], d["trial_yaw_deg"]
+    samples = [sample(tilt*i/7, az) for i in range(8) for az in directions]
+    edge = [sample(tilt, az, shift, spin) for az in directions
+            for shift in directions for spin in (-yaw, yaw)]
+    # Compare pad centres at maximum tilt only. This is not contact closure.
+    selected, idle = [], []
+    for pose in samples[-len(directions):]+edge:
+        a = radians(pose["azimuth_deg"])
+        for (x, y), drop in zip(feet, pose["foot_center_drop_mm"]):
+            (selected if x*cos(a)+y*sin(a) > 1e-6 else idle).append(drop)
+    if min(selected) <= 0 or max(idle) >= 0:
+        raise ValueError("D-pad foot centres do not separate at the trial tilt")
+    return parts, {"rigid_sampled_poses": samples, "offset_yaw_poses": len(edge),
+                   "min_selected_drop_mm": min(selected), "max_idle_drop_mm": max(idle),
+                   "max_foot_center_shift_mm": max(p["max_foot_center_shift_mm"] for p in samples+edge),
+                   "membrane_verified": False, "electrical_verified": False,
+                   "print_verified": False}
+
+
+def print_pose(name, part):
+    if name != "base":
+        part = Rot(X=180)*part
+    return Pos(0, 0, -part.bounding_box().min.Z)*part
 
 
 def main():
@@ -92,11 +142,7 @@ def main():
     parts, report = models(read_yaml(args.design/"dpad-test.yaml"), settings(args.design))
     with fresh_output(args.output) as output:
         for name, part in parts.items():
-            # save() emits matching STL and STEP in their proposed print pose.
-            if name != "base":
-                part = Rot(X=180)*part
-            part = Pos(0,0,-part.bounding_box().min.Z)*part
-            save(part, output/f"dpad-{name}")
+            save(print_pose(name, part), output/f"dpad-{name}")
         (output/"report.json").write_text(json.dumps(report, indent=2)+"\n")
 
 
