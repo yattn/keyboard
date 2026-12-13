@@ -12,10 +12,11 @@
 |---|---|
 | c4-integration-cad | 筐体・プレート・電池蓋・部品位置確認板のSTL/STEP |
 | c4-editors | エディターとCADビューアー |
+| c4-dpad-candidate | 十字キーを組み込んだC4の無通電CAD候補・エディター（本体印刷用ではない） |
 | prototype-cad | MX固定試験片と十字キー単体の無通電試験片（`dpad-trial/`） |
 | orbit-support-cad | 球支持・センサー保持部の試験片 |
 
-[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キー単体試験](docs/dpad-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
+[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キー単体試験](docs/dpad-trial.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
 
 ## ローカル開発
 

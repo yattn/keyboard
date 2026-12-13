@@ -7,10 +7,23 @@ from pathlib import Path
 from build123d import Box, Compound, Pos, Rot, Sphere
 
 from scripts.cad_output import fresh_output
-from scripts.c4_integration import volume_intersection
 from scripts.enclosure import cylinder
 from scripts.layout import ROOT, number, read_yaml
-from scripts.plate import check_solid, save, settings
+from scripts.plate import check_solid, save, settings, volume_intersection
+
+
+def yaw_stop(d, roof, x, y):
+    post = d["post_width_mm"]
+    p = d["arm_width_mm"]/2 + d["stop_gap_mm"] + post/2
+    bottom = d["trial_membrane_height_mm"] + d["foot_height_mm"] + d["arm_thickness_mm"]/2
+    return Pos(x*p, y*p, (bottom+roof)/2)*Box(post, post, roof-bottom)
+
+
+def guides(d):
+    gauge = d["gauge_diameter_mm"]/2 + d["guide_clearance_mm"]
+    t = d["plate_thickness_mm"]
+    for angle in range(0, 360, 90):
+        yield Rot(Z=angle)*Pos(gauge+t/2, 0, t/2)*Box(t, 2*d["post_width_mm"], t)
 
 
 def geometry(data, s):
@@ -49,17 +62,15 @@ def geometry(data, s):
         for y in (-1, 1):
             p = (width-post)/2
             upper += Pos(x*p, y*p, roof/2)*Box(post, post, roof)
-            p = stop+post/2
-            bottom = lo+thick/2
-            upper += Pos(x*p, y*p, (bottom+roof)/2)*Box(post, post, roof-bottom)
+            upper += yaw_stop(d, roof, x, y)
 
     # Shallow rim registers the roof. Only guide the round part of the rubber;
     # leave all four diagonals open for the unmeasured locating tab.
     inside = width+2*clearance
     outside = inside+2*t
     base = Box(outside, outside, 2*t) - Pos(0, 0, t)*Box(inside, inside, 2*t)
-    for angle in range(0, 360, 90):
-        base += Rot(Z=angle)*Pos(gauge+t/2, 0, t/2)*Box(t, 2*post, t)
+    for guide in guides(d):
+        base += guide
 
     # Face down: the hemisphere shrinks towards the neck. Its equator
     # meets the disk; the opening rim touches the sphere in neutral.
@@ -87,6 +98,12 @@ def models(d, s):
     if (volume_intersection(parts["upper"], parts["base"]) > 1e-6
             or volume_intersection(parts["cap"], parts["actuator"]) > 1e-6):
         raise ValueError("D-pad trial fit interferes")
+    report = check_motion(d, parts, feet, feet_z, pivot_z, (parts["upper"], parts["base"]))
+    return parts, report
+
+
+def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=None):
+    """Use the same pivot, eight directions and eccentricity samples in both assemblies."""
     rocker = Compound(children=[parts["cap"], parts["actuator"]])
     bore, offset = d["opening_diameter_mm"]/2, d["trial_offset_mm"]
     rise = d["cap_protrusion_mm"] - d["cap_thickness_mm"]
@@ -98,8 +115,10 @@ def models(d, s):
             offset*cos(radians(shift)), offset*sin(radians(shift)), lift)
         pose = (Pos(dx, dy, pivot_z+dz)*Rot(Z=azimuth)*Rot(Y=angle)
                 *Rot(Z=yaw-azimuth)*Pos(0, 0, -pivot_z))
-        tilted = pose*rocker
-        conflict = max(volume_intersection(tilted, parts[name]) for name in ("upper", "base"))
+        tilted = seat*pose*rocker
+        if travel is not None and abs(tilted.volume-volume_intersection(tilted, travel)) > 1e-5:
+            raise ValueError("D-pad motion leaves the checked window")
+        conflict = max(volume_intersection(tilted, obstacle) for obstacle in obstacles)
         if conflict > 1e-6:
             raise ValueError(f"D-pad collision at {angle}°, {azimuth}°, offset {shift}°, yaw {yaw}°")
         points = [(pose*Pos(x, y, feet_z)).position for x, y in feet]
@@ -121,11 +140,11 @@ def models(d, s):
             (selected if x*cos(a)+y*sin(a) > 1e-6 else idle).append(drop)
     if min(selected) <= 0 or max(idle) >= 0:
         raise ValueError("D-pad foot centres do not separate at the trial tilt")
-    return parts, {"rigid_sampled_poses": samples, "offset_yaw_poses": len(edge),
-                   "min_selected_drop_mm": min(selected), "max_idle_drop_mm": max(idle),
-                   "max_foot_center_shift_mm": max(p["max_foot_center_shift_mm"] for p in samples+edge),
-                   "membrane_verified": False, "electrical_verified": False,
-                   "print_verified": False}
+    return {"rigid_sampled_poses": samples, "offset_yaw_poses": len(edge),
+            "min_selected_drop_mm": min(selected), "max_idle_drop_mm": max(idle),
+            "max_foot_center_shift_mm": max(p["max_foot_center_shift_mm"] for p in samples+edge),
+            "membrane_verified": False, "electrical_verified": False,
+            "print_verified": False}
 
 
 def print_pose(name, part):
