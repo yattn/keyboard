@@ -17,6 +17,23 @@ test("current draft survives reload; unrelated data and newer edits are preserve
  assert.deepEqual(P.create(boot,mem).open().draft,draft);
 });
 
+test("the public D-pad registration can export but never replace an earlier draft",()=>{
+ const mem=storage(),previous=P.create(boot,mem);
+ const draft=previous.open().draft;draft.dimensions.height=22;
+ draft.electronics.left_controller=require("../design/left-bmp-preview.json").left_controller;
+ previous.save(draft);
+ const saved=mem.getItem(previous.key);
+ const current=P.create({...boot,integrated_dpad:true},mem);
+ assert.deepEqual(current.open().draft,c);
+ assert.deepEqual(current.previousDraft(),draft);
+ current.save(c);
+ assert.equal(mem.getItem(previous.key),saved);
+ mem.setItem(previous.key,"broken");
+ assert.equal(current.previousDraft(),null);
+ assert.deepEqual(current.open().draft,c);
+ assert.equal(mem.getItem(previous.key),"broken");
+});
+
 test("current shape only, independent of the registered layout",()=>{
  const edited=structuredClone(c);
  edited.candidate.parts.find(p=>p.kind==="dpad").x++;
@@ -101,7 +118,9 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
- const b={mirror_axis:95.25,pcb_power_switch:[],case_power_switch:[],pcb_edge_clearance:.5,battery_lid_web:2.25,electronics_spec:{mx_body_width_mm:15.6,usb_receptacle_overhang_mm:.08,battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
+ const b={mirror_axis:95.25,pcb_power_switch:[],case_power_switch:[],pcb_edge_clearance:.5,battery_lid_web:2.25,
+   min_web:1,fit_board_switch_clearance:16,battery_pcb_notch:[53,15.5],
+   electronics_spec:{mx_body_width_mm:15.6,usb_receptacle_overhang_mm:.08,battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);
  const model=x=>S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{...c.electronics.battery,x}});
  const x=c.electronics.battery.x,base=model(x),moved=model(x-2);
@@ -120,6 +139,16 @@ test("moving electronics grows the outline and disconnected placements warn",()=
  assert.notDeepEqual(edited.halves[1].outline,base.halves[1].outline);
  const old=S.previewModel(b,c.candidate,c.dimensions,{...c.electronics,battery:{x:75,y:68,angle:0}});
  assert.ok(old.warnings.some(w=>w.includes("MXスイッチ")));
+ // The exchange opening stays the same when the terminal walls enlarge the notch.
+ const at=(y,notch=b.battery_pcb_notch)=>S.previewModel({...b,battery_pcb_notch:notch},c.candidate,c.dimensions,
+   {...c.electronics,battery:{...c.electronics.battery,y}}).warnings;
+ assert.deepEqual(at(52),[]);
+ assert.ok(at(57.7).some(w=>w.includes("肉厚")));
+ const integrated=[63,19.7];
+ assert.deepEqual(at(51.50,integrated),[]); // 1.011 mm of web
+ assert.ok(at(51.52,integrated).some(w=>w.includes("肉厚"))); // 0.991 mm
+ assert.ok(at(52,integrated).some(w=>w.includes("肉厚")));
+ assert.ok(at(53,integrated).some(w=>w.includes("MXスイッチ")));
 });
 
 test("incompatible saved draft is preserved without overwrite",()=>{

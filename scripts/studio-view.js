@@ -25,6 +25,9 @@ function createStudioView(boot, edit) {
   const dpadCAD = boot.integrated_dpad;
   if (dpadCAD) {
     names["ref-caps"] = "キーキャップ";
+    names.bottom = "底板（単3電池ケース一体）";
+    names.lid = "電池蓋（差し込み式）";
+    names["ref-top-pins"] = "BMP上面ピン";
     names["dpad-cap"] = "十字キー円盤（組立姿勢）";
     names["dpad-face"] = "十字型操作面（組立姿勢）";
     names["dpad-actuator"] = "十字キー押圧部（組立姿勢）";
@@ -249,6 +252,7 @@ function createStudioView(boot, edit) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
       status.textContent = draft.electronics?.left_controller ? "BMPの個別配置は2D・3Dでの検討用です。生成CADには未対応です。" :
+        dpadCAD ? "登録CADと配置・寸法が異なります。JSONを保存し、ローカルで --dpad を付けて再生成してください。" :
         "編集中の設計に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
       return;
     }

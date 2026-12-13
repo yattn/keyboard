@@ -34,6 +34,19 @@ class HatchTrialTests(unittest.TestCase):
         self.assertFalse(self.report["print_verified"])
         self.assertFalse(self.report["release_force_verified"])
 
+    def test_release_leaf(self):
+        # Cut the straight shank and its inner slot out of the actual lid.
+        t = self.trial["lid_thickness_mm"]
+        start = self.opening[0]/2+self.trial["lid_side_clearance_mm"]
+        width, slot = (self.report[k] for k in ("beam_width_mm", "beam_slot_mm"))
+        section = Pos(start+(slot+width)/2, 0, 1.5*t)*Box(slot+width, t, 3*t)
+        cut = (self.lid & section).solids()
+        self.assertEqual(len(cut), 1)
+        self.assertAlmostEqual(cut[0].volume, width*t*3*t)
+        self.assertAlmostEqual(cut[0].bounding_box().min.X-start, slot)
+        self.assertGreater(width, slot)
+        self.assertGreater(self.report["trial_shank_gap_mm"], 0)
+
     def test_closed_play(self):
         fit = self.report["seat_gap_mm"]
         self.assertLess(fit, self.trial["lid_side_clearance_mm"])

@@ -4,16 +4,16 @@
 
 ## 印刷と組立
 
-**先に B2 の小片だけを評価する。** 上面と底板の固定フックが掛からなかったため、本体は印刷しない。B2 は位置決め用の当てと左右の抜け止めを分けた別の機構。現物評価を [#52](https://github.com/yattn/keyboard/issues/52) に記録し、採用した機構を本体に反映・検証してから右側へ進む。電池蓋は本体とは別に[単体試験片](aa-hatch-trial.md)で評価する。
+**先に B2 の小片だけを評価する。** 上面と底板の固定フックが掛からなかったため、本体は印刷しない。B2 は位置決め用の当てと左右の抜け止めを分けた別の機構。現物評価を [#52](https://github.com/yattn/keyboard/issues/52) に記録し、採用した機構を本体に反映・検証してから右側へ進む。[電池蓋](aa-hatch-trial.md)の受けは統合案の底板に含む。蓋の試験片を再印刷する必要はない。
 
-[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の `c4-integration-cad` を使用する。`-ref-` は印刷品でなく干渉照合用包絡。寸法は実寸と公差を確認するまで試作値として扱う。
+[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の `c4-integration-cad` を使用する。通常の成果物は[十字キー統合案](c4-dpad.md)。`shape` 指定時は入力した基準設計用で、十字キーの機構は含まない。B2はどちらも共通。`-ref-` は印刷品でなく干渉照合用包絡。寸法は実寸と公差を確認するまで試作値として扱う。
 
 | 印刷するSTL | 置き方・役割 |
 |---|---|
 | c4-latch-coupon-b2-upper-roof-down / c4-latch-coupon-b2-bottom | 出力姿勢のまま。先に2点だけ印刷する。 |
 | c4-{right,left}-upper | 天面をベッドへ。上面・側壁と右の球受けは一体。[右のサポート](orbit40-support.md#統合ケースの球受け)を確認。 |
 | c4-{right,left}-bottom | 外底面をベッドへ。外周の固定フック・解除ラッチと電池枠を一体造形。 |
-| c4-{right,left}-lid | 外面をベッドへ。独立した電池蓋を内向きピン2本で固定。 |
+| c4-{right,left}-lid | 外面をベッドへ。統合案は底板の受けに差し込む蓋。基準配置用のピン式とは互換性がない。 |
 | c4-{right,left}-fit-board | 平置き。樹脂の位置確認板。電気的なPCBではない。 |
 
 確認には同じA1 mini・ノズル・材料・設定を使う。組立STEPと `-ref-` は印刷しない。
@@ -47,7 +47,7 @@
 
 - [AA/LR6寸法図](https://www.microbattery.com/pub/media/tech-specs/energizer/energizer-alkaline-battery-003-2014.pdf): 最大長50.5mm、直径14.5mm。底面に絶縁材用0.5mm、下方へ53×15.5mmの通過空間を確保。長手方向の1/4・3/4位置の側方リブ、端止め、蓋座はすべて底板の一部とし、上方は上面一体シェルで閉じる。
 - [BMP Boost](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/tree/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost): 下面実装、2.5mmコンスルー。PCB上面はプレート上面から5mm、基板厚1.6mmを試作値とする。USB挿入包絡13×35×8mm。参考寸法: [Kailhソケット](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)、[KiSwitchフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)。
-- 電池蓋は両斜面付き二股ピンで軸方向に着脱する。筐体と底板の解除機構からは独立している。嵌合・弾性・疲労と工具なし交換は現物を評価する。
+- [統合案の電池ケース](c4-dpad.md)は蓋の受けと端子の支持壁を底板に一体化する。底板を外さずに蓋を着脱できるか、保持力・繰り返し耐久性・絶縁は現物で評価する。
 - [K3-1280S-F1](https://img.iceasy.com/product/product/files/202108/123CC646CF72A23B462032535BCF4159.pdf): 本体9.1×3.5×3.5mm（±0.2）、突出・移動量各2±0.2mm。仮包絡9.5×3.9×3.7mm、操作開口幅7mm、底面境界まで開放。奥側の位置決めは部品図の穴径0.9mm・ピッチ6.8mmを使用。突起中心線を基準に手前1.85〜4.30mmの3ランドと、穴の周囲1mmの支持を位置確認板にも残す。穴と端子の対応・無調整での操作は実物で確認する。
 - [GT-F0501SR10-06S1101](https://www.dg-switch.com/uploads/soft/231226/GT-F0501SR10-XXXXX01.pdf): 6P・0.5mmピッチ、幅4.77mm、高さ1mm。開閉包絡5.2×3.8×3mmと直線入口4.1×4mmを確保する。ケーブル全経路ではない。
 
