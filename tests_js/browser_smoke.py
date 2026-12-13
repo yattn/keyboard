@@ -60,8 +60,22 @@ try {
   $("measured").value=40;$("calibrate").click();$("actual").click();
   check(Math.abs(data.view.px_per_mm-scale*50/40)<.001,"ruler calibration");
   check(Math.abs(svg.getScreenCTM().a-data.view.px_per_mm)<.01,"calibrated scene scale");
-  select("R_BALL");render();
   function field(k,v){const el=document.querySelector('[data-prop="'+k+'"]');el.value=v;el.dispatchEvent(new Event("input"))}
+  $("mode").value="row";select("L_C0_R1");render();
+  const rowBefore=M.clone(data.parts), lead=act();
+  check(selected.size===6&&x.valueAsNumber===lead.x&&document.querySelector('[data-prop="y"]').valueAsNumber===lead.y,
+        "row XY follows the selected key");
+  field("x",lead.x+.5);field("y",lead.y+.5);$("applyProps").click();
+  for(const p of rowBefore){
+    const dy=p.kind==="key"&&p.row===1 ? .5 : 0, dx=p.side==="left"?dy:-dy;
+    check(part(p.id).x===M.round(p.x+dx)&&part(p.id).y===M.round(p.y+dy),
+          "row translates without losing pitch, stagger or mirroring: "+p.id);
+  }
+  const rowAfter=JSON.stringify(data.parts);
+  $("undo").click();check(JSON.stringify(data.parts)===JSON.stringify(rowBefore),"undo row as one edit");
+  $("redo").click();check(JSON.stringify(data.parts)===rowAfter,"redo row as one edit");
+  $("undo").click();$("mode").value="single";
+  select("R_BALL");render();
   field("width",46);$("applyProps").click();
   check(act().diameter===40&&act().width===46&&act().height===46,"fixed ball, adjustable envelope");
   field("width",39);$("applyProps").click();check(act().width===46,"reject too small holder");
