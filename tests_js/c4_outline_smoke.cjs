@@ -5,6 +5,7 @@ const M = require("../scripts/designer-model.js");
 const html = fs.readFileSync("generated/pages/index.html", "utf8");
 const boot = JSON.parse(html.match(/<script id="design-data" type="application\/json">([^]*?)<\/script>/)[1]);
 const standard = require("../design/keyboard-shape.json");
+const state = require("../scripts/shape-state.js").create(boot);
 const cases = [
   [
     "standard",
@@ -153,6 +154,8 @@ for(const [name,valid] of [["manual case",true],["manual tilted hook",false],["m
 for (const [name, edit, draftValid, cadValid] of [
   ["standard input", () => {}, true, true],
   ["extended desktop posture", s=>Object.assign(s.dimensions,{gap:201,left_rotation:90.1}), true,true],
+  ["old revision", s=>s.candidate.revision="a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f", false, false],
+  ["missing electronics", s=>delete s.electronics, false, false],
   ["missing part", s => s.candidate.parts.pop(), false, false],
   ["wrong ball diameter", s => s.candidate.parts.find(p=>p.kind==="ball").diameter=34, false, false],
   ["broken mirror", s => s.candidate.parts[0].y+=.1, false, false],
@@ -180,10 +183,7 @@ for (const [name, edit, draftValid, cadValid] of [
   edit(shape);
   let draft=true;
   try {
-    M.shapeCheck(shape.candidate,standard.candidate,boot.catalog,boot.mirror_axis);
-    S.dimensions(shape.dimensions);
-    S.electronicsPlacement(shape.electronics);
-    S.manualOutlines(shape.outlines);
+    state.read(shape);
   } catch { draft=false; }
   const cad=draft&&!M.conflicts(shape.candidate.parts).length;
   if(draft!==draftValid||cad!==cadValid)throw Error(name+": unexpected browser validation");

@@ -67,14 +67,35 @@ try{
  check(dimensions.height===boot.default_dimensions.height&&JSON.stringify(data.parts)===original,"restore registered design");
  field("height",26);$("studio-reset-dimensions").click();check(dimensions.height===boot.default_dimensions.height,"dimensions reset");
  const saved=snapshot();
- const legacy=structuredClone(saved);
- legacy.candidate.revision="a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f";
- legacy.palm_caps={left:"C",right:"C"};legacy.dimensions.palm=14.5;
- for(const p of legacy.candidate.parts.filter(p=>p.kind==="palm"))Object.assign(p,{cap:null,width:28,height:20});
- importShape(legacy);check(standardPalms()&&!Object.hasOwn(snapshot(),"palm_caps"),"legacy PALM migrated");
+ const edge=structuredClone(saved);
+ edge.electronics.battery.x=-62;importShape(edge);
+ const justInside=preview().halves[1].width;
+ edge.electronics.battery.x-=1;importShape(edge);
+ const widthOver=preview().halves[1].width;
+ check(justInside<boot.build_volume[0]&&Math.abs(widthOver-justInside-1)<1e-6,"computed width past print limit");
+ check($("studio-warning").textContent.includes("幅 "+(widthOver-boot.build_volume[0]).toFixed(2)+" mm"),"explicit print overrun");
+ importShape(saved);
+ if(gpu){
+  const bad=structuredClone(saved);
+  bad.outlines={case:preview().caseProfile};
+  bad.candidate.parts.find(p=>p.kind==="ball").y=120;
+  importShape(bad);
+  const toggle=$("studio-section");
+  check(toggle.disabled&&$("studio-warning").textContent.includes("断面を表示できません"),"invalid section explained");
+  toggle.click();
+  check(!toggle.checked&&studio.viewer.camera.position.toArray().every(Number.isFinite),"no invalid clipping plane");
+  $("undo").click();toggle.click();
+  check(toggle.checked&&studio.viewer.camera.position.toArray().every(Number.isFinite),"section restored by undo");
+  toggle.click();
+ }
+ const obsolete=structuredClone(saved);
+ obsolete.candidate.revision="old";obsolete.candidate.parts=obsolete.candidate.parts.filter(p=>p.kind!=="dpad");
+ const prior=JSON.stringify(snapshot());
+ let refused=false;try{importShape(obsolete)}catch{refused=true}
+ check(refused&&JSON.stringify(snapshot())===prior,"refuse obsolete JSON without altering editor");
  importShape(saved);check(JSON.stringify(snapshot())===JSON.stringify(saved),"shape round trip");
  const rightOnly=saved.candidate.parts.filter(p=>p.side==="right").map(p=>({...p,pair:null}));
- let rejected=false;try{importShape({...saved.candidate,parts:rightOnly})}catch{rejected=true}
+ let rejected=false;try{importShape({...saved,candidate:{...saved.candidate,parts:rightOnly}})}catch{rejected=true}
  check(rejected&&JSON.stringify(snapshot())===JSON.stringify(saved),"right-only shape rejected");
  check(persist(),"persist");
  document.body.dataset.smoke="PASS";

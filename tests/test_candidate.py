@@ -5,7 +5,7 @@ import shutil
 import unittest
 from pathlib import Path
 
-from scripts.candidate import load_candidate, editor, validate_candidate, compatible_revisions, revision, default_shape, electronics_placement, validate_shape, normalize_shape
+from scripts.candidate import load_candidate, editor, validate_candidate, revision, default_shape, electronics_placement, validate_shape, normalize_shape
 from scripts.layout import ROOT
 
 
@@ -38,15 +38,11 @@ class CandidateTests(unittest.TestCase):
             self.assertAlmostEqual(p["y"], q["y"], places=3)
             self.assertAlmostEqual(p["angle"], -q["angle"], places=3)
 
-    def test_dpad_placement_and_migration(self):
+    def test_dpad_placement(self):
         data = copy.deepcopy(self.data)
         dp = next(p for p in data["parts"] if p["kind"] == "dpad")
         dp.update(x=55, angle=15)
         validate_candidate(data, self.design)
-        old = copy.deepcopy(self.data)
-        old["revision"] = compatible_revisions(self.design)[0]
-        old["parts"] = [p for p in old["parts"] if p["kind"] != "dpad"]
-        self.assertEqual(validate_candidate(old, self.design), validate_candidate(self.data, self.design))
         dp["width"] += 1
         with self.assertRaises(ValueError):
             validate_candidate(data, self.design)
@@ -71,10 +67,25 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(by_id["L_T1"]["pair"], by_id["R_T1"]["pair"])
         self.assertNotEqual(by_id["L_T1"]["pair"], by_id["L_T2"]["pair"])
 
-    def test_revision_compatibility(self):
-        self.assertIn("a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f", compatible_revisions(self.design))
-        legacy = dict(self.data, revision="30cd91ed9e7f612506721378ab578f846b8236f3c4167d2f38ef4dad3997d215")
-        self.assertEqual(validate_candidate(legacy, self.design), validate_candidate(self.data, self.design))
+    def test_reject_obsolete_or_incomplete_shape_without_repair(self):
+        for field in ("revision", "dpad", "wall", "guides", "palm_caps"):
+            with self.subTest(field=field):
+                data = default_shape(self.design)
+                c = data["candidate"]
+                if field == "revision":
+                    c["revision"] = "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f"
+                elif field == "dpad":
+                    c["parts"] = [p for p in c["parts"] if p["kind"] != "dpad"]
+                elif field == "wall":
+                    del data["dimensions"]["wall"]
+                elif field == "guides":
+                    c["guides"] = []
+                else:
+                    data[field] = {}
+                original = copy.deepcopy(data)
+                with self.assertRaises(ValueError):
+                    normalize_shape(data, self.design)
+                self.assertEqual(data, original)
 
     def test_default_c4(self):
         raw = json.loads((ROOT / "design/keyboard-shape.json").read_text(encoding="utf-8"))
@@ -91,7 +102,7 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual([(p["width"], p["height"]) for p in palms], [(27.525, 18)]*2)
         self.assertTrue(all(p["cap"] == "1.5U" for p in palms))
 
-    def test_design_directory_supplies_json_and_legacy_defaults(self):
+    def test_design_directory_supplies_json(self):
         with tempfile.TemporaryDirectory() as tmp:
             design = Path(tmp)/"design"
             shutil.copytree(self.design, design)
@@ -101,35 +112,11 @@ class CandidateTests(unittest.TestCase):
             standard["electronics"]["battery"]["x"] -= 1
             (design/"keyboard-shape.json").write_text(json.dumps(standard))
             self.assertEqual(default_shape(design), standard)
-            legacy = dict(standard)
-            del legacy["electronics"]
-            self.assertEqual(normalize_shape(legacy, design)["electronics"], standard["electronics"])
             html = Path(tmp)/"designer.html"
             editor(design, html)
             self.assertIn('"name": "alternate"', html.read_text())
 
-    def test_legacy_palm_migrates_without_moving_keys(self):
-        data = default_shape(self.design)
-        data["candidate"]["revision"] = "a670b34849f9c9e6a808dd079719470113d7bc434e42de81a89e2bdcfcb3545f"
-        data["dimensions"]["palm"] = 14.5
-        data["palm_caps"] = {"left": "C", "right": "C"}
-        data["candidate"]["view"]["gap"] = 65
-        for p in data["candidate"]["parts"]:
-            p.update(radius=0, direction=0)
-            if p["kind"] == "palm":
-                p.update(cap=None, width=28, height=20)
-        new = normalize_shape(data, self.design)
-        self.assertNotIn("palm_caps", new)
-        self.assertNotIn("palm", new["dimensions"])
-        self.assertNotIn("gap", new["candidate"]["view"])
-        self.assertTrue(all("radius" not in p and "direction" not in p for p in new["candidate"]["parts"]))
-        for old, part in zip(data["candidate"]["parts"], new["candidate"]["parts"]):
-            self.assertEqual((old["id"], old["x"], old["y"], old["angle"]),
-                             (part["id"], part["x"], part["y"], part["angle"]))
-            if part["kind"] == "palm":
-                self.assertEqual((part["cap"], part["width"], part["height"]), ("1.5U", 27.525, 18))
-            else:
-                self.assertEqual({k: v for k, v in old.items() if k not in ("radius", "direction")}, part)
+    def test_palm_requires_15u(self):
         current = default_shape(self.design)
         palm = next(p for p in current["candidate"]["parts"] if p["kind"] == "palm")
         palm.update(cap="1U", width=18, height=18)
@@ -141,7 +128,8 @@ class CandidateTests(unittest.TestCase):
         expected = electronics_placement(data)
         self.assertEqual(expected, data["electronics"])
         del data["electronics"]
-        self.assertEqual(electronics_placement(data), expected)
+        with self.assertRaisesRegex(ValueError, "electronics"):
+            normalize_shape(data, self.design)
         data["electronics"] = copy.deepcopy(expected)
         data["electronics"]["controller"]["angle"] = 12.5
         validate_shape(data, self.design)
@@ -166,7 +154,8 @@ class CandidateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"candidate.json"
             path.write_text(json.dumps(self.data), encoding="utf-8")
-            self.assertEqual(load_candidate(path, self.design), validate_candidate(self.data, self.design))
+            with self.assertRaises(ValueError):
+                load_candidate(path, self.design)
             path.write_text(json.dumps({"version": 1, "candidate": self.data}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_candidate(path, self.design)
@@ -217,12 +206,9 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_shape(data, self.design)
 
-    def test_wall_legacy_and_validation(self):
+    def test_wall_and_rotation_validation(self):
         data = default_shape(self.design)
-        wall = data["dimensions"].pop("wall")
-        self.assertEqual(normalize_shape(data, self.design)["dimensions"]["wall"], wall)
         data["dimensions"]["wall"] = 2.1
-        data["dimensions"].pop("left_rotation")
         data["dimensions"]["right_rotation"] = 25
         normalized = normalize_shape(data, self.design)["dimensions"]
         self.assertEqual(normalized["wall"], 2.1)
@@ -231,18 +217,6 @@ class CandidateTests(unittest.TestCase):
         data["dimensions"]["wall"] = None
         with self.assertRaises(ValueError):
             validate_shape(data, self.design)
-
-    def test_legacy_margin_and_obsolete_fields(self):
-        data = default_shape(self.design)
-        legacy = copy.deepcopy(data)
-        margin = legacy["dimensions"].pop("margin")
-        legacy["dimensions"].update(side=margin, front=margin, back=margin)
-        legacy["candidate"]["guides"] = []
-        legacy["candidate"]["parts"][0]["group"] = "old"
-        self.assertEqual(normalize_shape(legacy, self.design), data)
-        legacy["dimensions"]["front"] += 1
-        with self.assertRaises(ValueError):
-            normalize_shape(legacy, self.design)
 
     def test_dimension_consistency(self):
         for field, value in (("margin", 0), ("exposure", 41)):

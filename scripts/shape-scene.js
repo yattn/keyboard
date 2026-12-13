@@ -378,7 +378,10 @@ const ShapeView = (() => {
         .find(hit=>["board","battery"].includes(hit.object.userData.electronic));
     }
     planePoint(event,height) {
-      return this.ray(event).ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-height),new T.Vector3());
+      const ray=this.ray(event).ray;
+      // Reject near-horizontal views before a pixel is amplified more than tenfold.
+      if(Math.abs(ray.direction.y)<.1)return null;
+      return ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-height),new T.Vector3());
     }
 
     cameraDirection() {

@@ -121,7 +121,7 @@ class Mock:
         require(slope >= (self.ball_z-self.seat_z)/self.seat and slope <= 1,
                 "ball cone would intersect sphere or exceed 45 degree print slope")
         parts, _ = validate_shape(data, design)
-        e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data, design)}
+        e = {**read_yaml(design/"electronics.yaml")["c4_placement"], **electronics_placement(data)}
         self.mx_body = e["mx_body_width_mm"]
         outer = case_plan(parts, self.axis, d, e, case, manual_outlines(data))["outer"]
         self.outlines = {"right": outer, "left": mirror(outer, self.axis)}

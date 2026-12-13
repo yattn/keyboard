@@ -21,6 +21,15 @@ class TestPages(SimpleHTTPRequestHandler):
 
 scripts = [
     ("2d", two, """
+$("fitRight").click();
+const target=drawing.querySelector('[data-id="R_BALL"]'),start=target.getScreenCTM();
+const first={target,pointerType:"touch",button:0,pointerId:1,clientX:start.e,clientY:start.f,preventDefault(){}};
+const savedDraft=localStorage.getItem(storageKey),originalX=part("R_BALL").x;
+beginPointer(first);movePointer({...first,clientX:start.e+6});
+if(part("R_BALL").x===originalX)throw Error("missing drag preview");
+canvas.dispatchEvent(new WheelEvent("wheel",{clientX:start.e+6,clientY:start.f,deltaY:-60}));
+movePointer({...first,clientX:start.e-240});finish(first);
+if(part("R_BALL").x!==originalX||undo.length||localStorage.getItem(storageKey)!==savedDraft)throw Error("wheel saved rejected drag");
 const next=snapshot();next.candidate.name="edited design";
 const rows=[
 [[1.1642,19.1554],[1.1642,38.4554],[1.1642,57.7554]],
@@ -45,8 +54,6 @@ try{importShape({...next,electronics:null});throw Error("invalid file accepted")
 if(JSON.stringify(before)!==JSON.stringify(snapshot()))throw Error("invalid import modified state");
 change(()=>{const p=data.parts[0];p.x+=.5;M.sync(data.parts,[p.id],axis,p.side)});
 if(data.name!=="edited design"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D import");
-// Seed an old saved variant to verify migration without creating new ones in the UI.
-const raw=JSON.parse(localStorage.getItem(storageKey));raw.variants["edited design"]=snapshot();localStorage.setItem(storageKey,JSON.stringify(raw));
 """),
     ("3d", three, """
 if(data.name!=="edited design"||dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("2D to 3D");
@@ -65,8 +72,7 @@ HTMLAnchorElement.prototype.click=function(){filename=this.download};
 try{$("save").click()}finally{URL.createObjectURL=url;HTMLAnchorElement.prototype.click=click}
 const saved=JSON.parse(await blob.text());
 if(filename!=="keyboard-shape.json"||saved.dimensions.height!==24||saved.electronics.controller.angle!==5||Object.hasOwn(saved,"palm_caps")||saved.candidate.name!=="edited design")throw Error("common output");
-$("variants").value="v:edited design";$("restoreVariant").click();
-if(dimensions.height!==23||electronics.controller.x!==boot.default_electronics.controller.x+.2)throw Error("variant restore");
+change(()=>{dimensions.height=23;electronics.controller.angle=0});
 $("undo").click();if(dimensions.height!==24||electronics.controller.angle!==5)throw Error("undo full shape");
 """),
 ]

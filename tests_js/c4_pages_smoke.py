@@ -203,6 +203,13 @@ document.querySelector('[data-studio-camera="top"]').click();
 const view=studio.viewer,cvs=$("studio-canvas"),mesh=view.assembly.children.flatMap(g=>g.children).find(m=>m.userData.electronic==="battery"&&m.userData.side==="right");
 view.assembly.updateMatrixWorld(true);
 view.camera.updateMatrixWorld();
+for(const direction of [[1,0,0],[0,0,1],[0,.01,1]]){
+ view.fit(new Shape3D.Vector3(...direction).normalize());
+ view.camera.updateMatrixWorld();
+ const r=cvs.getBoundingClientRect();
+ check(view.planePoint({clientX:r.left+r.width/2,clientY:r.top+r.height/2},1)===null,"unstable drag projection");
+}
+view.preset("top");view.camera.updateMatrixWorld();
 const center=mesh.getWorldPosition(new Shape3D.Vector3());
 const screenPoint=p=>{const q=p.clone().project(view.camera),r=cvs.getBoundingClientRect();return {clientX:Math.round(r.left+(q.x+1)*r.width/2),clientY:Math.round(r.top+(1-q.y)*r.height/2)}};
 // PointerEvent coordinates can be quantized to CSS pixels. In the orthographic
@@ -279,6 +286,10 @@ document.querySelector('[data-studio-view="3d"]').click();
 check(!studio.viewer.assembly.children.some(group=>group.children.some(mesh=>mesh.userData.cad)),"preview never shows stale CAD");
 $("left-bmp-preview").click();
 const trial=boot.left_bmp_preview, leftUSB=trial.left_controller, rightUSB=electronics.controller;
+const linked=snapshot();delete linked.electronics.left_controller;
+const viaLinked=ShapeModel.previewModel(boot,linked.candidate,linked.dimensions,linked.electronics,linked.outlines);
+check(viaLinked.warnings.some(w=>w.includes("底板フック"))&&$("studio-warning").textContent.includes("底板フック"),"known conflict in both placement modes");
+if(!linked.outlines?.case)check($("studio-metrics").textContent.includes(trial.rear_allowance_mm.toFixed(2)+" mm"),"independent preview allowance explained");
 check(rightUSB.x===axis-leftUSB.x&&rightUSB.y===leftUSB.y&&rightUSB.angle===-leftUSB.angle&&rightUSB.header_gap===leftUSB.header_gap,"mirrored USB datums");
 check(JSON.stringify(electronics.battery)===JSON.stringify(e.battery)&&data.parts.every((p,i)=>p.id==="L_DPAD"||JSON.stringify(p)===JSON.stringify(registered.candidate.parts[i])),"battery, keys and ball preserved");
 check(studio.electronicKind()==="left_controller"&&number.valueAsNumber===leftUSB.x&&number.validity.valid,"left USB datum");

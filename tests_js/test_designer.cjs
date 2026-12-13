@@ -36,33 +36,6 @@ test("fixed layout rejects topology and mirror violations",()=>{
  d=>{const p=d.parts.find(p=>p.kind==="palm");p.cap="1U";p.width=18}
  ]){const d=M.clone(base);edit(d);assert.throws(()=>check(d));}
 });
-test("legacy thumb pairs repair without moving parts",()=>{
- const old={L_T0:"_T0",L_T1:"_T1",L_T2:null,R_T0:"_T0",R_T1:"_T1"};
- const ps=Object.entries(old).map(([id,pair],i)=>({id,pair,kind:"thumb",x:i*20,y:92}));
- const xy=ps.map(p=>[p.x,p.y]);
- assert.equal(M.repairLegacyThumbPairs(ps),true);
- assert.equal(ps[0].pair,null);
- assert.equal(M.counterpart(ps,ps[2]).id,"R_T0");
- assert.deepEqual(ps.map(p=>[p.x,p.y]),xy);
- assert.equal(M.repairLegacyThumbPairs(ps),false);
- const custom=Object.entries(old).map(([id,pair])=>({id,pair,kind:"thumb"}));
- custom[0].pair=custom[3].pair="custom";
- const before=M.clone(custom);
- assert.equal(M.repairLegacyThumbPairs(custom),false);
- assert.deepEqual(custom,before);
-});
-
-
-test("catalog revision migration preserves geometry",()=>{
- const old=M.clone(base);old.revision="old";
- old.view.gap=65;old.parts.forEach(p=>Object.assign(p,{radius:0,direction:0}));
- const out=M.upgradeRevision(old,base,cat,["old"],axis);
- assert.equal(out.revision,base.revision);assert.equal(old.revision,"old");
- assert.deepEqual(out.parts,old.parts.map(({radius,direction,...p})=>p));
- assert.ok(!Object.hasOwn(out.view,"gap"));
- assert.throws(()=>M.upgradeRevision(old,base,cat,[],axis));
-});
-
 test("fixed topology is enforced even with a corrupted baseline",()=>{
  const d=M.clone(base);const pair=d.parts[0].pair;d.parts=d.parts.filter(p=>p.pair!==pair);
  assert.throws(()=>M.shapeCheck(d,d,cat,axis));
@@ -74,12 +47,10 @@ test("same-side grid completeness cannot hide mismatched mirror rows",()=>{
  assert.throws(()=>M.shapeCheck(d,d,cat,axis));
 });
 
-test("D-pad moves independently and migrates legacy layouts",()=>{
+test("D-pad moves independently",()=>{
  const d=M.clone(base),p=d.parts.find(p=>p.kind==="dpad");
  assert.equal(p.side,"left");assert.equal(M.counterpart(d.parts,p),undefined);
  M.move(d.parts,[p.id],1,0);M.rotate(d.parts,[p.id],15);check(d);
  assert.equal(M.conflicts(d.parts).length,0);
  p.width++;assert.throws(()=>check(d));
- const old=M.clone(base);old.revision="old";old.parts=old.parts.filter(p=>p.kind!=="dpad");
- assert.deepEqual(M.upgradeRevision(old,base,cat,["old"],axis).parts,base.parts);
 });

@@ -252,7 +252,7 @@ class C4IntegrationTests(unittest.TestCase):
         electrical = read_yaml(design/"electronics.yaml")["c4_placement"]
         dims = data["dimensions"]
         axis = case["mirror_axis_mm"]
-        e = {**electrical,**electronics_placement(data,design)}
+        e = {**electrical,**electronics_placement(data)}
         rounded = case_plan(parts,axis,dims,e,case)
         original = {**case,"mechanical_trial":{**case["mechanical_trial"],
                     "outer_corner_radius_mm":dims["wall"]}}

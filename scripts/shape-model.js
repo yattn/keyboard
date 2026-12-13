@@ -5,22 +5,14 @@
 const designer = typeof module === "undefined" ? root.DesignerModel : require("./designer-model.js");
 const embedded = typeof module === "undefined" ? JSON.parse(document.getElementById("design-data").textContent) : null;
 const spec = embedded ? embedded.dimension_spec : require("../design/shape-bounds.json");
-// Values in use before these fields existed, not the mutable standard design.
-const legacyDefaults = {wall:2,left_rotation:0,right_rotation:0};
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const radians = degrees => degrees * Math.PI / 180;
 
 function dimensions(input) {
-  const legacy=["side","front","back"];
-  if(legacy.some(k=>Object.hasOwn(input??{},k))){
-    const [min,max]=spec.margin,values=legacy.map(k=>input[k]);
-    if(values.some(v=>!Number.isFinite(v)||v<min||v>max||v!==values[0])||
-      (Object.hasOwn(input,"margin")&&input.margin!==values[0]))throw Error("外周余白は同じ値にしてください");
-    input={...input,margin:values[0]};
-  }
+  if(!input||Object.keys(input).length!==Object.keys(spec).length)throw Error("寸法の形式が違います");
   const out = {};
   for (const [key, [min, max, label]] of Object.entries(spec)) {
-    const n = Object.hasOwn(legacyDefaults,key)&&!Object.hasOwn(input??{},key)?legacyDefaults[key]:input?.[key];
+    const n = input[key];
     const posture=key==="gap"||key.endsWith("_rotation");
     if (!Number.isFinite(n) || (!posture&&(n < min || n > max))) throw Error(label + "が範囲外です");
     out[key] = n;
@@ -375,7 +367,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       if(bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
         base.some(p=>!inside(p,sharp))||pcb.some(p=>!inside(p,profile)))
         warnings.push("電池・マイコンの収容領域が許容外");
-      else {right=designed;inner=profile;}
+      right=designed;inner=profile;
     }
     // Match the nominal MX body check for the AA notch.
     const [bw,bl]=e.battery_opening_mm;
@@ -396,6 +388,16 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
   model.caseProfile=caseProfile;
+  model.caseSizeKnown=Boolean(exact||caseProfile||manual.case);
+  // The USB datum, not the choice of controls, identifies the known interference.
+  if(boot.left_bmp_preview&&electronics){
+    const trial=boot.left_bmp_preview.left_controller;
+    const {controller:right,left_controller:left}=electronics;
+    const atTrial=(x,y,a)=>Math.abs(x-trial.x)<1e-6&&Math.abs(y-trial.y)<1e-6&&
+      Math.abs(designer.angle(a-trial.angle))<1e-6;
+    if(atTrial(boot.mirror_axis-right.x,right.y,-right.angle)||left&&atTrial(left.x,left.y,left.angle))
+      warnings.push("電池側のBMP基準配置は現行の電池蓋の受け・底板フックと干渉します。製造不可");
+  }
   for(const h of model.halves){
     h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side];
     if(e&&electronics){
@@ -411,7 +413,14 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   if(dpad&&boot.dpad&&e&&electronics&&electronicsBoxes(electronics,e,boot.electronics_floor,dims.height,boot.mirror_axis,"left").some(p=>p.name!=="hatch"&&designer.overlap(dpad,p)))warnings.push("十字キーと電子部品のXY包絡が重なります");
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
   model.plateThickness=boot.plate_thickness;
-  if (model.ball && orbit) model.ballOpeningRadius=ballOpening(model.ball,orbit);
+  if(model.ball&&orbit){
+    const ball=model.ball,r=ballOpening(ball,orbit);
+    const right=model.halves.find(h=>h.side==="right");
+    // Only cut a hole and enable the section when both walls cross the ball plane.
+    if(right.innerOutline&&circle(ball.x,ball.y,r).every(p=>inside(p,right.innerOutline)&&inside(p,right.outline)))
+      model.ballOpeningRadius=r;
+    else warnings.push("球の開口を筐体内に収められないため、球の断面を表示できません");
+  }
   model.caseWall=wall;
   if(e){model.pcbThickness=e.pcb_thickness_mm;model.pcbTop=dims.height-e.pcb_top_below_plate_mm;}
   return model;

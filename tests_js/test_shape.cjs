@@ -38,7 +38,7 @@ test("dimension validation rejects invalid numbers", () => {
   assert.throws(() => S.dimensions({ ...dimensions, side:dimensions.margin,front: dimensions.margin+1,back:dimensions.margin }));
   assert.throws(() => S.dimensions({ ...dimensions, exposure: 41 }));
   const {margin,...legacy}=dimensions;
-  assert.deepEqual(S.dimensions({...legacy,side:margin,front:margin,back:margin}),S.dimensions(dimensions));
+  assert.throws(()=>S.dimensions({...legacy,side:margin,front:margin,back:margin}));
 });
 
 test("ball clearance and the opening through the plate use the full sphere", () => {
