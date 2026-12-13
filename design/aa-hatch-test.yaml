@@ -1,0 +1,12 @@
+# 無通電の蓋・受け試験片のみ。筐体の採用寸法ではない。
+clearance_mm: 0.3          # 閉位置の各側面と45°肩の片側隙間
+slide_mm: 2.4
+jaw_length_mm: 2           # スライド方向の掛かり
+jaw_flare_mm: 1.6          # 引き抜きに対する横方向の張出し
+jaw_root_mm: 1.8
+jaw_half_width_mm: 6.5
+release_width_mm: 4.8
+release_length_mm: 19.8
+release_gap_mm: 0.9
+release_stroke_mm: 1.8     # 内向きの仮変位。許容変形量ではない
+trial_xy_mm: 0.2           # 嵌合検査の相対変位。実機の公差保証ではない
