@@ -72,11 +72,11 @@ function createStudioView(boot, edit) {
 
   const electronicsFields = $("electronics-fields");
   for (const [key,lo,hi,label] of [
-    ["x",-1000,1000,"右 X mm"],["y",-1000,1000,"右 Y mm"],
+    ["x",-1000,1000,"X mm"],["y",-1000,1000,"Y mm"],
     ["angle",-360,360,"角度 °"]
   ]) {
     const input=document.createElement("input");
-    input.type="number";input.min=lo;input.max=hi;input.step=".1";
+    input.type="number";input.min=lo;input.max=hi;input.step=".01";
     input.dataset.electronicsField=key;
     input.addEventListener("change",()=>{
       const value=input.valueAsNumber, draft=edit.read(), kind=electronicKind();
@@ -151,6 +151,7 @@ function createStudioView(boot, edit) {
     for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
     if(model.dpad)rows.push("十字キー：配置確認用（保持機構・接点・PCB未統合）");
+    if(draft.electronics?.left_controller)warnings.push("左BMP独立配置は検討用です。電池側の初期案は現行の電池蓋の受け・底板フックと干渉します。製造CADには未対応です");
     if(model.ball){
       rows.push("球の露出: "+mm(model.exposure),"球底とケース底の差: "+mm(model.ballBottom),
         "球頂とキートップの差: "+mm(model.ballAboveKeys));
@@ -184,6 +185,8 @@ function createStudioView(boot, edit) {
         (electronicLayers.includes(name)&&!boot.electronics_spec));
     }
     if(draft.electronics){
+      $("electronics-kind").querySelector('[value="left_controller"]').hidden=!draft.electronics.left_controller;
+      if(!draft.electronics[electronicKind()])$("electronics-kind").value="controller";
       for(const [key,input] of electronicsInputs){
         const value=draft.electronics[electronicKind()][key];
         input.closest("label").hidden=value===undefined;
@@ -195,7 +198,7 @@ function createStudioView(boot, edit) {
           boot.electronics_floor,draft.dimensions.height,boot.mirror_axis,side)) : null;
     $("studio-layers").hidden=false;
     $("studio-preview-controls").hidden=mode!=="3d";
-    $("studio-info").textContent=mode==="2d"?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。":"";
+    $("studio-info").textContent=mode==="2d"&&!draft.electronics?.left_controller?"2D・3Dは同じ筐体外周を表示します。編集中の案は近似プレビューです。精密な干渉確認にはCADを再生成してください。":"";
     const outlines = S.cadOutlines(boot, draft.candidate, draft.dimensions, draft.electronics,draft.outlines??{});
     const cadMatches = Boolean(outlines && boot.cad_meshes);
     model = {...edit.preview()};
@@ -207,7 +210,7 @@ function createStudioView(boot, edit) {
     updateMetrics(draft,boxes);
     if (mode === "2d") return;
 
-    $("studio-info").textContent = mode === "cad"
+    $("studio-info").textContent = draft.electronics?.left_controller ? "" : mode === "cad"
       ? "登録CADは読取専用。設計変更後は再生成が必要です。"
       : "編集中の近似外形。球受け・締結部などの詳細は生成CADで確認してください。";
     ensureViewer();
@@ -221,7 +224,8 @@ function createStudioView(boot, edit) {
     if (mode === "cad" && !cadMatches) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
-      status.textContent = "編集中の設計に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
+      status.textContent = draft.electronics?.left_controller ? "左BMP独立配置は2D・3Dでの検討用です。生成CADには未対応です。" :
+        "編集中の設計に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
       return;
     }
     if (mode === "cad" && !viewer.cad) {
@@ -271,7 +275,7 @@ function createStudioView(boot, edit) {
     const {kind,side}=hit.object.userData,before=edit.read(),height=hit.point.y;
     const start=viewer.planePoint(event,height);if(!start)return;
     const pose=before.electronics[kind],half=model.halves.find(h=>h.side===side);
-    const [originX,originY]=S.worldPoint(half,side==="left"?boot.mirror_axis-pose.x:pose.x,pose.y);
+    const [originX,originY]=S.worldPoint(half,S.mirrored(kind,side)?boot.mirror_axis-pose.x:pose.x,pose.y);
     electronicDrag={id:event.pointerId,before,kind,side,height,start,rotate:event.shiftKey||$("electronics-turn").checked,half,originX,originY};
     $("electronics-kind").value=kind;
     viewer.controls.enabled=false;

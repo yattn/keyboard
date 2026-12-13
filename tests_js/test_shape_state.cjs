@@ -87,6 +87,21 @@ test("legacy shape without electronics uses the standard placement even on edite
  assert.deepEqual(a.read(legacy.candidate).electronics,edited);
 });
 
+test("independent left BMP uses local motion and survives save/reopen",()=>{
+ const S=require("../scripts/shape-model.js"),trial=require("../design/left-bmp-preview.json");
+ const mem=storage(),a=P.create(boot,mem),d=a.open().draft;
+ d.electronics.left_controller=trial.left_controller;
+ const moved=S.moveElectronics(d.electronics,"left_controller","left",1,2);
+ d.electronics=S.turnElectronics(moved,"left_controller","left",[1,0],[0,1]);
+ a.save(d,{});
+ const e=P.create(boot,mem).open().draft.electronics;
+ assert.deepEqual(e.controller,c.electronics.controller);
+ assert.equal(e.left_controller.x,trial.left_controller.x+1);
+ assert.equal(e.left_controller.y,trial.left_controller.y+2);
+ assert.equal(Math.abs(e.left_controller.angle),180);
+ assert.throws(()=>S.electronicsPlacement({...e,left_controller:{...e.left_controller,header_gap:null}}));
+});
+
 test("electronics movement mirrors both sides and box geometry follows rotation",()=>{
  const S=require("../scripts/shape-model.js"), c4=require("../design/keyboard-shape.json");
  // Small synthetic envelope dimensions: test transforms, not part datasheet.

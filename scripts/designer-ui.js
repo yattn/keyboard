@@ -261,7 +261,7 @@ function beginPointer(e,additive=e.shiftKey){
   selected.clear();active=null;
   const kind=electronic.dataset.electronic,side=electronic.dataset.side,pose=electronics[kind];
   drag={kind:"electronic",id:e.pointerId,start:at,electronicBefore:snapshot(),part:kind,side,
-   rotate:e.shiftKey||$("electronics-turn").checked,pivot:worldPoint(side,side==="left"?axis-pose.x:pose.x,pose.y)};
+   rotate:e.shiftKey||$("electronics-turn").checked,pivot:worldPoint(side,ShapeModel.mirrored(kind,side)?axis-pose.x:pose.x,pose.y)};
   if(e.pointerType!=="touch")svg.setPointerCapture(e.pointerId);
   render();return;
  }
@@ -435,9 +435,21 @@ on("save",()=>{
  const out=M.clone(data);out.name=$("name").value.trim()||"無題の設計";
  try{M.shapeCheck(out,base,cat,axis)}catch(e){notice(e.message);return}
  downloadJSON(snapshot(out),"keyboard-shape.json");
- notice("JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
+ notice(electronics.left_controller?"検討用JSONを保存しました。左BMP独立配置は製造CADには未対応です。":"JSON保存。干渉のある案も保存可能、CAD生成時に検証します。");
 });
 on("load",()=>$("file").click());
+on("left-bmp-preview",()=>{
+ const draft=snapshot(),trial=boot.left_bmp_preview;
+ Object.assign(draft.candidate.parts.find(p=>p.id==="L_DPAD"),trial.dpad);
+ draft.electronics.left_controller=trial.left_controller;
+ importShape(draft);
+ studio.select("2d");
+ if(!studio.electronicsVisible())$("electronics-visible").click();
+ for(const name of ["bottom","ref-caps","ref-bmp","ref-battery","ref-usb-access"])
+  if(!studio.visibleLayer(name))document.querySelector('[data-layer="'+name+'"]').click();
+ studio.selectElectronic("left_controller");
+ fitView("left");
+});
 function importShape(raw){
  const incoming=project.read(raw,snapshot());
  incoming.candidate.view.px_per_mm=data.view.px_per_mm;

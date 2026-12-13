@@ -101,7 +101,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
   .panel > summary { padding-block: 4px; }
 }
 @media (max-width: 800px) and (min-height: 650px) {
-  body:has(input:focus, select:focus) .viewport { position: static; }
+  body:has(input:focus, select:focus, #props:focus-within) .viewport { position: static; }
 }
 @media (max-width: 800px) and (max-height: 649px) {
   .viewport { position: static; }
@@ -237,13 +237,15 @@ label.check { display: flex; gap: 6px; align-items: center; }
     <section class="panel" id="studio-controls" hidden>
       <div class="panel-head"><h2>形状・表示</h2></div>
       <div class="stack" id="electronics-controls" hidden>
+        <button id="left-bmp-preview" type="button">左BMPを電池側に移す案を見る</button>
+        <p class="hint">十字キーと左BMPの配置を変更し、自動保存します。必要なら先にJSON保存してください。直前の案には「元に戻す」で戻れます。</p>
         <label class="check"><input id="electronics-visible" type="checkbox">電子部品を編集（内部表示）</label>
         <div id="electronics-fields" class="stack" hidden>
-          <label class="field">部品 <select id="electronics-kind"><option value="controller">BMP Boost</option><option value="battery">単3電池</option></select></label>
+          <label class="field">部品 <select id="electronics-kind"><option value="controller">右BMP Boost</option><option value="left_controller" hidden>左BMP Boost</option><option value="battery">右単3電池</option></select></label>
           <label class="check"><input id="electronics-turn" type="checkbox">ドラッグで回転</label>
           <div id="electronics-numbers" class="stack"></div>
           <button id="electronics-reset" type="button">電子部品を登録時の配置に戻す</button>
-          <p class="hint">右側の座標を編集。左は自動鏡映。2D・3Dでドラッグ移動。「ドラッグで回転」またはShiftで回転。タッチの2Dでは「部品移動」を選びます。編集を有効にすると上面シェルとキーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
+          <p class="hint">電池は左右連動。BMPは標準では左右連動、電池側の配置案では左右を個別に編集。2D・3Dでドラッグ移動。「ドラッグで回転」またはShiftで回転。タッチの2Dでは「部品移動」を選びます。編集を有効にすると上面シェルとキーキャップを隠して内部部品を表示します。表示レイヤーで個別に切り替えられます。</p>
           <p class="hint">寸法包絡による簡易表示。部品配置から筐体外形を再計算します。造形範囲を超える場合や精密干渉がある場合はCAD生成を停止します。</p>
         </div>
       </div>

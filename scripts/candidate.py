@@ -193,6 +193,8 @@ def electronics_placement(data, design=ROOT/"design"):
         raw = data["electronics"]
     else:
         raw = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["electronics"]
+    if isinstance(raw, dict) and "left_controller" in raw:
+        raise ValueError("左BMPの独立配置はエディタでの検討用です。現行の電池蓋・底板には未対応です")
     if not isinstance(raw, dict) or set(raw) != {"battery", "controller"}:
         raise ValueError("invalid electronics placement")
     result = {}
@@ -312,6 +314,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": electronics_placement(default, design),
                        "electronics_spec": electrical["c4_placement"],
+                       "left_bmp_preview": json.loads((design / "left-bmp-preview.json").read_text(encoding="utf-8")),
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
                        "cad_downloads": cad_downloads,
