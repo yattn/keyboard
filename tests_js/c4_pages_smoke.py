@@ -347,6 +347,7 @@ const draft=snapshot();
 draft.candidate.parts.find(p=>p.id==="L_DPAD").x += .1;
 importShape(draft);
 check(!cadMatchesLayout() && $("studio-canvas").hidden && $("studio-download-panel").hidden, "changed D-pad blocks stale CAD");
+check($("studio-status").textContent.includes("--dpad"), "edited assembly uses the integrated generator");
 // The original location clears the board window but not the larger disk.
 Object.assign(draft.candidate.parts.find(p=>p.kind==="dpad"),{x:54,y:85});
 importShape(draft);

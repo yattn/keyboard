@@ -250,6 +250,7 @@ function createStudioView(boot, edit) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
       status.textContent = draft.electronics?.left_controller ? "BMPの個別配置は2D・3Dでの検討用です。生成CADには未対応です。" :
+        dpadCAD ? "登録CADと配置・寸法が異なります。JSONを保存し、ローカルで --dpad を付けて再生成してください。" :
         "編集中の設計に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
       return;
     }
