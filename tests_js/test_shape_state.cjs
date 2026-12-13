@@ -17,6 +17,23 @@ test("current draft survives reload; unrelated data and newer edits are preserve
  assert.deepEqual(P.create(boot,mem).open().draft,draft);
 });
 
+test("the public D-pad registration can export but never replace an earlier draft",()=>{
+ const mem=storage(),previous=P.create(boot,mem);
+ const draft=previous.open().draft;draft.dimensions.height=22;
+ draft.electronics.left_controller=require("../design/left-bmp-preview.json").left_controller;
+ previous.save(draft);
+ const saved=mem.getItem(previous.key);
+ const current=P.create({...boot,integrated_dpad:true},mem);
+ assert.deepEqual(current.open().draft,c);
+ assert.deepEqual(current.previousDraft(),draft);
+ current.save(c);
+ assert.equal(mem.getItem(previous.key),saved);
+ mem.setItem(previous.key,"broken");
+ assert.equal(current.previousDraft(),null);
+ assert.deepEqual(current.open().draft,c);
+ assert.equal(mem.getItem(previous.key),"broken");
+});
+
 test("current shape only, independent of the registered layout",()=>{
  const edited=structuredClone(c);
  edited.candidate.parts.find(p=>p.kind==="dpad").x++;

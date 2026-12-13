@@ -2,11 +2,14 @@
 
 [Web版](https://yattn.github.io/keyboard/)。2D・3D・生成CADは同じ編集状態を共有する。変更はブラウザに保存され、リポジトリには送信されない。
 
-ローカルでは `mise run env`、`mise run calibrate` を実行し、`generated/calibration.html` を開く。
+Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。**本体印刷用ではない。** 仮のラバー座とピン式電池蓋を含む。[共通基板面の十字キー](dpad-trial.md)と[差し込み式の蓋](aa-hatch-trial.md)は独立した試験片。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
+
+基準配置の2D・3D編集だけなら `mise run env`、`mise run calibrate` を実行し、`generated/calibration.html` を開く。
 
 ## 保存と復元
 
 - JSON保存・読込: 配列・寸法・電子部品位置・手動外形を含む現行の `keyboard-shape.json` を使う。読み込み時は現在の画面の校正値を維持する。
+- 以前の基準配置のブラウザ保存は統合案の保存とは別。保存案があれば「以前の保存案をJSONで取り出す」から書き出し、必要に応じてJSON読込で開く。
 - 登録時の設計に戻す: 配列・寸法・電子部品位置・手動外形を初期状態に戻す。
 - 開けないブラウザ保存データや別タブで変更された案を上書きしない。編集した案はJSONで保存する。
 
@@ -45,11 +48,9 @@
 | 側壁厚 | 筐体の側壁の公称厚 |
 | 外周余白 | 部品包絡から外周まで、全方向共通 |
 
-「左右のBMPを電池側に移す案を見る」は、十字キーを移動し、両側のBMPとUSBを左右対称に配置する。その後はUSB端面中心を基準に左右のBMPを個別に編集できる。個別配置の自動外形だけは角丸を保つために左BMP後方へ余白を設ける。追加量は外寸とともに表示する。電池は左右連動のまま。保存済みの左だけを移した案は、ボタンを押すまで元の配置で開く。
+2D・3Dでは十字キーの円盤、十字型操作面と配置を確認する。登録案の「生成CAD」では押圧部と交換ラバーの参考包絡もレイヤーで表示できる。
 
-十字キーは円盤の配置・大きさのプレビュー。押圧部やラバーは表示せず、筐体の印刷用CADにも組み込まない。2Dの十字は位置を見分けるための記号。
-
-この案では、標準の平行配置（間隔35mm）で片側のUSB挿入範囲は反対側の筐体に届かないが、左右同時に挿すと挿入範囲が約25mm重なる。現行の電池蓋の受け・底板フックとも干渉するため、BMPの個別配置を含むJSONは2D・3Dでの検討専用で、製造CADには使えない。
+電池とBMPは左右連動。BMPはUSB端面中心を基準に編集する。保存済みのBMP個別配置を含むJSONは左右を独立して編集でき、左BMP後方に角丸用の余白を設ける。個別配置は2D・3Dでの検討専用で、生成CADには使えない。左右同時にUSBを挿す場合は挿入範囲の重なりを確認する。
 
 「電子部品を編集（内部表示）」で電池・BMPの位置と角度を変更する。コンスルー間隔は設計JSONの部品寸法として保持する。3Dでは上面か斜めの視点で操作する。2D・3Dとも「ドラッグで回転」でマウス・タッチから回転できる。デスクトップではShift+ドラッグでも回転。編集を終了すると元の表示レイヤーに戻る。
 
@@ -67,17 +68,17 @@
 
 JSONを `generated/keyboard-shape.json` に置き、`mise run calibrate:validate` で形式と配置を確認する。編集した筐体をローカルで生成するには `mise run env` と `mise run cad:env` を済ませ、下の統合CAD生成コマンドに `--input generated/keyboard-shape.json` を追加する。
 
-GitHubで筐体を生成する場合はJSONを対象ブランチにコミットし、[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の Run workflow でそのブランチと `shape`（リポジトリ内パス）を指定する。標準案なら空欄。`shape` 指定時は各実行が独立して成果物だけを生成し、標準案の公開には影響しない。統合CADは左右・40mm球・外周余白（側壁厚＋PCB組立余裕より大きい値）を必要とする。
+GitHubで筐体を生成する場合はJSONを対象ブランチにコミットし、[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の Run workflow でそのブランチと `shape`（リポジトリ内パス）を指定する。空欄なら十字キー統合案。`shape` 指定時は基準配置用の生成経路で、十字キーの機構は含めず、Web版を更新しない。編集した十字キー統合案の生成は下のローカルコマンドを使う。統合CADは左右・40mm球・外周余白（側壁厚＋PCB組立余裕より大きい値）を必要とする。
 
-成果物 `c4-editors` は展開して `python3 -m http.server 8000` で開く。ローカルで初めて作る場合は `mise run cad:c4-integration` と `mise run pages` を使える。CAD・Pagesともに出力先が空でない場合は、別の生成回が混ざらないよう処理を止める。再生成時は新しい出力先を選び、Pagesの入力にそのCAD一式を指定する。設計定義を変更したらCADから生成し直す。公開更新後にCADやファイルを取得できなくなったときは、JSONを保存してページを再読み込みする。
+成果物 `c4-editors` は展開して `python3 -m http.server --bind 127.0.0.1 8000` で配信し、http://localhost:8000 を開く。ローカルで初めて作る場合は `mise run cad:c4-dpad` と `mise run pages` を実行し、`generated/pages/` を同じ方法で配信する。CAD・Pagesともに出力先が空でない場合は、別の生成回が混ざらないよう処理を止める。再生成時は新しい出力先を選び、Pagesの入力にそのCAD一式を指定する。設計定義を変更したらCADから生成し直す。公開更新後にCADやファイルを取得できなくなったときは、JSONを保存してページを再読み込みする。
 
 ```sh
 KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh \
-  python -m scripts.c4_integration --output generated/c4-next
+  python -m scripts.c4_integration --dpad --output generated/c4-next
 sh scripts/run-container.sh python -m scripts.pages \
   --integration generated/c4-next --output generated/pages-next
 ```
 
 ## Pages管理
 
-Settings → Pages → Source を GitHub Actions に設定する。mainのLayout checkが成功すると標準案を公開する。手動更新は `gh workflow run check.yml --ref main`。
+Settings → Pages → Source を GitHub Actions に設定する。mainのLayout checkが成功すると十字キー統合案を公開する。手動更新は `gh workflow run check.yml --ref main`。

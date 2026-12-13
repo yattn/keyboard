@@ -315,6 +315,9 @@ if report.get("dpad"):
     # The integrated candidate has its own real meshes; the editable preview
     # must still use the same position/dimensions and must not show stale CAD.
     scripts["index.html"] = """
+check(!$("left-bmp-preview") && !$("assembly-note").hidden, "integrated design replaces the old preset");
+check($("assembly-note").querySelectorAll("a").length===2 && $("save-previous").hidden, "standalone tests, fresh browser");
+check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const circle = document.querySelector('[data-id="L_DPAD"] circle:nth-of-type(2)');
 check(circle && Number(circle.getAttribute("r")) === boot.dpad.cap_diameter_mm/2, "2D D-pad diameter");
 const sweep = document.querySelector('[data-id="L_DPAD"] circle');
@@ -348,7 +351,7 @@ importShape(draft);
 studio.select("3d");
 check($("status").textContent.includes("L_T0") && $("studio-warning").textContent.includes("部品の重なり"),
       "D-pad sweep conflicts with the thumb in both editors");
-""".replace("__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
+""".replace("__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace("__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
 
 
 chrome = shutil.which("google-chrome") or shutil.which("chromium")
