@@ -24,45 +24,11 @@ def revision(design):
     return catalog(design)["revision"]
 
 
-def compatible_revisions(design):
-    return tuple(catalog(design)["compatible_revisions"])
-
-
 def bounded(value, name, lo, hi):
     v = number(value, name)
     if not lo <= v <= hi:
         raise ValueError(f"{name}: out of range")
     return v
-
-
-def normalize_candidate(data, design):
-    """Accept recognized old layouts, discarding only obsolete display/cap fields."""
-    current = revision(design)
-    if not isinstance(data, dict) or data.get("revision") not in (current, *compatible_revisions(design)):
-        return data
-    result = {k: v for k, v in data.items() if k != "guides"}
-    if isinstance(data.get("view"), dict):
-        result["view"] = {k: v for k, v in data["view"].items() if k != "gap"}
-    if isinstance(data.get("parts"), list):
-        width, height = catalog(design)["keycaps"]["1.5U"]
-        result["parts"] = []
-        for raw in data["parts"]:
-            if not isinstance(raw, dict):
-                result["parts"].append(raw)
-                continue
-            p = {k: v for k, v in raw.items() if k not in ("radius", "direction", "group")}
-            if data["revision"] != current and set(p) == FIELDS and p["kind"] == "palm" and p["cap"] is None:
-                p.update(width=width, height=height, cap="1.5U")
-            result["parts"].append(p)
-        if data["revision"] != current and not any(isinstance(p, dict) and p.get("id") == "L_DPAD" for p in result["parts"]):
-            standard = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["candidate"]["parts"]
-            result["parts"].extend(p for p in standard if p["kind"] == "dpad")
-        old = {"L_T0": "_T0", "L_T1": "_T1", "L_T2": None, "R_T0": "_T0", "R_T1": "_T1"}
-        by_id = {p["id"]: p for p in result["parts"] if isinstance(p, dict) and isinstance(p.get("id"), str)}
-        if all(by_id.get(k, {}).get("kind") == "thumb" and by_id[k].get("pair") == v for k, v in old.items()):
-            by_id["L_T0"]["pair"] = None
-            by_id["L_T2"]["pair"] = "_T0"
-    return result
 
 
 def column_stagger(parts):
@@ -83,10 +49,9 @@ def column_stagger(parts):
 
 
 def validate_candidate(data, design):
-    data = normalize_candidate(data, design)
     if not isinstance(data, dict) or set(data) != {"version", "revision", "name", "parts", "view"}:
         raise ValueError("invalid candidate format")
-    if type(data["version"]) not in (int, float) or data["version"] != 2 or data["revision"] not in (revision(design), *compatible_revisions(design)):
+    if type(data["version"]) not in (int, float) or data["version"] != 2 or data["revision"] != revision(design):
         raise ValueError("candidate version or source revision mismatch")
     if not isinstance(data["name"], str) or not 1 <= len(data["name"]) <= 100:
         raise ValueError("invalid candidate name")
@@ -182,17 +147,11 @@ def validate_candidate(data, design):
 
 def load_candidate(path, design):
     data = json.loads(path.read_text(encoding="utf-8"))
-    if isinstance(data, dict) and data.get("version") == 1:
-        return validate_shape(data, design)
-    return validate_candidate(data, design)
+    return validate_shape(data, design)
 
 
-def electronics_placement(data, design=ROOT/"design"):
-    """Validate editable C4 placement; legacy shape files use the standard C4."""
-    if "electronics" in data:
-        raw = data["electronics"]
-    else:
-        raw = json.loads((design / "keyboard-shape.json").read_text(encoding="utf-8"))["electronics"]
+def electronics_placement(data):
+    raw = data.get("electronics")
     if isinstance(raw, dict) and "left_controller" in raw:
         raise ValueError("左BMPの独立配置はエディタでの検討用です。現行の電池蓋・底板には未対応です")
     if not isinstance(raw, dict) or set(raw) != {"battery", "controller"}:
@@ -211,17 +170,9 @@ def electronics_placement(data, design=ROOT/"design"):
 
 
 def shape_dimensions(raw, design):
-    if not isinstance(raw, dict):
-        raise ValueError("invalid dimensions")
-    # Historical defaults are independent of later standard-design edits.
-    raw = {"wall": 2, "left_rotation": 0, "right_rotation": 0, **raw}
     spec = dimension_spec(design)
-    legacy = ("side", "front", "back")
-    if any(k in raw for k in legacy):
-        values = [bounded(raw.get(k), k, *spec["margin"][:2]) for k in legacy]
-        if not values[0] == values[1] == values[2] or ("margin" in raw and raw["margin"] != values[0]):
-            raise ValueError("equal outer margins required")
-        raw["margin"] = values[0]
+    if not isinstance(raw, dict) or set(raw) != set(spec):
+        raise ValueError("invalid dimensions")
     return {name: (number(raw.get(name), name) if name in ("gap","left_rotation","right_rotation")
                    else bounded(raw.get(name), name, lo, hi)) for name, (lo, hi, _) in spec.items()}
 
@@ -254,21 +205,22 @@ def manual_outlines(data):
 
 def validate_shape(data, design):
     if (not isinstance(data, dict) or type(data.get("version")) not in (int, float) or data["version"] != 1
-            or not isinstance(data.get("dimensions"), dict) or not isinstance(data.get("candidate"), dict)):
+            or not set(data) <= {"version", "candidate", "dimensions", "electronics", "outlines"}
+            or "candidate" not in data or "dimensions" not in data):
         raise ValueError("use common keyboard-shape.json (shape v1)")
     parts, diameter = validate_candidate(data["candidate"], design)
     shape_dimensions(data["dimensions"], design)
 
-    electronics_placement(data, design)
+    electronics_placement(data)
     manual_outlines(data)
     return parts, diameter
 
 
 def normalize_shape(data, design):
     validate_shape(data, design)
-    result = {"version": 1, "candidate": {**normalize_candidate(data["candidate"], design), "revision": revision(design)},
+    result = {"version": 1, "candidate": data["candidate"],
               "dimensions": shape_dimensions(data["dimensions"], design),
-              "electronics": electronics_placement(data, design)}
+              "electronics": electronics_placement(data)}
     outlines = manual_outlines(data)
     if outlines:
         result["outlines"] = outlines
@@ -290,8 +242,7 @@ def engine_bundle():
 
 
 def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None):
-    standard = default_shape(design)
-    default = standard if shape is None else normalize_shape(shape, design)
+    default = default_shape(design) if shape is None else normalize_shape(shape, design)
     cat = catalog(design)
     case = read_yaml(design / "case.yaml")
     orbit = read_yaml(design / "orbit40-test.yaml")
@@ -299,7 +250,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     recess = case["mechanical_trial"]["lid_recess_margin_mm"]
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
-                       "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"], "standard_electronics": standard["electronics"],
+                       "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "outer_corner_radius": case["mechanical_trial"]["outer_corner_radius_mm"],
                        "latch_pocket_y": case["mechanical_trial"]["latch_pocket_y_mm"],
@@ -310,9 +261,8 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
                        "battery_lid_recess": recess,
                        "orbit": orbit, "dpad": read_yaml(design / "dpad-test.yaml"),
-                       "compatible_revisions": cat["compatible_revisions"],
                        "mirror_axis": case["mirror_axis_mm"],
-                       "default_electronics": electronics_placement(default, design),
+                       "default_electronics": default["electronics"],
                        "electronics_spec": electrical["c4_placement"],
                        "left_bmp_preview": json.loads((design / "left-bmp-preview.json").read_text(encoding="utf-8")),
                        "electronics_floor": orbit["sensor_case_floor_mm"],

@@ -148,10 +148,14 @@ function createStudioView(boot, edit) {
 
   function updateMetrics(draft,boxes,groups=[]) {
     const rows=[], warnings=[...(model.warnings||[]),...S.postureWarnings(model,boxes??[])], mm=n=>n.toFixed(2)+" mm";
-    for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
+    if(!model.caseSizeKnown)rows.push("ケース外寸: 算出不能（参考外形）");
+    else for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
     if(model.dpad)rows.push("十字キー：配置確認用（保持機構・接点・PCB未統合）");
-    if(draft.electronics?.left_controller)warnings.push("BMPの個別配置は検討用です。電池側の初期案は現行の電池蓋の受け・底板フックと干渉します。製造CADには未対応です");
+    if(draft.electronics?.left_controller){
+      if(!draft.outlines?.case)rows.push("個別配置の自動外形: 左BMP後方に角丸用の余白 "+mm(boot.left_bmp_preview.rear_allowance_mm)+"（連動配置では追加なし）");
+      warnings.push("BMPの個別配置は検討用です。製造CADには未対応です");
+    }
     if(model.ball){
       rows.push("球の露出: "+mm(model.exposure),"球底とケース底の差: "+mm(model.ballBottom),
         "球頂とキートップの差: "+mm(model.ballAboveKeys));
@@ -161,8 +165,12 @@ function createStudioView(boot, edit) {
     if(boxes)for(const side of new Set(boxes.map(p=>p.side)))for(const msg of
       S.electronicsWarnings(boxes.filter(p=>p.side===side),boot.electronics_spec,boot.electronics_floor,draft.dimensions.height,boot.plate_thickness))
       if(!warnings.includes(msg))warnings.push(msg);
-    const [w,d,h]=boot.build_volume;
-    if(model.halves.some(p=>p.width>w||p.depth>d||draft.dimensions.height>h))warnings.push("プリンターの造形範囲を超過");
+    if(model.caseSizeKnown){
+      const sizes=[Math.max(...model.halves.map(p=>p.width)),Math.max(...model.halves.map(p=>p.depth)),draft.dimensions.height];
+      const over=sizes.map((n,i)=>n-boot.build_volume[i]);
+      const excess=over.map((n,i)=>n>1e-6?["幅","奥行","高さ"][i]+" "+mm(n):"").filter(Boolean);
+      if(excess.length)warnings.push("プリンターの造形範囲を超過: "+excess.join("、"));
+    }
     if(DesignerModel.conflicts(draft.candidate.parts).length)warnings.push("配列に部品の重なりがあります");
     for(const [i,group] of groups.entries()){
       const box=new Shape3D.Box3().setFromObject(group,true);
@@ -204,8 +212,8 @@ function createStudioView(boot, edit) {
     model = {...edit.preview()};
     const showBoxes=Boolean(boxes&&(electronicsVisible()||electronicLayers.some(visibleLayer)));
     const sectionInput=$("studio-section");
-    if(showBoxes||!visibleLayer("ref-ball")||!model.ball)sectionInput.checked=false;
-    sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ball;
+    sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ballOpeningRadius;
+    if(sectionInput.disabled)sectionInput.checked=false;
     $("studio-download-panel").hidden=!cadMatches||cadError;
     updateMetrics(draft,boxes);
     if (mode === "2d") return;
@@ -241,7 +249,7 @@ function createStudioView(boot, edit) {
     }
     canvas.hidden = false;
     if(mode==="3d"&&showBoxes)model.electronicsBoxes=boxes.filter(b=>visibleLayer(boxLayer(b.name)));
-    const section = mode === "3d" && !showBoxes && visibleLayer("ref-ball") && $("studio-section").checked && Boolean(model.ball);
+    const section = mode === "3d" && sectionInput.checked;
     if(side!=="both"&&!model.halves.some(h=>h.side===side))side="both";
     const focus = section ? "right" : side;
     for(const b of stage.querySelectorAll("[data-studio-camera]"))b.disabled=section&&b.dataset.studioCamera!=="front";
@@ -273,7 +281,12 @@ function createStudioView(boot, edit) {
     if(electronicDrag){stopElectronicDrag(true);return}
     const hit=viewer.pickElectronics(event);if(!hit)return;
     const {kind,side}=hit.object.userData,before=edit.read(),height=hit.point.y;
-    const start=viewer.planePoint(event,height);if(!start)return;
+    const start=viewer.planePoint(event,height);
+    if(!start){
+      event.preventDefault();event.stopImmediatePropagation();
+      status.textContent="この視点では部品をドラッグできません。上面か斜めから操作してください。";
+      return;
+    }
     const pose=before.electronics[kind],half=model.halves.find(h=>h.side===side);
     const [originX,originY]=S.worldPoint(half,S.mirrored(kind,side)?boot.mirror_axis-pose.x:pose.x,pose.y);
     electronicDrag={id:event.pointerId,before,kind,side,height,start,rotate:event.shiftKey||$("electronics-turn").checked,half,originX,originY};
@@ -347,6 +360,6 @@ function createStudioView(boot, edit) {
   $("studio-controls").hidden = false;
   tabs.querySelector('[data-studio-view="cad"]').disabled = !boot.cad_meshes;
   refresh();
-  return { refresh, select, in3D: () => mode !== "2d", electronicsVisible, electronicKind, selectElectronic, visibleLayer, boxLayer,
+  return { refresh, select, electronicsVisible, electronicKind, selectElectronic, visibleLayer, boxLayer,
     get model(){return model}, get viewer(){return viewer} };
 }

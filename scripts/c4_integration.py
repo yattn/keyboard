@@ -354,7 +354,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     cover = [ball_pose*shape for shape in cover]
     sensor_service = [ball_pose*shape for shape in sensor_service]
     electrical = read_yaml(design/"electronics.yaml")
-    e = {**electrical["c4_placement"], **electronics_placement(data, design)}
+    e = {**electrical["c4_placement"], **electronics_placement(data)}
     case = read_yaml(design/"case.yaml")
     axis = case["mirror_axis_mm"]
     trial = case["mechanical_trial"]

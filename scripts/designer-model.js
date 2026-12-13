@@ -135,31 +135,6 @@ function shapeCheck(data,base,cat,axis){
   const v=data.view;if(!exact(v,"px_per_mm zoom")||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
   return data;
 }
-// Repair the exact legacy default topology, not explicitly customized pairs.
-function repairLegacyThumbPairs(parts) {
-  const old={L_T0:"_T0",L_T1:"_T1",L_T2:null,R_T0:"_T0",R_T1:"_T1"};
-  const byId=Object.fromEntries(parts.map(p=>[p.id,p]));
-  if(!Object.entries(old).every(([id,pair])=>byId[id]?.kind==="thumb"&&byId[id].pair===pair))return false;
-  byId.L_T0.pair=null;
-  byId.L_T2.pair="_T0";
-  return true;
-}
-function upgradeRevision(data,base,cat,compatible,axis) {
-  if(data?.revision!==base.revision && !compatible.includes(data?.revision))throw Error("試作案の元設計が一致しません");
-  // Validate using the current catalog before accepting the migration.
-  const next=clone(data);next.revision=base.revision;delete next.guides;
-  if(next.view&&typeof next.view==="object"&&!Array.isArray(next.view))delete next.view.gap;
-  if(Array.isArray(next.parts))for(const p of next.parts){
-    if(!p||typeof p!=="object"||Array.isArray(p))continue;
-    delete p.radius;delete p.direction;delete p.group;
-    if(data.revision!==base.revision&&p.kind==="palm"&&p.cap===null){const [width,height]=cat.keycaps["1.5U"];Object.assign(p,{width,height,cap:"1.5U"})}
-  }
-  if(Array.isArray(next.parts)){
-    if(data.revision!==base.revision&&!next.parts.some(p=>p?.id==="L_DPAD"))next.parts.push(...base.parts.filter(p=>p.kind==="dpad").map(clone));
-    repairLegacyThumbPairs(next.parts);
-  }
-  return shapeCheck(next,base,cat,axis);
-}
-const api={upgradeRevision,repairLegacyThumbPairs,clone,round,angle,keys,circular,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,shapeCheck};
+const api={clone,round,angle,keys,circular,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,shapeCheck};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.DesignerModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

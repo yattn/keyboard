@@ -53,7 +53,11 @@ try {
   check(Math.hypot(zoomed.x-clientX,zoomed.y-clientY)<2,"zoom keeps pointer on the same layout point");
   $("actual").click(); check(data.view.zoom === 1, "actual size");
   $("printTools").open=true;
-  check(Math.abs($("ruler").getBoundingClientRect().width / 104 - data.view.px_per_mm)<.01,"ruler");
+  const line=$("ruler").firstChild.getBoundingClientRect(),port=$("ruler").parentElement.getBoundingClientRect();
+  const scale=data.view.px_per_mm;
+  check(line.left>=port.left&&line.right<=port.right&&Math.abs(line.width-50*scale)<.1,"50 mm ruler fits");
+  $("measured").value=40;$("calibrate").click();$("actual").click();
+  check(Math.abs(data.view.px_per_mm-scale*50/40)<.001,"ruler calibration");
   check(Math.abs(svg.getScreenCTM().a-data.view.px_per_mm)<.01,"calibrated scene scale");
   select("R_BALL");render();
   function field(k,v){const el=document.querySelector('[data-prop="'+k+'"]');el.value=v;el.dispatchEvent(new Event("input"))}
@@ -65,10 +69,6 @@ try {
   let rejected=false;try{importShape(invalid)}catch{rejected=true}
   check(rejected&&data.parts.length===45,"reject missing part");
   for(const id of ["print","printArea","ghost","profiles","home","reach","saveVariant","deleteVariant","alignX","alignY"])check(!$(id),"removed control "+id);
-  check($("legacyVariants").hidden,"no legacy variants");
-  const legacy=M.clone(base);legacy.revision=boot.compatible_revisions[0];
-  const updated=M.upgradeRevision(legacy,base,cat,boot.compatible_revisions,axis);
-  check(updated.revision===base.revision&&JSON.stringify(updated.parts)===JSON.stringify(legacy.parts),"legacy revision");
   document.body.dataset.smoke="PASS";
 } catch(e) { document.body.dataset.smoke="FAIL "+e.message; }
 </script>

@@ -20,6 +20,10 @@ try {
    check(!details.open,"details collapsed: "+id);
    toggle.click();check(details.open,"details reachable: "+id);toggle.click();
  }
+ $("printTools").open=true;
+ const ruler=$("ruler").firstChild.getBoundingClientRect(),port=$("ruler").parentElement.getBoundingClientRect();
+ check(ruler.left>=port.left&&ruler.right<=port.right&&Math.abs(ruler.width-50*data.view.px_per_mm)<.1,"ruler fits");
+ $("printTools").open=false;
  for(const id of ["studio-tabs","load","save","fit","touchMulti","zoomIn"]){
    const button=$(id).getBoundingClientRect();
    check(button.left>=0&&button.right<=innerWidth&&button.width>0,"visible control: "+id);
