@@ -316,7 +316,9 @@ if report.get("dpad"):
     # must still use the same position/dimensions and must not show stale CAD.
     scripts["index.html"] = """
 check(!$("left-bmp-preview") && !$("assembly-note").hidden, "integrated design replaces the old preset");
-check($("assembly-note").querySelectorAll("a").length===2 && $("save-previous").hidden, "standalone tests, fresh browser");
+const fixtureLinks = Array.from($("assembly-note").querySelectorAll("a"), a => a.href);
+check(["dpad-trial.md", "aa-hatch-trial.md", "aa-contact-trial.md"].every(name =>
+  fixtureLinks.some(url => url.endsWith("/docs/"+name))) && $("save-previous").hidden, "standalone tests, fresh browser");
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const circle = document.querySelector('[data-id="L_DPAD"] circle:nth-of-type(2)');
 check(circle && Number(circle.getAttribute("r")) === boot.dpad.cap_diameter_mm/2, "2D D-pad diameter");
