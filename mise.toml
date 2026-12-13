@@ -84,3 +84,7 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."pcb:plan"]
 description = "PCB設計前のマトリクス接続表とZMK試験用定義を生成"
 run = "sh scripts/run-container.sh python -m scripts.pcb_plan"
+
+[tasks."pcb:probe"]
+description = "KiCadの非製造用サンプル生成・DRC・出力を検証"
+run = "sh scripts/kicad-probe.sh"

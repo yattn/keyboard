@@ -200,3 +200,12 @@ jobs:
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  pcb-probe:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify synthetic KiCad generation and CLI
+        run: sh scripts/kicad-probe.sh
