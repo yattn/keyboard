@@ -12,22 +12,21 @@ class HatchTrialTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         design = ROOT/"design"
-        cls.data = read_yaml(design/"aa-hatch-test.yaml")
-        cls.thickness = read_yaml(design/"case.yaml")["mechanical_trial"]["lid_thickness_mm"]
+        cls.trial = read_yaml(design/"case.yaml")["mechanical_trial"]
         cls.opening = read_yaml(design/"electronics.yaml")["c4_placement"]["battery_opening_mm"]
         parts, cls.report = models(design)
         cls.frame, cls.lid = parts["frame"], parts["lid"]
 
     def test_print_pose(self):
-        for shape in (self.frame, self.lid):
-            # A single bed face. All subsequent undersides slope >=45°.
-            down = [f for f in shape.faces() if f.normal_at().Z < -1/sqrt(2)-1e-6]
+        for part in (self.frame, self.lid):
+            # One continuous bed face and no other underside beyond 45°.
+            down = [f for f in part.faces() if f.normal_at().Z < -1/sqrt(2)-1e-6]
             self.assertEqual(len(down), 1)
             self.assertAlmostEqual(down[0].bounding_box().max.Z, 0)
-            self.assertAlmostEqual(shape.bounding_box().min.Z, 0)
+            self.assertGreater(down[0].area, self.opening[0]*self.opening[1]/2)
 
     def test_opening(self):
-        t = self.thickness
+        t = self.trial["lid_thickness_mm"]
         cover = Pos(0, 0, t/2)*Box(*self.opening, t)
         self.assertAlmostEqual(volume_intersection(cover, self.lid), cover.volume)
         self.assertAlmostEqual(volume_intersection(cover, self.frame), 0)
@@ -35,14 +34,14 @@ class HatchTrialTests(unittest.TestCase):
         self.assertFalse(self.report["print_verified"])
         self.assertFalse(self.report["release_force_verified"])
 
-    def test_positive_retention(self):
-        free = self.data["trial_xy_mm"]
-        blocked = 2*self.data["clearance_mm"]-free
-        for pose in (Pos(free, 0, 0), Pos(0, 0, -free)):
-            self.assertAlmostEqual(volume_intersection(pose*self.lid, self.frame), 0)
-        # Pulling must engage both shoulders at each end, not the release.
-        hits = ((Pos(0, 0, -blocked)*self.lid) & self.frame).solids()
-        self.assertEqual(len(hits), 4)
-        self.assertEqual(len({(p.center().X > 0, p.center().Y > 0) for p in hits}), 4)
-        self.assertGreater(volume_intersection(Pos(blocked, 0, 0)*self.lid, self.frame), 0)
-        self.assertGreater(self.report["stacked_jaw_length_mm"], 0)
+    def test_seating_and_pullout(self):
+        g = self.trial["lid_side_clearance_mm"]
+        for sign in (-1, 1):
+            for step in ((g, 0, 0), (0, g, 0), (0, 0, g)):
+                pose = Pos(*(sign*v for v in step))
+                self.assertAlmostEqual(volume_intersection(pose*self.lid, self.frame), 0)
+                self.assertGreater(volume_intersection(pose*pose*self.lid, self.frame), 0)
+        # One tongue and one button, both supported on opposing flanks.
+        hits = ((Pos(0, 0, -2*g)*self.lid) & self.frame).solids()
+        for sign in (-1, 1):
+            self.assertEqual(sum(sign*p.center().X > 0 for p in hits), 2)

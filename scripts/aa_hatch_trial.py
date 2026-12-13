@@ -1,4 +1,4 @@
-"""Unpowered sliding AA hatch coupon, not an enclosure replacement."""
+"""Unpowered, bottom-facing AA latch coupon, separate from the C4 enclosure."""
 import argparse
 import json
 from pathlib import Path
@@ -12,9 +12,9 @@ from scripts.layout import ROOT, number, read_yaml
 from scripts.plate import check_solid, save, settings
 
 
-def profile(x0, x1, yz, side):
-    wire = Wire.make_polygon([(x0, side*y, z) for y, z in yz], close=True)
-    return extrude(Face(wire), amount=x1-x0, dir=(1, 0, 0))
+def strip(x0, x1, yz):
+    section = Wire.make_polygon([(x0, y, z) for y, z in yz], close=True)
+    return extrude(Face(section), amount=x1-x0, dir=(1, 0, 0))
 
 
 def models(design):
@@ -22,113 +22,116 @@ def models(design):
     trial = read_yaml(design/"case.yaml")["mechanical_trial"]
     e = read_yaml(design/"electronics.yaml")["c4_placement"]
     floor = read_yaml(design/"orbit40-test.yaml")["sensor_case_floor_mm"]
-    t = trial["lid_thickness_mm"]
     length, diameter = e["battery_cell_mm"]
     hw, hh = (v/2 for v in e["battery_opening_mm"])
-    end, rail = (v/2+trial["lid_recess_margin_mm"] for v in e["battery_hatch_mm"])
-    gap, slide, offset = d["clearance_mm"], d["slide_mm"], d["trial_xy_mm"]
-    jaw, flare = d["jaw_length_mm"], d["jaw_flare_mm"]
-    neck, root = d["jaw_half_width_mm"], d["jaw_root_mm"]
-    slot, stroke = d["release_gap_mm"], d["release_stroke_mm"]
-    # X along the cell, +X unlocks. The exterior is the bed plane Z=0.
-    left, right = -end+gap, end-gap
-    front = right+slide+gap
-    width = rail-gap
-    rear_stop, front_stop = left+jaw, right-jaw
-    broad_lo, broad_hi = rear_stop+gap, front_stop-slide-gap
-    # The leaf is on the receiver, beyond the swept end of the cover.
-    arm_x = front+gap
-    arm_end = arm_x+d["release_width_mm"]
-    tip = -neck+root+gap
-    anchor = tip+d["release_length_mm"]
-    # Even allowing the release to move sideways to its backing wall, a
-    # locked lid must stop before its jaws leave the shoulders. Stack a
-    # relative XY error separately on the gap and on the release slot.
-    slack = gap+offset
-    limit = slack+slot+offset
-    if not (offset < gap < flare < jaw < slide-offset and limit < jaw
-            and root < neck and neck+flare < width and rail-t > hh
-            and broad_lo+limit < -hw and broad_hi > hw+slack and width > hh+slack
-            and t <= floor and stroke > t+gap and tip < -t and anchor > rail+slot):
-        raise ValueError("invalid hatch trial dimensions")
+    end, side = (v/2 for v in e["battery_hatch_mm"])
+    margin = trial["lid_recess_margin_mm"]
+    t, gap = trial["lid_thickness_mm"], trial["lid_side_clearance_mm"]
+    tongue, button = d["tongue_width_mm"]/2, d["button_width_mm"]/2
+    beam, offset = d["beam_width_mm"], d["trial_xy_mm"]
 
-    # Wide flat frame, no recessed ceiling. Only the four short tapered lands
-    # seat the cover. The exposed gap at the rear admits a fingertip on removal.
-    outer = anchor+3*t
-    fixed = block(-end-6*t, arm_end+slot+3*t, -outer, outer, 0, 2*t)
-    fixed -= block(-end, front, -rail, rail, -1, 3*t)
-    fixed -= block(-end-3*t, -end, -3*t, 3*t, -1, 3*t)
-    fixed -= block(arm_x-slot, arm_end+slot, tip-slot, anchor, -1, 3*t)
-    spring = block(arm_x, arm_end, tip, anchor, 0, t)
-    for x in (arm_x-slot, arm_end):
-        spring += block(x, x+slot, anchor-slot, anchor, 0, t) - (
-            Pos(x if x < arm_x else x+slot, anchor-slot, 0)*Cylinder(slot, 3*t))
-    catch = block(right+gap, arm_x, tip, -t, 0, t)
+    # +X: release. Keep the opposite corner clear of the case fastener.
+    # Both exterior faces print at Z=0. Y flares carry pull-out loads; the
+    # moving end needs to flex along X only, without a separate return stop.
+    left, right = -hw-2*t+gap, end+margin
+    low, high = -hh-t/2, side+margin
+    fy = high-2*gap-t-button
+    back, front = left+t, right-t
+    stop = hw+gap
+    inner = stop+2*t+gap
+    outer = inner+beam
+    anchor = low+gap+t
+    r = beam/2
+    if not (offset < gap < t/2 and t <= floor and tongue+t+gap < hh
+            and -low-2*gap > hh and back+2*gap < -hw and outer+gap < front
+            and outer+r < right-gap and anchor+r < fy-button-t and 2*button > 2*t):
+        raise ValueError("invalid AA latch dimensions")
 
-    top = 2*t+flare
-    shoulders = []
-    for side in (-1, 1):
-        for x in (-length/4, length/4):
-            fixed += profile(x-3*t, x+3*t, [(rail, t), (rail+t, t),
-                             (rail+t, 3*t), (rail-t, 3*t), (rail-t, 2*t)], side)
-        # The sloping faces oppose across Y, not along the slide direction.
-        # The full-width base carries the jaws; the leaf only stops reversal.
-        for x in (left, front_stop):
-            shoulder = profile(x if x > 0 else -end, x+jaw, [
-                (neck+gap, 0), (rail+t, 0), (rail+t, top),
-                (neck+gap+flare, top), (neck+gap+flare, t+flare), (neck+gap, t)], side)
-            fixed += shoulder
-            shoulders.append((side, shoulder))
+    # One continuous bed face, with a fingernail recess outside the cell.
+    frame = block(left-3*t, right+6*t, low-3*t, high+3*t, 0, t)
+    frame -= block(left, right, low, high, -t, 2*t)
+    frame -= block(right, right+3*t, fy-button-gap, fy+button+gap, -t, 2*t)
+    for y, limit, dy in ((low, -hh, -t), (high, hh, t)):
+        frame += strip(back, stop-t, [(y, t), (y+dy, t), (y+dy, 3*t),
+                       (limit, 3*t), (limit, t+abs(y-limit))])
 
-    def cover(travel=0, play=0):
-        # Exact rectangular sweep along X, broadened by +/- play on both axes.
-        lid = block(left-play, right+travel+play, -neck-play, neck+play, 0, t)
-        lid += block(broad_lo-play, broad_hi+travel+play, -width-play, width+play, 0, t)
-        for side in (-1, 1):
-            for x in (left, front_stop):
-                lid += profile(x-play, x+jaw+travel+play, [
-                    (neck-root-play, t), (neck+play, t), (neck+flare+play, t+flare),
-                    (neck+flare+play, top), (neck-root-play, top)], side)
-        return lid
+    def jaw(x0, x1, y, half):
+        profile = [(half, 0), (half, t), (half+t, 2*t), (half+t, 3*t)]
+        return strip(x0, x1, [(y-w, z) for w, z in profile] +
+                    [(y+w, z) for w, z in reversed(profile)])
 
+    def socket(x0, x1, y, half, start=low):
+        face = block(x0, x1, start, high+t, 0, 2*t)
+        return face - jaw(x0, x1, y, half+gap)
+
+    fixed = socket(left, back, 0, tongue)
+    catch = socket(front, right, fy, button, fy-button-2*t-gap)
+    frame += fixed+catch
+    body = block(back+gap, stop, low+gap, high-gap, 0, t)
+    body += jaw(left+gap, back+gap, 0, tongue)
+    body += block(stop, right-gap, low+gap, anchor, 0, t)
+    # Round both roots of the horizontal cantilever. The solid cover on
+    # its inner side also limits the press, outside the AA exchange path.
+    leaf = block(inner, outer, anchor, fy-button, 0, 2*t)
+    leaf += block(inner-r, outer+r, low+gap, anchor, t, 2*t)
+    for x in (inner-r, outer):
+        leaf += block(x, x+r, anchor, anchor+r, 0, 2*t) - (
+                Pos(x+r if x == outer else x, anchor+r, t)*Cylinder(r, 3*t))
+    head = jaw(inner, right-gap, fy, button)
+    # The upper lead-in ramp depresses the button during insertion.
+    ramp = Face(Wire.make_polygon([(x, low, z) for x, z in (
+        (right-gap, 2*t), (right-gap-t, 3*t), (right, 3*t), (right, 2*t))], close=True))
+    head -= extrude(ramp, amount=high-low, dir=(0, 1, 0))
     s = settings(design)
-    frame = check_solid(fixed+spring+catch, None, s)
-    lid = check_solid(cover(), None, s)
-    empty(cover(play=offset), frame, "closed hatch collides")
+    frame = check_solid(frame, None, s)
+    lid = check_solid(body+leaf+head, None, s)
+    empty(lid, frame, "closed lid collides")
     base = floor+e["battery_insulation_space_mm"]
-    swept = block(-hw, hw, -hh, hh, -diameter, base+diameter)
-    empty(swept, frame, "frame obstructs AA exchange")
+    sweep = block(-hw, hw, -hh, hh, -diameter, base+diameter)
+    empty(sweep, frame, "frame obstructs AA exchange")
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
+    empty(lid, dummy, "lid meets cell")
 
-    # Kinematic check only: prescribe the release end displacement. The
-    # flexing span is outside the cover's path, even at the offset limits.
-    pressed = Pos(0, 0, stroke)*catch
-    path = cover(slide, offset)
-    for obstacle in (fixed, spring, pressed, dummy):
-        empty(path, obstacle, "slide obstructed")
-    # Below Z=0 there is no frame. Only the flared portions add to the
-    # swept volume as the lid comes straight out of the wide windows.
-    for x in (left, front_stop):
-        for side in (-1, 1):
-            y0, y1 = sorted((side*(neck-root-offset), side*(neck+flare+offset)))
-            lift = block(x+slide-offset, x+jaw+slide+offset, y0, y1, 0, top)
-            for obstacle in (fixed, spring, pressed, dummy):
-                empty(lift, obstacle, "hatch withdrawal obstructed")
+    # Closed fit and positive retention at the four XY trial offsets.
+    for dx in (-offset, offset):
+        for dy in (-offset, offset):
+            moved = Pos(dx, dy, 0)*lid
+            empty(moved, frame, "no clearance in closed pose")
+            for seat in (fixed, catch):
+                if volume_intersection(Pos(0, 0, -t/2)*moved, seat) < 1e-6:
+                    raise ValueError("pull bypasses retaining seat")
 
-    # Deliberate interference after taking up the free play, not a force
-    # estimate. Test each shoulder separately at the worst reverse travel.
-    probe = gap-offset
-    for side, shoulder in shoulders:
-        pulled = Pos(limit, -side*offset, -slack-probe)*lid
-        if volume_intersection(pulled, shoulder) < 1e-6:
-            raise ValueError("a retaining shoulder releases before the stop")
-    for z in (-slack, slack):
-        if volume_intersection(Pos(slack+probe, 0, z)*lid, Pos(offset, 0, 0)*catch) < 1e-6:
-            raise ValueError("reverse slide bypasses the release")
+    # Prescribe the tip motion including yaw, not the beam stress or force.
+    stroke, yaw = d["trial_press_mm"], d["trial_yaw_deg"]
+    cx = (inner+outer)/2
+    for fraction in (.25, .5, .75, 1):
+        pressed = (Pos(cx-stroke*fraction, fy, 0)*Rot(Z=yaw*fraction)*Pos(-cx, -fy, 0))*head
+        empty(pressed, frame, "release button binds")
+        empty(pressed, body, "release hits travel limit early")
+        empty(pressed, sweep, "release enters AA path")
+    if volume_intersection(Pos(-gap, 0, 0)*pressed, body) < 1e-6:
+        raise ValueError("missing travel stop")
+    nail = block(right-gap, right+3*t, fy-button, fy+button, -t, 3*t)
+    for obstacle in (frame, lid):
+        empty(nail, obstacle, "release notch blocked")
 
-    report = {"slide_mm": slide, "release_stroke_mm": stroke, "trial_xy_mm": offset,
-              "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
-              "nominal_jaw_overlap_mm": flare-gap, "stacked_jaw_length_mm": round(jaw-limit, 6),
+    # Reverse these samples to insert the tongue while tilted, then seat
+    # the cover. The leaf sweep stays inside the outer rest edge.
+    blade = block(inner-stroke, outer, anchor, fy-button, 0, 2*t)
+    rigid = body+leaf+blade
+    travel = t+2*gap
+    path = [(a, 0, 0) for a in (0, .25, .5, 1, 1.5, 2, 2.5, 3, 4, 5)]
+    path += [(5, x, 0) for x in (t/2, t, travel)]
+    path += [(5, travel, z) for z in (t, 2*t, 4*t)]
+    for angle, dx, dz in path:
+        pose = Pos(left+dx, 0, t-dz)*Rot(Y=angle)*Pos(-left, 0, -t)
+        for part in (rigid, pressed):
+            empty(pose*part, frame, "hatch removal obstructed")
+            empty(pose*part, dummy, "hatch removal meets AA")
+
+    report = {"opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
+              "trial_xy_mm": offset, "nominal_end_overlap_mm": t-gap,
+              "trial_press_mm": stroke, "trial_yaw_deg": yaw, "removal_poses": len(path),
               "print_verified": False, "release_force_verified": False}
     return {"frame": frame, "lid": lid}, report
 
