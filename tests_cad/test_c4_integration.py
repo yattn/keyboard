@@ -193,9 +193,13 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertGreater(volume_intersection(pose*Pos(0,-travel-.1,0)*body,floor),.001)
         # A slightly tilted floor can still be latched with the module
         # farther down the guide than predicted by lateral play alone.
-        tilted = Pos(-.2,0,-.01)*Rot(X=.25)*shapes["c4-right-bottom"]
+        # Pivot about the rear edge, not the layout origin inside the case.
+        floor = shapes["c4-right-bottom"]
+        rear = Pos(0, floor.bounding_box().max.Y, floor_z)
+        tilted = Pos(-.2,0,0)*rear*Rot(X=.25)*rear.inverse()*floor
         slide = pose*Pos(0,-.65,0)
         self.assertAlmostEqual(volume_intersection(tilted,deck),0)
+        self.assertGreater(volume_intersection(Pos(0,0,-.6)*tilted,deck),.05)
         for item in (body,lens):
             self.assertAlmostEqual(volume_intersection(slide*item,tilted),0)
         for shift in (.65, optical.min.Y-blank.bounding_box().min.Y):
