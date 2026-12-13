@@ -8,7 +8,8 @@ from math import hypot
 from pathlib import Path
 import re
 
-from scripts.layout import ROOT, Part, dpad_face_outline, dpad_projection, number, overlaps, power_switch_support, read_yaml
+from scripts.layout import (ROOT, Part, aa_pcb_notch, dpad_face_outline, dpad_projection,
+                            number, overlaps, power_switch_support, read_yaml)
 
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FIELDS = {"id", "side", "kind", "x", "y", "width", "height", "angle",
@@ -247,26 +248,33 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     cat = catalog(design)
     case = read_yaml(design / "case.yaml")
     orbit = read_yaml(design / "orbit40-test.yaml")
-    electrical = read_yaml(design / "electronics.yaml")
-    recess = case["mechanical_trial"]["lid_recess_margin_mm"]
+    e = read_yaml(design / "electronics.yaml")["c4_placement"]
+    trial = case["mechanical_trial"]
+    web = case["prototype_plate"]["min_web_mm"]
+    recess = trial["lid_recess_margin_mm"]
     dpad = read_yaml(design / "dpad-test.yaml")
-    if not integrated_dpad:
+    if integrated_dpad:
+        panel = read_yaml(design / "aa-contact-test.yaml")["panel_mm"]
+        notch = aa_pcb_notch(e, trial, number(panel, "panel_mm", True))
+    else:
+        notch = e["battery_opening_mm"]
         dpad["cap_diameter_mm"] = dpad["reference_cap_diameter_mm"]
         dpad["surface_envelope_mm"] = dpad["footprint_diameter_mm"]
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
-                       "outer_corner_radius": case["mechanical_trial"]["outer_corner_radius_mm"],
-                       "latch_pocket_y": case["mechanical_trial"]["latch_pocket_y_mm"] if latch_pocket_y is None else latch_pocket_y,
-                       "latch_pocket_width": case["mechanical_trial"]["latch_pocket_width_mm"],
-                       "minimum_latch_wall": case["mechanical_trial"]["latch_pocket_depth_mm"]+case["prototype_plate"]["min_web_mm"],
-                       "pcb_edge_clearance": case["mechanical_trial"]["pcb_edge_clearance_mm"],
+                       "outer_corner_radius": trial["outer_corner_radius_mm"],
+                       "latch_pocket_y": trial["latch_pocket_y_mm"] if latch_pocket_y is None else latch_pocket_y,
+                       "latch_pocket_width": trial["latch_pocket_width_mm"],
+                       "minimum_latch_wall": trial["latch_pocket_depth_mm"]+web,
+                       "pcb_edge_clearance": trial["pcb_edge_clearance_mm"],
                        "pcb_power_switch": power_switch_support(case),
-                       "case_power_switch": power_switch_support(case, case["mechanical_trial"]["pcb_edge_clearance_mm"]),
-                       "pcb_switch_support": case["mechanical_trial"]["fit_board_switch_clearance_mm"]+2*case["prototype_plate"]["min_web_mm"],
-                       "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
-                       "battery_lid_recess": recess,
+                       "case_power_switch": power_switch_support(case, trial["pcb_edge_clearance_mm"]),
+                       "fit_board_switch_clearance": trial["fit_board_switch_clearance_mm"],
+                       "min_web": web,
+                       "battery_pcb_notch": notch,
+                       "battery_lid_web": recess+web,
                        "orbit": orbit, "dpad": {"cap_diameter_mm": dpad["cap_diameter_mm"],
                                                 "surface_envelope_mm": dpad["surface_envelope_mm"],
                                                 "cap_protrusion_mm": dpad_projection(dpad),
@@ -274,7 +282,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                                                 "face_outline": dpad_face_outline(dpad)},
                        "mirror_axis": case["mirror_axis_mm"],
                        "default_electronics": default["electronics"],
-                       "electronics_spec": electrical["c4_placement"],
+                       "electronics_spec": e,
                        "left_bmp_preview": json.loads((design / "left-bmp-preview.json").read_text(encoding="utf-8")),
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,

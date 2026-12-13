@@ -25,7 +25,9 @@ function createStudioView(boot, edit) {
   const dpadCAD = boot.integrated_dpad;
   if (dpadCAD) {
     names["ref-caps"] = "キーキャップ";
-    names.lid = "電池蓋（ピン式・比較用）";
+    names.bottom = "底板（単3電池ケース一体）";
+    names.lid = "電池蓋（差し込み式）";
+    names["ref-top-pins"] = "BMP上面ピン";
     names["dpad-cap"] = "十字キー円盤（組立姿勢）";
     names["dpad-face"] = "十字型操作面（組立姿勢）";
     names["dpad-actuator"] = "十字キー押圧部（組立姿勢）";

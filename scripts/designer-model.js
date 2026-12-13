@@ -14,13 +14,22 @@ const corners = p => {
     return [p.x+x*c-y*s,p.y+x*s+y*c];
   });
 };
+function pointBoxDistance2(x,y,b) {
+  const t=rad(-b.angle),dx=x-b.x,dy=y-b.y;
+  const u=dx*Math.cos(t)-dy*Math.sin(t),v=dx*Math.sin(t)+dy*Math.cos(t);
+  return Math.max(Math.abs(u)-b.width/2,0)**2+Math.max(Math.abs(v)-b.height/2,0)**2;
+}
+function boxDistance(a,b) {
+  if(overlap(a,b))return 0;
+  // For disjoint rectangles the closest pair includes a corner of at least one.
+  return Math.sqrt(Math.min(...corners(a).map(([x,y])=>pointBoxDistance2(x,y,b)),
+                            ...corners(b).map(([x,y])=>pointBoxDistance2(x,y,a))));
+}
 function overlap(a,b) {
   if(circular(a)&&circular(b))return (a.x-b.x)**2+(a.y-b.y)**2<((a.width+b.width)/2)**2-1e-8;
   if(circular(a)||circular(b)){
     if(circular(b))[a,b]=[b,a];
-    const t=rad(-b.angle),dx=a.x-b.x,dy=a.y-b.y;
-    const x=dx*Math.cos(t)-dy*Math.sin(t),y=dx*Math.sin(t)+dy*Math.cos(t);
-    return Math.max(Math.abs(x)-b.width/2,0)**2+Math.max(Math.abs(y)-b.height/2,0)**2<(a.width/2)**2-1e-8;
+    return pointBoxDistance2(a.x,a.y,b)<(a.width/2)**2-1e-8;
   }
   const ac=corners(a),bc=corners(b);
   for(const p of [a,b]){
@@ -137,6 +146,6 @@ function shapeCheck(data,base,cat,axis){
   const v=data.view;if(!exact(v,"px_per_mm zoom")||!num(v.px_per_mm,.5,30)||!num(v.zoom,.1,5))throw Error("不正な表示設定");
   return data;
 }
-const api={clone,round,angle,keys,circular,corners,overlap,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,shapeCheck};
+const api={clone,round,angle,keys,circular,corners,overlap,boxDistance,conflicts,bounds,counterpart,sync,move,rotate,stretch,distribute,shapeCheck};
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.DesignerModel=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

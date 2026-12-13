@@ -210,6 +210,12 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(cap.bounding_box().min.Z, h, places=5)
         self.assertAlmostEqual(cap.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
+        # A reference cap above the roof does not imply a through path for the mechanism.
+        self.assertNotIn("dpad", report)
+        self.assertIn("nominal_clearance_pass", report["status"])
+        bore = Pos(dp["x"], -dp["y"], h/2)*Cylinder(dd["opening_diameter_mm"]/2, h)
+        for part in ("upper", "fit-board"):
+            self.assertGreater(volume_intersection(bore, shapes[f"c4-left-{part}"]), 0)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):
             p = next(p for p in default_shape(ROOT/"design")["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")

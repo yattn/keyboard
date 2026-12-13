@@ -17,6 +17,14 @@ test("geometry and rotated group",()=>{
  M.stretch(ps,[a.id,b.id],1,2);assert.equal(b.y-a.y,40);
  M.distribute(ps,[a.id,b.id],"y",19.05);assert.equal(b.y-a.y,19.05);
 });
+test("board clearance measures the shortest gap, including rotated corners",()=>{
+ const a={x:0,y:0,width:2,height:2,angle:0};
+ const b={...a,x:3,width:Math.SQRT2,height:Math.SQRT2,angle:45};
+ assert.ok(Math.abs(M.boxDistance(a,b)-1)<1e-8);
+ assert.ok(Math.abs(M.boxDistance(b,a)-1)<1e-8);
+ assert.ok(Math.abs(M.boxDistance(a,{...a,x:2.6,y:2.8})-1)<1e-8);
+ assert.equal(M.boxDistance({...a,width:10},{...a,height:10}),0);
+});
 test("mirror of both selected uses active side",()=>{
  const d=M.clone(base),a=d.parts[0],b=M.counterpart(d.parts,a);
  a.x=20;b.x=4;M.sync(d.parts,[a.id,b.id],axis,a.side);assert.equal(b.x,75.25);

@@ -102,7 +102,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
   .panel > summary { padding-block: 4px; }
 }
 @media (max-width: 800px) and (min-height: 650px) {
-  body:has(input:focus, select:focus, #props:focus-within) .viewport { position: static; }
+  body:has(input:focus, select:focus, #props:focus-within, #electronics-fields:focus-within) .viewport { position: static; }
 }
 @media (max-width: 800px) and (max-height: 649px) {
   .viewport { position: static; }
@@ -240,8 +240,8 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <div class="stack" id="electronics-controls" hidden>
         <p id="assembly-note" class="hint" hidden>
           <strong>無通電の試作です。本体はまだ印刷しないでください。</strong>
-          登録CADは仮のラバー座とピン式の蓋を使用。
-          <a href="https://github.com/yattn/keyboard/blob/main/docs/dpad-trial.md">共通基板面の十字キー</a>、<a href="https://github.com/yattn/keyboard/blob/main/docs/aa-hatch-trial.md">差し込み式の電池蓋</a>、<a href="https://github.com/yattn/keyboard/blob/main/docs/aa-contact-trial.md">単3端子ゲージ</a>は別の試験片です。
+          登録CADは仮のラバー座と、<a href="https://github.com/yattn/keyboard/blob/main/docs/aa-hatch-trial.md">差し込み式の電池蓋</a>の受け・端子の支持壁を底板に一体化した単3電池ケースを含みます。組立後の保持・端子の適合・絶縁は未確認です。
+          <a href="https://github.com/yattn/keyboard/blob/main/docs/dpad-trial.md">共通基板面の十字キー</a>と<a href="https://github.com/yattn/keyboard/blob/main/docs/aa-contact-trial.md">単3端子ゲージ</a>は別の試験片です。
         </p>
         <button id="save-previous" type="button" hidden>以前の保存案をJSONで取り出す</button>
         <div id="bmp-placement" class="stack">

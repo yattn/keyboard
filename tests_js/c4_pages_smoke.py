@@ -312,6 +312,8 @@ check(!electronics.left_controller&&!$("studio-download-panel").hidden&&studio.e
 
 report = json.loads((integration/"integration-report.json").read_bytes())
 if report.get("dpad"):
+    aa = report["left"]["placement"]["integrated_aa_trial"]
+    assert aa == report["right"]["placement"]["integrated_aa_trial"]
     # The integrated candidate has its own real meshes; the editable preview
     # must still use the same position/dimensions and must not show stale CAD.
     scripts["index.html"] = """
@@ -320,6 +322,15 @@ const fixtureLinks = Array.from($("assembly-note").querySelectorAll("a"), a => a
 check(["dpad-trial.md", "aa-hatch-trial.md", "aa-contact-trial.md"].every(name =>
   fixtureLinks.some(url => url.endsWith("/docs/"+name))) && $("save-previous").hidden, "standalone tests, fresh browser");
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
+const aa = __AA__, opening = aa.opening_mm;
+check(boot.battery_pcb_notch.join() === aa.pcb_notch_mm.join() &&
+      boot.electronics_spec.battery_opening_mm.join() === opening.join(), "battery clearances match integrated CAD");
+for (const half of studio.model.halves) {
+  const [a,b,c] = half.batteryHatch;
+  const span = (p,q) => Math.hypot(p[0]-q[0],p[1]-q[1]);
+  check(Math.abs(span(a,b)-opening[0])<1e-6 && Math.abs(span(b,c)-opening[1])<1e-6,
+        "floor shows the battery opening, not the PCB notch or lid recess");
+}
 const circle = document.querySelector('[data-id="L_DPAD"] circle:nth-of-type(2)');
 check(circle && Number(circle.getAttribute("r")) === boot.dpad.cap_diameter_mm/2, "2D D-pad diameter");
 const sweep = document.querySelector('[data-id="L_DPAD"] circle');
@@ -354,7 +365,9 @@ importShape(draft);
 studio.select("3d");
 check($("status").textContent.includes("L_T0") && $("studio-warning").textContent.includes("部品の重なり"),
       "D-pad sweep conflicts with the thumb in both editors");
-""".replace("__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace("__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
+""".replace("__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace(
+    "__AA__",json.dumps(aa)).replace(
+    "__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
 
 
 chrome = shutil.which("google-chrome") or shutil.which("chromium")

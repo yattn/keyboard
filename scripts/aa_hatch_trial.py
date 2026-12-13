@@ -5,19 +5,14 @@ from pathlib import Path
 
 from build123d import Cylinder, Face, Pos, Rot, Wire, extrude
 
-from scripts.c4_integration import empty, volume_intersection
+from scripts.c4_aa import strip, supports
 from scripts.c4_latch import block
 from scripts.cad_output import fresh_output
 from scripts.layout import ROOT, number, read_yaml
-from scripts.plate import check_solid, save, settings
+from scripts.plate import check_solid, empty, save, settings, volume_intersection
 
 
-def strip(x0, x1, yz):
-    section = Wire.make_polygon([(x0, y, z) for y, z in yz], close=True)
-    return extrude(Face(section), amount=x1-x0, dir=(1, 0, 0))
-
-
-def models(design):
+def models(design, *, integrated=False):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch-test.yaml").items()}
     trial = read_yaml(design/"case.yaml")["mechanical_trial"]
     e = read_yaml(design/"electronics.yaml")["c4_placement"]
@@ -42,12 +37,13 @@ def models(design):
     back, front = left+t, right-t
     stop = hw+gap
     inner = stop+2*t+gap
-    outer = inner+beam
+    outer = front-gap
+    stem = outer-beam
     anchor = low+gap+t
     r = beam/2
     if not (fit < gap < t/2 and t <= floor and tongue+takeup+t+gap < hh
-            and -low-2*gap > hh and back+2*gap < -hw and outer+gap < front
-            and outer+r < right-gap and anchor+r < fy-button-t and 2*button > 2*t):
+            and -low-2*gap > hh and back+2*gap < -hw and r < stem-stop < beam
+            and stem < inner < outer and outer+r < right-gap and anchor+r < fy-button-t and 2*button > 2*t):
         raise ValueError("invalid AA latch dimensions")
 
     # One continuous bed face, with a fingernail recess outside the cell.
@@ -73,21 +69,35 @@ def models(design):
     body = block(back+fit, stop, low+fit, high-fit, 0, t)
     body += jaw(left+fit, back+fit, 0, tongue+takeup)
     body += block(stop, right-fit, low+fit, anchor, 0, t)
-    # Round both roots of the horizontal cantilever. The solid cover on
-    # its inner side also limits the press, outside the AA exchange path.
-    leaf = block(inner, outer, anchor, fy-button, 0, 2*t)
-    leaf += block(inner-r, outer+r, low+gap, anchor, t, 2*t)
-    for x in (inner-r, outer):
-        leaf += block(x, x+r, anchor, anchor+r, 0, 2*t) - (
-                Pos(x+r if x == outer else x, anchor+r, t)*Cylinder(r, 3*t))
+    # Keep the long plate from bowing between the jaws. The two side
+    # ribs clear the round cell without thickening the centre of the lid.
+    rib = hh-gap
+    for y in (-rib, rib-t):
+        body += block(back+fit, stop, y, y+t, t, 2*t)
+    # The supporting leaf is wider than its adjacent slot. The moving
+    # head still has a longer stroke than the shank at the shoulder.
+    leaf = block(stem, outer, anchor, fy-button, 0, 3*t)
+    leaf += block(stem-r, outer+r, low+gap, anchor, t, 3*t)
+    for x in (stem-r, outer):
+        leaf += block(x, x+r, anchor, anchor+r, 0, 3*t) - (
+                Pos(x+r if x == outer else x, anchor+r, 1.5*t)*Cylinder(r, 4*t))
     # Widening the moving jaw would bind as it yaws. Bring its bearing
     # flank closer and leave the opposite flank clear for rotation.
     head = jaw(inner, right-gap, fy-takeup, button)
-    # The upper lead-in ramp depresses the button during insertion.
+    neck = Face(Wire.make_polygon([(stem, fy-button, 0), (inner, fy-button, 0),
+                                   (inner, fy, 0)], close=True))
+    head += extrude(neck, amount=3*t)
+    # The button is pressed by hand. Only break the very tip; a full
+    # lead-in taper would erase the bearing at the back of the hook.
+    bevel = t/4
     ramp = Face(Wire.make_polygon([(x, low, z) for x, z in (
-        (right-gap, 2*t), (right-gap-t, 3*t), (right, 3*t), (right, 2*t))], close=True))
+        (right-gap, 3*t-bevel), (right-gap-bevel, 3*t), (right, 3*t), (right, 2*t))], close=True))
     head -= extrude(ramp, amount=high-low, dir=(0, 1, 0))
     s = settings(design)
+    extra = {}
+    if integrated:
+        walls, extra = supports(design, e, floor, trial, low, high)
+        frame = frame.fuse(*walls).clean()
     frame = check_solid(frame, None, s)
     lid = check_solid(body+leaf+head, None, s)
     empty(lid, frame, "closed lid collides")
@@ -96,22 +106,29 @@ def models(design):
     empty(sweep, frame, "frame obstructs AA exchange")
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
     empty(lid, dummy, "lid meets cell")
+    if lid.distance_to(dummy) < base-t-1e-6:
+        raise ValueError("ribs reduce nominal AA insulation space")
 
-    # At the limits of the closed fit, both ends must still retain the lid.
+    # Check both initial engagement and the far end of the undercut.
+    # Artificial overlap probes are not a force or fatigue calculation.
     corners = [Pos(x, y, 0) for x in (-fit, fit) for y in (-fit, fit)]
     for corner in corners:
         moved = corner*lid
         empty(moved, frame, "no clearance in closed pose")
-        for seat in (fixed, catch):
-            if volume_intersection(Pos(0, 0, -t/2)*moved, seat) < 1e-6:
-                raise ValueError("pull bypasses retaining seat")
+        for pull in (t/2, 3*t-fit):
+            for seat in (fixed, catch):
+                if volume_intersection(Pos(0, 0, -pull)*moved, seat) < 1e-6:
+                    raise ValueError("pull bypasses retaining seat")
 
     # Prescribe motion at the end of the beam, not its stress or force.
     # The head passes the corner of the receiver around 35–40% travel.
     stroke, yaw = d["trial_press_mm"], d["trial_yaw_deg"]
     cx = (inner+outer)/2
+    shank_x = stem-r
     for fraction in (.25, .35, .4, .5, .75, 1):
-        pressed = (Pos(cx-stroke*fraction, fy, 0)*Rot(Z=yaw*fraction)*Pos(-cx, -fy, 0))*head
+        press = Pos(cx-stroke*fraction, fy, 0)*Rot(Z=yaw*fraction)*Pos(-cx, -fy, 0)
+        pressed = press*head
+        shank_x = min(shank_x, (press*Pos(stem, fy-button, 0)).position.X)
         for corner in corners:
             empty(corner*pressed, frame, "release button binds")
         empty(pressed, body, "release hits travel limit early")
@@ -124,23 +141,37 @@ def models(design):
 
     # Reverse these centred samples to insert the tongue while tilted, then seat
     # the cover. The leaf sweep stays inside the outer rest edge.
-    blade = block(inner-stroke, outer, anchor, fy-button, 0, 2*t)
+    # Bound the leaf between the root fillet and its moving shoulder.
+    # Assuming the full head stroke along the entire leaf would put the
+    # root through the lid. This envelope assumes monotone bending.
+    if shank_x <= stop:
+        raise ValueError("leaf hits cover before release")
+    blade = block(shank_x, outer, anchor, fy-button, 0, 3*t)
     rigid = body+leaf+blade
     travel = t+2*gap
     path = [(a, 0, 0) for a in (0, .25, .5, 1, 1.5, 2, 2.5, 3, 4, 5)]
     path += [(5, x, 0) for x in (t/2, t, travel)]
     path += [(5, travel, z) for z in (t, 2*t, 4*t)]
+    pivot = left+t/2  # rotate about the centre of the fixed tongue
     for angle, dx, dz in path:
-        pose = Pos(left+dx, 0, t-dz)*Rot(Y=angle)*Pos(-left, 0, -t)
+        pose = Pos(pivot+dx, 0, t/2-dz)*Rot(Y=angle)*Pos(-pivot, 0, -t/2)
         for part in (rigid, pressed):
             empty(pose*part, frame, "hatch removal obstructed")
             empty(pose*part, dummy, "hatch removal meets AA")
 
-    report = {"opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
+    report = {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
               "seat_gap_mm": fit, "end_overlap_mm": [round(t-fit, 6), round(t-gap, 6)],
+              "beam_width_mm": beam, "beam_slot_mm": round(stem-stop, 6),
+              "trial_shank_gap_mm": round(shank_x-stop, 6),
+              "button_tip_min_overlap_mm": round(t-gap-bevel-fit, 6),
               "trial_press_mm": stroke, "trial_yaw_deg": yaw, "removal_poses": len(path),
               "print_verified": False, "release_force_verified": False}
-    return {"frame": frame, "lid": lid}, report
+    parts = {"frame": frame, "lid": lid}
+    if integrated:
+        # The final bottom hardware must not enter the volume the latch
+        # used in this trial, including its press and fingernail access.
+        parts["service"] = block(left, right+3*t, low, high, 0, 3*t+gap) - frame
+    return parts, report
 
 
 def main():

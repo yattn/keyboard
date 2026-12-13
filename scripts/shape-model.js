@@ -296,6 +296,8 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   let outlines=exact,innerOutlines,pcbOutlines,caseProfile;
   if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
+    const switches=candidate.parts.filter(designer.keys).map(k=>
+      k.side==="right"?k:{...k,x:axis-k.x,angle:-k.angle});
     const points=footprints(candidate.parts.filter(p=>p.side==="right")).concat(footprints(candidate.parts.filter(p=>p.side==="left")).map(([x,y])=>[axis-x,y]));
     const footprintHull=hull(points);
     const inset=n=>roundOffset(footprintHull,dims.margin-n);
@@ -320,9 +322,8 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       caseProfile=profile;
       pcb=manual.pcb??pcbRequired;
       const sharp=roundOffset(profile,wall);
-      const width=boot.pcb_switch_support;
-      const switchPoints=candidate.parts.filter(designer.keys).flatMap(p=>
-        designer.corners({...p,width,height:width}).map(([x,y])=>[p.side==="right"?x:axis-x,y]));
+      const width=boot.fit_board_switch_clearance+2*boot.min_web;
+      const switchPoints=switches.flatMap(p=>designer.corners({...p,width,height:width}));
       const supports=points=>[...switchPoints,...pcbRegions.flat()].every(p=>inside(p,points));
       const clears=(points,wallPoints)=>points.every(p=>wallPoints.every((a,i)=>{
         const v=sub(wallPoints[(i+1)%wallPoints.length],a);
@@ -358,15 +359,13 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         warnings.push("電池・マイコンの収容領域が許容外");
       right=designed;inner=profile;
     }
-    // Match the nominal MX body check for the AA notch.
-    const [bw,bl]=e.battery_opening_mm;
-    for(const side of ["left","right"]){
-      const p=electronics.battery,angle=side==="left"?-p.angle:p.angle;
-      const notch={x:side==="left"?axis-p.x:p.x,y:p.y,angle,width:bw,height:bl};
-      if(candidate.parts.some(k=>k.side===side&&designer.keys(k)&&designer.overlap(notch,{...k,width:e.mx_body_width_mm,height:e.mx_body_width_mm}))){
-        warnings.push("電池用PCB切り欠きがMXスイッチと干渉");break;
-      }
-    }
+    // The printed fit board has larger openings than the MX bodies.
+    const [width,height]=boot.battery_pcb_notch,notch={...electronics.battery,width,height};
+    const body=e.mx_body_width_mm,fit=boot.fit_board_switch_clearance;
+    if(switches.some(k=>designer.overlap(notch,{...k,width:body,height:body})))
+      warnings.push("電池用PCB切り欠きがMXスイッチと干渉");
+    else if(switches.some(k=>designer.boxDistance(notch,{...k,width:fit,height:fit})<boot.min_web-1e-6))
+      warnings.push(`電池用PCB切り欠きと仮基板のスイッチ穴の間に${boot.min_web}mmの肉厚が必要`);
     // A rejected draft must still depict the geometry the user entered.
     if(manual.case){inner=manual.case;right=roundOffset(inner,wall);}
     if(manual.pcb)pcb=manual.pcb;
@@ -390,10 +389,10 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   for(const h of model.halves){
     h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side];
     if(e&&electronics){
-      const p=electronics.battery,[width,height]=e.battery_hatch_mm;
-      const recess=2*(boot.battery_lid_recess??0);
+      // Match the through opening in ref-hatch, not the larger external lid recess.
+      const p=electronics.battery,[width,height]=e.battery_opening_mm;
       const pose=h.side==="right"?p:{...p,x:boot.mirror_axis-p.x,angle:-p.angle};
-      const corners=designer.corners({...pose,width:width+recess,height:height+recess});
+      const corners=designer.corners({...pose,width,height});
       if(corners.every(p=>inside(p,h.outline)))h.batteryHatch=corners;
     }
   }

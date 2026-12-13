@@ -10,12 +10,12 @@
 
 | 成果物 | 用途 |
 |---|---|
-| c4-integration-cad | 十字キーを組み込んだ無通電の組立候補とB2試験片。本体印刷用ではない |
+| c4-integration-cad | 十字キーと底板一体の単3電池ケースを組み込んだ無通電の組立候補とB2試験片。本体印刷用ではない |
 | c4-editors | 同じ組立候補を登録した設計エディター（2D・3D・生成CAD） |
 | prototype-cad | MX固定、十字キー（`dpad-trial/`）、共通PCB面（`dpad-common-0p0/`）、電池蓋（`aa-hatch-trial/`）、単3端子（`aa-contact-trial/`）の単体試験片 |
 | orbit-support-cad | 球支持・センサー保持部の試験片 |
 
-[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キー単体試験](docs/dpad-trial.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [電池蓋単体試験](docs/aa-hatch-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
+[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キー単体試験](docs/dpad-trial.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [電池蓋の着脱](docs/aa-hatch-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
 
 ## ローカル開発
 

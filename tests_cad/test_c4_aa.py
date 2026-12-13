@@ -1,0 +1,89 @@
+import unittest
+from math import sqrt
+
+from build123d import Cylinder, Plane, Pos, Rot
+
+from scripts.aa_hatch_trial import models
+from scripts.c4_aa import install, placed
+from scripts.c4_latch import block, removal_poses
+from scripts.candidate import default_shape
+from scripts.layout import ROOT, read_yaml
+from scripts.plate import empty, volume_intersection
+
+
+class IntegratedAATests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        design = ROOT/"design"
+        cls.parts, cls.report = models(design, integrated=True)
+        cls.e = read_yaml(design/"electronics.yaml")["c4_placement"]
+        cls.c = read_yaml(design/"aa-contact-test.yaml")
+        cls.floor = read_yaml(design/"orbit40-test.yaml")["sensor_case_floor_mm"]
+        cls.h = default_shape(design)["dimensions"]["height"]
+        cls.pcb_top = cls.h-cls.e["pcb_top_below_plate_mm"]
+        cls.pcb_bottom = cls.pcb_top-cls.e["pcb_thickness_mm"]
+
+    def test_lid_clearance_and_open_rear_channels(self):
+        frame, lid = self.parts["frame"], self.parts["lid"]
+        r = self.report
+        self.assertFalse(r["terminal_fit_verified"] or r["insulation_verified"])
+        self.assertEqual(r["opening_mm"], self.e["battery_opening_mm"])
+        self.assertGreater(r["pcb_notch_mm"][0], self.c["inside_mm"]+2*self.c["panel_mm"])
+        a, slot = self.c["inside_mm"]/2, self.c["guide_mm"]/2
+        b = a+self.c["panel_mm"]
+        end = self.e["battery_hatch_mm"][0]/2
+        bridge = r["terminal_bridge_z_mm"]
+        for sign, kind in ((-1, "spring"), (1, "button")):
+            top = r["terminal_seat_z_mm"][kind]
+            low = top-self.c[kind+"_depth_mm"]
+            self.assertGreaterEqual(low-lid.bounding_box().max.Z+1e-6,
+                                    self.e["battery_insulation_space_mm"])
+            wall = block(*sorted((sign*a, sign*b)), -slot, slot, bridge, top)
+            rear = block(*sorted((sign*b, sign*end)), -slot, slot, low, self.h)
+            self.assertAlmostEqual(volume_intersection(frame, wall), wall.volume)
+            self.assertAlmostEqual(volume_intersection(frame, rear), 0)
+        # Only two short, anchored bridges beyond 45 degrees, one per end.
+        roofs = [f for f in frame.faces() if f.normal_at().Z < -1/sqrt(2)-1e-6
+                 and f.bounding_box().min.Z > 1e-6]
+        self.assertEqual(len(roofs), 2)
+        for roof in roofs:
+            self.assertAlmostEqual(roof.area, 2*slot*self.c["panel_mm"])
+            self.assertAlmostEqual(roof.bounding_box().min.Z, bridge)
+
+    def test_mirrored_bottom_and_board_release(self):
+        # Local section in the battery coordinates used on the right and left.
+        # The full generation also checks the actual outline, USB and supports.
+        length, diameter = self.e["battery_cell_mm"]
+        width, height = self.e["battery_opening_mm"]
+        outside = block(-20, 20, -41, 41, 0, self.h)
+        floor = block(-20, 20, -41, 41, 0, self.floor)
+        axis = self.floor+self.e["battery_insulation_space_mm"]+diameter/2
+        dummy = Pos(0,0,axis)*Rot(X=90)*Cylinder(diameter/2,length)
+        sweep = block(-height/2, height/2, -width/2, width/2, -diameter, axis+diameter/2)
+        pcb = block(-20, 20, -41, 41, self.pcb_bottom, self.pcb_top)
+        nw, nh = self.report["pcb_notch_mm"]
+        relieved = pcb-block(-nh/2, nh/2, -nw/2, nw/2, 0, self.h)
+        # The separate sensor model shares base material with the floor;
+        # its base isn't a collision unless it touches an actual AA feature.
+        common_base = block(12, 15, 0, 5, 0, self.floor)
+        obstruction = block(-1, 1, 27.1, 28.5, self.pcb_bottom, self.pcb_top)
+        for side, sign in (("right", 1), ("left", -1)):
+            pose = Rot(Z=-90*sign)
+            with self.assertRaisesRegex(ValueError, "AA tray meets"):
+                install(self.parts, self.report, side, pose, self.floor,
+                        outside, floor, dummy, sweep, [obstruction])
+            bottom, lid, _ = install(self.parts, self.report, side, pose, self.floor,
+                                     outside, floor, dummy, sweep, [common_base, relieved])
+            self.assertTrue(bottom.is_manifold and bottom.is_valid and len(bottom.solids()) == 1)
+            self.assertAlmostEqual(volume_intersection(lid, dummy), 0)
+            self.assertAlmostEqual(volume_intersection(lid, bottom), 0)
+            clear = placed(self.parts["service"], side, pose)
+            empty(clear, bottom, "installed hatch travel blocked")
+            self.assertGreater(volume_intersection(pcb-sweep, bottom), 0)
+            for move, _ in removal_poses({"pivot":-20*sign, "sign":sign, "z":self.floor}):
+                empty(move*bottom, relieved, "end walls bind in the board notch")
+            if side == "right":
+                mirrored = bottom.mirror(Plane.YZ)
+            else:
+                self.assertAlmostEqual(mirrored.volume, bottom.volume)
+                self.assertAlmostEqual(volume_intersection(mirrored, bottom), bottom.volume)

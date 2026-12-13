@@ -92,15 +92,20 @@ try {
  fire("pointerdown",71,start.x,start.y,target);fire("pointermove",71,end.x,end.y);fire("pointerup",71,end.x,end.y);
  check(Math.abs(M.angle(electronics.battery.angle-battery.angle)-90)<.1&&electronics.battery.x===battery.x&&electronics.battery.y===battery.y,"2D touch turns without translating");
  $("undo").click();check(JSON.stringify(electronics.battery)===JSON.stringify(battery),"touch rotation undo");
+ function focusButton(button){
+   button.scrollIntoView({block:"center"});
+   const box=button.getBoundingClientRect();
+   button.focus({preventScroll:true});
+   check(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)===button,
+         "preview covers "+button.id+" after editing");
+ }
+ document.querySelector('[data-electronics-field="y"]').focus();
+ focusButton($("electronics-reset"));
  $("electronics-visible").click();$("fitLeft").click();tap("L_DPAD");
  const angleInput=document.querySelector('[data-prop="angle"]'), apply=$("applyProps");
  angleInput.focus();angleInput.value="15";angleInput.dispatchEvent(new Event("input"));
- apply.scrollIntoView({block:"center"});
- const box=apply.getBoundingClientRect();
- apply.focus({preventScroll:true});
- const hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
- check(hit===apply,"preview covers apply after editing angle");
- hit.click();check(part("L_DPAD").angle===15,"apply D-pad angle");
+ focusButton(apply);
+ apply.click();check(part("L_DPAD").angle===15,"apply D-pad angle");
  const trial=$("left-bmp-preview");
  trial.scrollIntoView({block:"center"});trial.click();
  const frame=canvas.getBoundingClientRect();

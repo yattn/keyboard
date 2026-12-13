@@ -14,6 +14,8 @@ from scripts.candidate import default_shape, dimension_spec, electronics_placeme
 from scripts.layout import ROOT, dpad_projection, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import coupon, fasten, removal_poses
+from scripts.aa_hatch_trial import models as aa_models
+from scripts.c4_aa import install as install_aa, placed as place_aa
 from scripts.c4_seats import board_seats
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
@@ -138,7 +140,7 @@ def battery_bay(pose, e, trial, web, floor, outside, bottom, battery, obstacles)
 
 
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-                bottom, deck, wall_shape, cavity, outside, web, trial, sphere=None, unit=None):
+                bottom, deck, wall_shape, cavity, outside, web, trial, sphere=None, unit=None, aa=None):
     """Check component envelopes and cut access openings."""
     def placement(kind):
         x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
@@ -218,8 +220,14 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
     check_usb_exit(outside, bmp_pose, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
-    revised, lid, removal, hatch, bay = battery_bay(battery_pose, e, trial, web, floor,
-            outside, bottom-access, battery, [*controller, *sockets, *mx, pcb])
+    if aa:
+        revised, lid, bay = install_aa(*aa, side, battery_pose, floor, outside,
+                                      bottom-access, battery, removal,
+                                      [wall_shape, *controller, *obstacles])
+        hatch = battery_pose*box_at(0, 0, *e["battery_opening_mm"], 0, floor)
+    else:
+        revised, lid, removal, hatch, bay = battery_bay(battery_pose, e, trial, web, floor,
+                outside, bottom-access, battery, [*controller, *sockets, *mx, pcb])
     references = {"pcb": pcb, "battery": battery,
                   "bmp": Compound(children=[board, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
@@ -392,7 +400,10 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
             raise ValueError("PCB keepout does not cover the ball or sensor")
 
     result = {}
-    report = {"status": "non-electrical mechanical fit trial; not release-ready",
+    status = "non-electrical mechanical fit trial; not release-ready"
+    if not dpad:
+        status += "; D-pad position marker only; nominal_clearance_pass excludes D-pad motion and service paths"
+    report = {"status": status,
               "case_height_mm": h, "floor_mm": floor, "nominal_wall_mm": wall,
               "plate_mm": s.thickness, "ball_center_z_mm": g["ball_center_z"],
               "sensor_tilt_deg": orbit["sensor_tilt_deg"],
@@ -413,6 +424,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
                              "printability and physical tests",
                              "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"
                              if dpad else "D-pad retention, contacts and PCB integration"]}
+    aa = aa_models(design, integrated=True) if dpad else None
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
@@ -440,7 +452,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         p = e["battery"]
         bx, angle = (p["x"], p["angle"]) if side == "right" else (axis-p["x"], -p["angle"])
         pose = Pos(bx, -p["y"], 0)*Rot(Z=-angle)
-        hw, hl = e["battery_opening_mm"]
+        hw, hl = aa[1]["pcb_notch_mm"] if aa else e["battery_opening_mm"]
         notch = pose*box_at(0, 0, hw, hl, pcb_bottom-1, pcb_top+1)
         for key in keys:
             empty(notch, switch_box(key, e["mx_body_width_mm"], pcb_bottom, pcb_top), "battery opening meets MX envelope")
@@ -494,7 +506,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         lower, deck, references, removal, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             lower, deck, wall_shape, cavity, outside, s.web, trial, sphere if side == "right" else None,
-            unit if side == "right" else None)
+            unit if side == "right" else None, aa)
         board = fit_board(references["pcb"], keys, references["top-pins"], notch, trial, pcb_bottom, pcb_top, s)
         lower, board = trial_controls(side, axis, trial, lower, deck, board, references, outside, cavity,
                                       floor, pcb_bottom, pcb_top, s, sphere if side == "right" else None,
@@ -533,6 +545,10 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
+        if aa:
+            service = place_aa(aa[0]["service"], side, pose)
+            empty(service, bottom, "bottom obstructs AA hatch release")
+            empty(service, upper, "upper shell obstructs AA hatch release")
         moving = ("pcb","bmp","sockets","power-switch","top-pins")
         departure = {key: references[key] for key in moving}
         if side == "right":

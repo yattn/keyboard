@@ -79,6 +79,13 @@ class Part:
             number(getattr(self, field), f"{self.id}.{field}", field in ("width", "height"))
 
 
+def aa_pcb_notch(e, trial, panel):
+    """Allow for the terminal end walls and lateral play of the integrated AA bottom."""
+    gap = trial["pcb_edge_clearance_mm"]
+    return [e["battery_hatch_mm"][0] + 2*gap,
+            e["battery_opening_mm"][1] + 2*(panel + gap)]
+
+
 def power_switch_support(case, margin=0):
     """K3 locator webs and terminal lands, in right-side design coordinates."""
     t = case["mechanical_trial"]
