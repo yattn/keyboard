@@ -151,7 +151,7 @@ function createStudioView(boot, edit) {
     for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
     if(model.dpad)rows.push("十字キー：配置確認用（保持機構・接点・PCB未統合）");
-    if(draft.electronics?.left_controller)warnings.push("左BMP独立配置は検討用です。電池側の初期案は現行の電池蓋の受け・底板フックと干渉します。製造CADには未対応です");
+    if(draft.electronics?.left_controller)warnings.push("BMPの個別配置は検討用です。電池側の初期案は現行の電池蓋の受け・底板フックと干渉します。製造CADには未対応です");
     if(model.ball){
       rows.push("球の露出: "+mm(model.exposure),"球底とケース底の差: "+mm(model.ballBottom),
         "球頂とキートップの差: "+mm(model.ballAboveKeys));
@@ -224,7 +224,7 @@ function createStudioView(boot, edit) {
     if (mode === "cad" && !cadMatches) {
       canvas.hidden = true;
       $("studio-guides").hidden = true;
-      status.textContent = draft.electronics?.left_controller ? "左BMP独立配置は2D・3Dでの検討用です。生成CADには未対応です。" :
+      status.textContent = draft.electronics?.left_controller ? "BMPの個別配置は2D・3Dでの検討用です。生成CADには未対応です。" :
         "編集中の設計に一致する生成CADがありません。JSONを保存し、Actionsで再生成してください。";
       return;
     }
