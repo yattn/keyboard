@@ -1,0 +1,20 @@
+manifest:
+  projects:
+    - name: zmk
+      url: https://github.com/zmkfirmware/zmk
+      revision: edf5c0814fd3ea202e43aad2d68fd32e882a518c
+      import: app/west.yml
+    - name: zmk-component-bmp-boost
+      url: https://github.com/sekigon-gonnoc/zmk-component-bmp-boost
+      revision: 7dc3f9e4d344db0d1916170ac1a87a937dd717d9
+    - name: zmk-driver-paw3222
+      url: https://github.com/sekigon-gonnoc/zmk-driver-paw3222
+      revision: 0e1835c57f88d215ce401b6d0901f361629621fc
+    - name: zmk-feature-non-lipo-battery-management
+      url: https://github.com/sekigon-gonnoc/zmk-feature-non-lipo-battery-management
+      revision: 43fa56fb7d1e065393e926b6caa0ea02cb86eca7
+    - name: zmk-feature-cdc-acm-bootloader-trigger
+      url: https://github.com/sekigon-gonnoc/zmk-feature-cdc-acm-bootloader-trigger
+      revision: 3fc210f840433bb9204a510f3a2c78b4fa11482f
+  self:
+    path: config
