@@ -32,6 +32,7 @@ contact_radius_mm: 8.8  # 写真等からの推定。接点実測値ではない
 common_bearing_diameter_mm: 4.0
 common_foot_opening_mm: 8.0
 common_tip_flat_mm: 2.0  # 球面先端を平らにし、点で押さない
+common_foot_extension_mm: 0.2  # 共通面0p0版の上下遊びに対する採用補正（2026-12-14）
 
 # 天板・台・案内。35 は現物を合わせたゲージの呼び寸法。
 gauge_diameter_mm: 35
