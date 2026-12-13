@@ -18,7 +18,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
       - name: Build development image
@@ -65,6 +65,8 @@ jobs:
           test -s generated/orbit-support/orbit40-integrated.step
           sh scripts/run-container.sh python -m scripts.dpad_trial
           sh scripts/run-container.sh python -m scripts.aa_hatch_trial
+          sh scripts/run-container.sh python -m scripts.aa_contact_trial
+          sh scripts/run-container.sh python -m scripts.dpad_common
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
@@ -73,6 +75,9 @@ jobs:
               "dpad-trial/dpad-upper", "dpad-trial/dpad-base", "dpad-trial/dpad-cap",
               "dpad-trial/dpad-face", "dpad-trial/dpad-actuator",
               "aa-hatch-trial/aa-hatch-frame", "aa-hatch-trial/aa-hatch-lid",
+              "aa-contact-trial/aa-contact-frame", "aa-contact-trial/aa-contact-dummy",
+              "dpad-common-0p0/dpad-common-upper", "dpad-common-0p0/dpad-common-cap-lift-0p0mm",
+              "dpad-common-0p0/dpad-face", "dpad-common-0p0/dpad-base",
           ):
               check(root/f"{stem}.stl")
               assert (root/f"{stem}.step").stat().st_size
