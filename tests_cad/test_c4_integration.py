@@ -1,11 +1,11 @@
 import unittest
-from math import sin, cos, radians, hypot, pi
+from math import cos, radians, hypot, pi
 
 from build123d import Box, Cylinder, Plane, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
 from scripts.enclosure import detent, cup_and_sensor
-from scripts.c4_latch import FLOOR_DROP, block, coupon, tools as latch_tools
+from scripts.c4_latch import block, coupon, tools as latch_tools
 from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import settings
@@ -177,18 +177,24 @@ class C4IntegrationTests(unittest.TestCase):
         body, lens = (blank & tool for tool in channels[:2])
         gap = trial["bottom_wall_gap_mm"]
         tilt = radians(orbit["sensor_tilt_deg"])
-        bottom = shapes["c4-right-bottom"]
-        self.assertAlmostEqual(volume_intersection(Pos(0,0,-FLOOR_DROP)*bottom,deck),0)
-        self.assertGreater(volume_intersection(Pos(0,0,-FLOOR_DROP-.01)*bottom,deck),.001)
-        for dx,dz in ((-gap,0),(0,0),(gap,0),(-gap,-FLOOR_DROP),(0,-FLOOR_DROP),(gap,-FLOOR_DROP)):
-            floor = Pos(dx,0,dz)*bottom
-            travel = gap-dx*cos(tilt)-dz*sin(tilt)
+        for dx in (-gap,0,gap):
+            floor = Pos(dx,0,0)*shapes["c4-right-bottom"]
+            travel = gap-dx*cos(tilt)
             for shift in (0,travel):
                 place = pose*Pos(0,-shift,0)
                 for item in (body,lens,beam):
                     self.assertAlmostEqual(volume_intersection(place*item,deck),0)
                 self.assertAlmostEqual(volume_intersection(place*body,floor),0)
             self.assertGreater(volume_intersection(pose*Pos(0,-travel-.1,0)*body,floor),.001)
+        # A slightly tilted floor can still be latched with the module
+        # farther down the guide than predicted by lateral play alone.
+        tilted = Pos(-.2,0,-.01)*Rot(X=.25)*shapes["c4-right-bottom"]
+        slide = pose*Pos(0,-.65,0)
+        self.assertAlmostEqual(volume_intersection(tilted,deck),0)
+        for item in (body,lens):
+            self.assertAlmostEqual(volume_intersection(slide*item,tilted),0)
+        for shift in (.65, optical.min.Y-blank.bounding_box().min.Y):
+            self.assertAlmostEqual(volume_intersection(pose*Pos(0,-shift,0)*beam,deck),0)
         self.assertGreater(volume_intersection(pose*Pos(0,.1,0)*lens,deck),.001)
         self.assertGreaterEqual(cup["bowl_minimum_nominal_wall_mm"], case["prototype_plate"]["min_web_mm"]-1e-6)
         self.assertGreaterEqual(cup["bowl_minimum_floor_mm"], case["prototype_plate"]["min_web_mm"])

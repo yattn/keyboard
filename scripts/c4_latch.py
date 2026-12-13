@@ -5,9 +5,8 @@ from build123d import Box, Cylinder, Face, Plane, Pos, Rot, Wire, extrude
 HEAD_WIDTH = 6.0
 BEAM_LENGTH = 20.0
 RELEASE_PUSH, RELEASE_TRAVEL = .85, 1.0
-HOOK_Z, FLOOR_DROP = 2.0, .25  # catch shoulder and play down to the pocket ledge
 PROFILE = ((.4, 0), (1.6, 0), (1.6, 3.4), (.4, 3.4),
-           (-.5, 2.5), (-.5, HOOK_Z), (.4, HOOK_Z))
+           (-.5, 2.5), (-.5, 2.0), (.4, 2.0))
 
 
 def block(x0, x1, y0, y1, z0, z1):
@@ -25,7 +24,7 @@ def tools(x0, x1, floor, wall, trial):
         foot = block(*sorted((x+sign*(wall+.4),x+sign*(wall+1.6))),
                      y-HEAD_WIDTH/2,y+HEAD_WIDTH/2,floor-.1,floor+.2)
         pocket = block(*sorted((x+sign*(wall-pocket_depth),x+sign*(wall+.2))),
-                       y-half,y+half,floor+HOOK_Z-FLOOR_DROP,floor+3.65)
+                       y-half,y+half,floor+1.75,floor+3.65)
         return head+foot,pocket
 
     hook, hook_pocket = features(x0,hook_y,1)

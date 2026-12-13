@@ -3,7 +3,6 @@ from math import cos, hypot, radians, sin, sqrt
 
 from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
 
-from scripts.c4_latch import FLOOR_DROP
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
 
@@ -111,10 +110,10 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
     thick = orbit["sensor_holder_depth_mm"]
     # Sweep the complete 5 × aperture beam from lens to sphere; corners require
     # more travel than the optical centre because the target is spherical.
-    # The bowl has no XY play. The sensor can still slide down to the stop;
-    # open the beam for its full travel, projecting lateral and axial floor play onto the guide.
+    # The stop moves with the floor. Clear the beam to the guide's open
+    # lower end rather than relying on a perfectly level, fully seated floor.
     tilt = radians(orbit["sensor_tilt_deg"])
-    travel = floor_gap*(1+cos(tilt)) + FLOOR_DROP*sin(tilt)
+    travel = half-aperture/2
     ray_width = channels[2].bounding_box().size.X
     ray_length = orbit["sensor_roof_gap_mm"] + radius-sqrt(radius**2-(ray_width/2)**2-(aperture/2+travel)**2) + web
     ray_lo = channels[2].bounding_box().min.Z
@@ -153,7 +152,7 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
     for x,y in seats(g):
         empty(unit, Pos(x,y,g["contact_z"])*Sphere(g["bearing"]), "printed cup obstructs bearing")
     return unit, cover_tools, service, stop, {
-        "sensor_max_slide_mm": travel,
+        "optical_slide_clearance_mm": travel,
         "circular_top_radius_mm": lid_radius, "bowl_inner_radius_mm": inner_r,
         "bowl_minimum_nominal_wall_mm": round((rim_radius+m*dz)/sqrt(1+m*m)-inner_r,6),
         "bowl_minimum_floor_mm": round(zc-inner_r,6), "rim_outer_radius_mm": rim_radius,
