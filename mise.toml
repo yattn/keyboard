@@ -70,3 +70,13 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."cad:aa-hatch-trial"]
 description = "単3電池蓋の無通電嵌合試験片を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.aa_hatch_trial"
+
+
+[tasks."cad:aa-contact"]
+description = "単3端子の取付と交換経路を確認する無通電ゲージを生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.aa_contact_trial"
+
+
+[tasks."cad:dpad-common"]
+description = "MXと共通のPCB面で十字キーを試す無通電治具を生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.dpad_common"
