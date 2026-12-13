@@ -12,7 +12,7 @@
 |---|---|
 | c4-integration-cad | 筐体・プレート・電池蓋・部品位置確認板のSTL/STEP |
 | c4-editors | エディターとCADビューアー |
-| prototype-cad | MX固定試験片と配列試作プレート |
+| prototype-cad | MX固定試験片と十字キー試験片 |
 | orbit-support-cad | 球支持・センサー保持部の試験片 |
 
 [筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)

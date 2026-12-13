@@ -1,7 +1,15 @@
 """Publish only complete, newly generated CAD directories."""
 from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+
+def design_hashes(design):
+    """Bind the CAD and editor to the same shared design inputs."""
+    return {name: sha256((design/name).read_bytes()).hexdigest() for name in (
+        "case.yaml", "catalog.yaml", "dpad-test.yaml", "electronics.yaml",
+        "orbit40-test.yaml", "keyboard-shape.json", "shape-bounds.json")}
 
 
 @contextmanager

@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: layout-check-${{ github.ref }}
+  group: layout-check-${{ inputs.shape != '' && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
   check:
@@ -51,10 +51,11 @@ jobs:
       - name: Generate CAD
         run: |
           export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
-          sh scripts/run-container.sh python -m scripts.plate coupon
-          sh scripts/run-container.sh python -m scripts.plate plate
-          test -s generated/cad/prototype-left.stl && test -s generated/cad/prototype-right.stl
-          test -s generated/cad/prototype-left.step && test -s generated/cad/prototype-right.step
+          sh scripts/run-container.sh python -m scripts.plate
+          for stl in generated/cad/mx-*.stl; do
+            test -s "$stl"
+            test -s "${stl%.stl}.step"
+          done
           sh scripts/run-container.sh python -m scripts.orbit_sensor
           for diameter in 3p10 3p20 3p30; do
             test -s "generated/orbit-support/seat-${diameter}mm.stl"
@@ -148,7 +149,7 @@ jobs:
           test -s generated/edited-c4/c4-clearance-assembly.step
           python3 tests_cad/check_c4_stls.py generated/edited-c4
           sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --output generated/edited-pages
-          python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4
+          python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4 generated/pages
       - name: Upload editor and CAD preview
         uses: actions/upload-artifact@v4
         with:

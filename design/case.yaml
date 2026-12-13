@@ -8,10 +8,7 @@ prototype_plate:
   thickness_mm: 1.5
   switch_cutout_mm: 14.0  # テスト片の初回評価に基づく暫定値
   coupon_cutouts_mm: [14.0, 14.2, 14.4]
-  edge_margin_mm: 3
   min_web_mm: 1
-  marker_width_mm: 1
-  marker_depth_mm: 0.3
 
 # 機構試作寸法。
 mechanical_trial:

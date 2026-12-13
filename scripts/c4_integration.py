@@ -12,7 +12,7 @@ from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wir
 from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank, dpad_cap
 from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
-from scripts.cad_output import fresh_output
+from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import coupon, fasten, removal_poses
 from scripts.c4_seats import board_seats, cup_seats
 from scripts.case_outline import case_plan, mirror
@@ -607,6 +607,7 @@ def generate(data, output):
 
 
 def _generate(data, output):
+    inputs = design_hashes(ROOT/"design")
     data = normalize_shape(data, ROOT/"design")
     shapes, report = models(include_references=True, shape=data)
     left = shapes["c4-left-upper"].bounding_box()
@@ -632,6 +633,7 @@ def _generate(data, output):
     (output/"keyboard-shape.json").write_text(
         json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     # Bind the input and every CAD file to this run, before publishing anything.
+    report["design_sha256"] = inputs
     report["asset_sha256"] = {}
     for path in sorted(output.iterdir()):
         with path.open("rb") as stream:

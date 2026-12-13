@@ -206,7 +206,7 @@ function createStudioView(boot, edit) {
     const sectionInput=$("studio-section");
     if(showBoxes||!visibleLayer("ref-ball")||!model.ball)sectionInput.checked=false;
     sectionInput.disabled=showBoxes||!visibleLayer("ref-ball")||!model.ball;
-    $("studio-download-panel").hidden=!cadMatches;
+    $("studio-download-panel").hidden=!cadMatches||cadError;
     updateMetrics(draft,boxes);
     if (mode === "2d") return;
 
