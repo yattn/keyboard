@@ -1,8 +1,9 @@
 """Printed closures and the cup for the split enclosure. Dimensions are nominal, in mm."""
-from math import hypot, radians, sin, sqrt
+from math import cos, hypot, radians, sin, sqrt
 
-from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Vertex, Wire, extrude
+from build123d import Axis, Box, Compound, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
 
+from scripts.c4_latch import FLOOR_DROP
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
 
@@ -80,8 +81,8 @@ def detent(trial, web):
     return pin, body-guide-pocket, outer_r, socket_height, engagement
 
 
-def cup_and_sensor(orbit, g, unit, deck_z, height, web, empty):
-    """Self-supporting flared outside, spherical cleanable inside, one buried optical port."""
+def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
+    """Integral flared rim, spherical cleanable inside, one buried optical port."""
     radius, zc = g["radius"], g["ball_center_z"]
     gap = orbit["sphere_clearance_at_rim_mm"]
     lid_radius = radius + orbit["ball_opening_radial_clearance_mm"]
@@ -92,7 +93,7 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, empty):
     if not 0 < dz < required_r or rim_radius**2+dz**2 < required_r**2:
         raise ValueError("cup rim cannot enclose the ball with its minimum wall")
     # The cone is tangent to the clearance sphere plus one web; limit the
-    # outward expansion to 1:1 for a bottom-down FDM print.
+    # outward expansion to 1:1. The integrated shell prints roof down.
     m = min(1.0, (rim_radius*dz + required_r*sqrt(rim_radius**2+dz**2-required_r**2))
             / (required_r**2-dz**2))
     r0 = rim_radius - m*deck_z
@@ -110,43 +111,39 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, empty):
     thick = orbit["sensor_holder_depth_mm"]
     # Sweep the complete 5 × aperture beam from lens to sphere; corners require
     # more travel than the optical centre because the target is spherical.
+    # The bowl has no XY play. The sensor can still slide down to the stop;
+    # open the beam for its full travel, projecting lateral and axial floor play onto the guide.
+    tilt = radians(orbit["sensor_tilt_deg"])
+    travel = floor_gap*(1+cos(tilt)) + FLOOR_DROP*sin(tilt)
     ray_width = channels[2].bounding_box().size.X
-    ray_length = orbit["sensor_roof_gap_mm"] + radius-sqrt(radius**2-(ray_width/2)**2-(aperture/2)**2) + web
+    ray_length = orbit["sensor_roof_gap_mm"] + radius-sqrt(radius**2-(ray_width/2)**2-(aperture/2+travel)**2) + web
     ray_lo = channels[2].bounding_box().min.Z
-    ray = pose * Pos(0,0,(ray_lo+thick+ray_length)/2)*Box(ray_width, aperture, thick+ray_length-ray_lo)
+    ray = pose * Pos(0,-travel/2,(ray_lo+thick+ray_length)/2)*Box(ray_width, aperture+travel, thick+ray_length-ray_lo)
     ray = ray - Pos(0,0,zc)*Sphere(radius)
     pocket = [(pose * (blank & tool)) for tool in channels[:2]]
-    # Slide out toward the high/outboard end with the plate/fit-board removed.
+    # A land on the floor meets the module shoulder, not the lens. Its top
+    # corner lies one assembly gap below the low end along the slide axis.
+    module, lens = (tool.bounding_box() for tool in pocket)
+    floor = orbit["sensor_case_floor_mm"]
+    top = lens.min.Z - (1.5*web*cos(tilt)+floor_gap)/sin(tilt)
+    if top < floor+web:
+        raise ValueError("sensor stop too low")
+    stop = Pos(module.min.X+web,(module.max.Y+lens.max.Y)/2,(top+floor-.1)/2)*Box(
+        web, 2*web, top-floor+.1)
+    # With the rim fused to the roof only the lower end opens for service.
+    # Sweep the seated cross-sections until both clear the case bottom.
     service = []
+    zspan = (height + web) / sin(tilt)
     for tool in channels[:2]:
         local = (blank & tool).bounding_box()
-        zspan = (height + web) / sin(radians(orbit["sensor_tilt_deg"]))
-        service.append(pose * Pos((local.min.X+local.max.X)/2, zspan/2,
+        service.append(pose * Pos((local.min.X+local.max.X)/2, -zspan/2,
                                    (local.min.Z+local.max.Z)/2)
                        * Box(local.size.X, 2*half+zspan, local.size.Z))
-    # Only the installed module and optical beam need clearance in the *closed*
-    # deck. Keeping the lid off for service avoids an extra hole in its face.
     mask = Pos(0,0,deck_z+50)*Box(150,150,100)
-    unit = unit-mask
+    unit = (unit-mask) + shell
     for tool in [*service, ray]:
-        shell -= tool
-    # The sensor's low outboard corner would start as a floating island
-    # after the common floor is removed. Tie that edge down with one rib,
-    # ending at the slot boundary; the high-side service path stays open.
-    slot, lens = ((blank & tool).bounding_box() for tool in channels[:2])
-    x,y,z = Vertex(slot.min.X,slot.min.Y,slot.max.Z).moved(pose).center()
-    _,lens_y,_ = Vertex(lens.min.X,slot.min.Y,slot.max.Z).moved(pose).center()
-    floor = orbit["sensor_case_floor_mm"]
-    height_to_tip = z+web-floor
-    if height_to_tip <= 0 or y-lens_y <= 0:
-        raise ValueError("sensor lip cannot be rooted in the print")
-    root = Pos(x-web/2,(y+lens_y)/2,floor+height_to_tip/2)*Box(web,y-lens_y,height_to_tip)
-    for tool in pocket:
-        empty(root, tool, "sensor lip support obstructs sensor seat")
-    unit += root
-    unit = unit + shell
-    port = ray
-    cover_tools = [*pocket, port]
+        unit -= tool
+    cover_tools = [*pocket, ray]
     # Check the actual cover above the lens AND the full ray bundle near the lip.
     guard = cylinder(2*rim_radius, height-web, height) - cylinder(lid_radius, height-web-.1, height+.1)
     for tool in cover_tools:
@@ -155,7 +152,8 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, empty):
         empty(unit, tool, "printed cup obstructs sensor service or optical path")
     for x,y in seats(g):
         empty(unit, Pos(x,y,g["contact_z"])*Sphere(g["bearing"]), "printed cup obstructs bearing")
-    return unit, cover_tools, service, {
+    return unit, cover_tools, service, stop, {
+        "sensor_max_slide_mm": travel,
         "circular_top_radius_mm": lid_radius, "bowl_inner_radius_mm": inner_r,
         "bowl_minimum_nominal_wall_mm": round((rim_radius+m*dz)/sqrt(1+m*m)-inner_r,6),
         "bowl_minimum_floor_mm": round(zc-inner_r,6), "rim_outer_radius_mm": rim_radius,

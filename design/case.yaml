@@ -14,8 +14,6 @@ prototype_plate:
 mechanical_trial:
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
   pcb_stop_gap_mm: 0.2 # 仮基板上面の浮き止めとの隙間
-  cup_seat_gap_mm: 0.25 # 球受けと底板の位置決め面の公称隙間
-  cup_seat_height_mm: 0.6
   latch_pocket_y_mm: [9.5, 50] # 上面視の固定フック・解除ラッチの受け中心（右筐体の左端・右端）
   latch_pocket_width_mm: 6.6
   latch_pocket_depth_mm: 1.0 # 外周フック・ラッチの受け深さ。外面は貫通させない
@@ -32,9 +30,11 @@ mechanical_trial:
   fit_board_switch_clearance_mm: 16
   fit_board_pin_clearance_mm: 1.3
   # K3-1280S-F1: rear-facing, PCB underside; nominal body includes drawing tolerances.
-  power_switch_x_mm: 18.5
-  power_switch_body_y_mm: 1.35 # rear face, y increases toward the user
+  power_switch_x_mm: 16
+  power_switch_body_y_mm: 1.5 # rear face, y increases toward the user
   power_switch_body_mm: [9.5, 3.9, 3.7]
+  power_switch_locators_mm: [6.8, 0.9, 0.75, 0.5] # pitch, hole diameter, max pin diameter, nominal projection
+  power_switch_pad_y_mm: [1.85, 4.30] # near and far edges relative to pin centres
   power_switch_access_width_mm: 7 # fingernail access envelope
   # Right-only GT-F0501SR10-06S1101, top-side, cable toward sensor window.
   fpc_connector_xy_mm: [52, 76]

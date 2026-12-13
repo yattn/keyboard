@@ -4,7 +4,7 @@ from math import cos, sin, pi, radians, hypot
 from shapely.affinity import scale, translate
 from shapely.geometry import MultiPoint, Point, Polygon
 from shapely.geometry.polygon import orient
-from scripts.layout import corners
+from scripts.layout import corners, power_switch_support
 
 def mirror(polygon, axis):
     return orient(translate(scale(polygon, xfact=-1, yfact=1, origin=(0, 0)), axis, 0), 1)
@@ -98,8 +98,10 @@ def case_plan(parts, axis, d, e, case, manual=None):
     w, length, _ = e["bmp_board_mm"]
     controller = rectangle(e["controller"], w, -e["usb_receptacle_overhang_mm"], length, .5)
     # Reserve separated parts individually, not their shared bounding box.
-    regions = (battery, controller)
-    pcb = orient(pcb.union(controller.buffer(-pcb_gap, join_style=2)).convex_hull, 1)
+    switch = Polygon([(x,-y) for x,y in power_switch_support(case)])
+    regions = (battery, controller, switch.buffer(pcb_gap,join_style=2))
+    mounts = controller.buffer(-pcb_gap,join_style=2).union(switch)
+    pcb = orient(pcb.union(mounts).convex_hull, 1)
     required = MultiPoint([*inner.exterior.coords[:-1],
         *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull
     def polygon(key):
@@ -115,7 +117,7 @@ def case_plan(parts, axis, d, e, case, manual=None):
     # rounds only where the requested radius fits the existing envelopes.
     width = trial["fit_board_switch_clearance_mm"] + 2*case["prototype_plate"]["min_web_mm"]
     switch_region = part_hull([replace(p,width=width,height=width) for p in parts if p.kind in ("key", "thumb", "palm")],axis)
-    required_board = switch_region.union(controller.buffer(-pcb_gap,join_style=2))
+    required_board = switch_region.union(mounts)
     if "pcb" in manual:
         pcb = polygon("pcb")
         if required_board.difference(pcb).area > 1e-6:
