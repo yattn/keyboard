@@ -80,3 +80,7 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 [tasks."cad:dpad-common"]
 description = "MXと共通のPCB面で十字キーを試す無通電治具を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.dpad_common"
+
+[tasks."pcb:plan"]
+description = "PCB設計前のマトリクス接続表とZMK試験用定義を生成"
+run = "sh scripts/run-container.sh python -m scripts.pcb_plan"
