@@ -73,19 +73,26 @@ def models(design):
     body = block(back+fit, stop, low+fit, high-fit, 0, t)
     body += jaw(left+fit, back+fit, 0, tongue+takeup)
     body += block(stop, right-fit, low+fit, anchor, 0, t)
-    # Round both roots of the horizontal cantilever. The solid cover on
-    # its inner side also limits the press, outside the AA exchange path.
-    leaf = block(inner, outer, anchor, fy-button, 0, 2*t)
-    leaf += block(inner-r, outer+r, low+gap, anchor, t, 2*t)
+    # Keep the long plate from bowing between the jaws. The two side
+    # ribs clear the round cell without thickening the centre of the lid.
+    rib = hh-gap
+    for y in (-rib, rib-t):
+        body += block(back+fit, stop, y, y+t, t, 2*t)
+    # A taller leaf resists peeling out of plane without widening the
+    # spring. The cover limits its lateral travel outside the cell path.
+    leaf = block(inner, outer, anchor, fy-button, 0, 3*t)
+    leaf += block(inner-r, outer+r, low+gap, anchor, t, 3*t)
     for x in (inner-r, outer):
-        leaf += block(x, x+r, anchor, anchor+r, 0, 2*t) - (
-                Pos(x+r if x == outer else x, anchor+r, t)*Cylinder(r, 3*t))
+        leaf += block(x, x+r, anchor, anchor+r, 0, 3*t) - (
+                Pos(x+r if x == outer else x, anchor+r, 1.5*t)*Cylinder(r, 4*t))
     # Widening the moving jaw would bind as it yaws. Bring its bearing
     # flank closer and leave the opposite flank clear for rotation.
     head = jaw(inner, right-gap, fy-takeup, button)
-    # The upper lead-in ramp depresses the button during insertion.
+    # The button is pressed by hand. Only break the very tip; a full
+    # lead-in taper would erase the bearing at the back of the hook.
+    bevel = t/4
     ramp = Face(Wire.make_polygon([(x, low, z) for x, z in (
-        (right-gap, 2*t), (right-gap-t, 3*t), (right, 3*t), (right, 2*t))], close=True))
+        (right-gap, 3*t-bevel), (right-gap-bevel, 3*t), (right, 3*t), (right, 2*t))], close=True))
     head -= extrude(ramp, amount=high-low, dir=(0, 1, 0))
     s = settings(design)
     frame = check_solid(frame, None, s)
@@ -96,15 +103,19 @@ def models(design):
     empty(sweep, frame, "frame obstructs AA exchange")
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
     empty(lid, dummy, "lid meets cell")
+    if lid.distance_to(dummy) < base-t-1e-6:
+        raise ValueError("ribs reduce nominal AA insulation space")
 
-    # At the limits of the closed fit, both ends must still retain the lid.
+    # Check both initial engagement and the far end of the undercut.
+    # Artificial overlap probes are not a force or fatigue calculation.
     corners = [Pos(x, y, 0) for x in (-fit, fit) for y in (-fit, fit)]
     for corner in corners:
         moved = corner*lid
         empty(moved, frame, "no clearance in closed pose")
-        for seat in (fixed, catch):
-            if volume_intersection(Pos(0, 0, -t/2)*moved, seat) < 1e-6:
-                raise ValueError("pull bypasses retaining seat")
+        for pull in (t/2, 3*t-fit):
+            for seat in (fixed, catch):
+                if volume_intersection(Pos(0, 0, -pull)*moved, seat) < 1e-6:
+                    raise ValueError("pull bypasses retaining seat")
 
     # Prescribe motion at the end of the beam, not its stress or force.
     # The head passes the corner of the receiver around 35–40% travel.
@@ -124,20 +135,22 @@ def models(design):
 
     # Reverse these centred samples to insert the tongue while tilted, then seat
     # the cover. The leaf sweep stays inside the outer rest edge.
-    blade = block(inner-stroke, outer, anchor, fy-button, 0, 2*t)
+    blade = block(inner-stroke, outer, anchor, fy-button, 0, 3*t)
     rigid = body+leaf+blade
     travel = t+2*gap
     path = [(a, 0, 0) for a in (0, .25, .5, 1, 1.5, 2, 2.5, 3, 4, 5)]
     path += [(5, x, 0) for x in (t/2, t, travel)]
     path += [(5, travel, z) for z in (t, 2*t, 4*t)]
+    pivot = left+t/2  # rotate about the centre of the fixed tongue
     for angle, dx, dz in path:
-        pose = Pos(left+dx, 0, t-dz)*Rot(Y=angle)*Pos(-left, 0, -t)
+        pose = Pos(pivot+dx, 0, t/2-dz)*Rot(Y=angle)*Pos(-pivot, 0, -t/2)
         for part in (rigid, pressed):
             empty(pose*part, frame, "hatch removal obstructed")
             empty(pose*part, dummy, "hatch removal meets AA")
 
     report = {"opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
               "seat_gap_mm": fit, "end_overlap_mm": [round(t-fit, 6), round(t-gap, 6)],
+              "button_tip_min_overlap_mm": round(t-gap-bevel-fit, 6),
               "trial_press_mm": stroke, "trial_yaw_deg": yaw, "removal_poses": len(path),
               "print_verified": False, "release_force_verified": False}
     return {"frame": frame, "lid": lid}, report
