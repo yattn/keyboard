@@ -274,6 +274,21 @@ document.querySelector('[data-studio-camera="bottom"]').click();
 check(studio.viewer.cameraDirection().y<-.99,"bottom camera");
 document.querySelector('[data-studio-view="3d"]').click();
 check(!studio.viewer.assembly.children.some(group=>group.children.some(mesh=>mesh.userData.cad)),"preview never shows stale CAD");
+$("left-bmp-preview").click();
+const trial=boot.left_bmp_preview, leftUSB=trial.left_controller;
+check(studio.electronicKind()==="left_controller"&&number.valueAsNumber===leftUSB.x&&number.validity.valid,"left USB datum");
+check(part("L_DPAD").x===trial.dpad.x&&part("L_DPAD").y===trial.dpad.y&&document.querySelector('[data-id="L_DPAD"]'),"D-pad moves and remains visible");
+check($("studio-download-panel").hidden&&$("studio-warning").textContent.includes("未対応"),"trial cannot download stock CAD");
+number.value=leftUSB.x+1;number.dispatchEvent(new Event("change"));
+check(electronics.left_controller.x===leftUSB.x+1&&electronics.controller.x===e.controller.x,"independent BMP edit");
+$("undo").click();
+studio.select("3d");
+const leftBoard=studio.model.electronicsBoxes.find(b=>b.kind==="left_controller"&&b.name==="board");
+check(Math.abs(leftBoard.x-leftUSB.x+boot.electronics_spec.bmp_board_mm[1]/2)<1e-6&&Math.abs(leftBoard.y-leftUSB.y)<1e-6,"left board behind USB");
+studio.select("cad");
+check($("studio-canvas").hidden&&$("studio-status").textContent.includes("未対応"),"trial refuses mismatched CAD");
+$("undo").click();
+check(!electronics.left_controller&&!$("studio-download-panel").hidden&&studio.electronicKind()==="controller","undo restores mirrored CAD");
 """,
 }
 

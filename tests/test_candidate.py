@@ -152,6 +152,13 @@ class CandidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "electronics"):
             validate_shape(data, self.design)
 
+    def test_preview_cannot_silently_generate_mirrored_cad(self):
+        trial = json.loads((self.design/"left-bmp-preview.json").read_text())
+        data = default_shape(self.design)
+        data["electronics"]["left_controller"] = trial["left_controller"]
+        with self.assertRaisesRegex(ValueError, "左BMP"):
+            validate_shape(data, self.design)
+
     def test_common_shape_input(self):
         path = ROOT / 'design/keyboard-shape.json'
         raw = json.loads(path.read_text())

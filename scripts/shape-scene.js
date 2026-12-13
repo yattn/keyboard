@@ -319,7 +319,7 @@ const ShapeView = (() => {
           if (model.electronicsBoxes) {
             for (const b of model.electronicsBoxes.filter(p=>p.side===half.side)) {
               if (b.z1<=b.z0) continue;
-              const material=this.materials[["usb","hatch","receptacle"].includes(b.name)?b.name:b.kind];
+              const material=this.materials[["usb","hatch","receptacle"].includes(b.name)?b.name:b.kind==="battery"?"battery":"controller"];
               const mesh=makeMesh(new T.BoxGeometry(b.width,b.z1-b.z0,b.height),material);
               mesh.position.set(b.x,(b.z0+b.z1)/2,b.y);
               mesh.rotation.y=-S.radians(b.angle);
