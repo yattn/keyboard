@@ -399,6 +399,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "trackball_cup": cup, "final_fit_verified": False,
               "case_closure": {"type": "perimeter hook and release latch",
                                "pocket_depth_mm": pocket_depth,
+                               "coupon": "B2 opposed latches; not installed on the full case",
                                "retention_force_verified": False},
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
@@ -623,10 +624,8 @@ def _generate(data, output):
         placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
         placed.label = name
         assembly_parts.append(placed)
-    for label, part in zip(("upper-roof-down", "bottom"), coupon(
-            report["floor_mm"], report["nominal_wall_mm"], report["case_height_mm"],
-            report["plate_mm"], report["mechanical_trial"])):
-        save(part,output/f"c4-latch-coupon-{label}")
+    for label, part in zip(("upper-roof-down", "bottom"), coupon()):
+        save(part,output/f"c4-latch-coupon-b2-{label}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")

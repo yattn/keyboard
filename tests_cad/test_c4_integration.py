@@ -175,16 +175,21 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertLessEqual(shapes["c4-right-bottom"].bounding_box().max.Z, h-.5+1e-6)
 
     def test_latch_coupon_geometry(self):
-        floor, wall, height, roof = 1.2, 2.0, 18.4, 1.5
-        trial = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]
-        upper, bottom = coupon(floor, wall, height, roof, trial)
+        upper, bottom = coupon()
         for part in (upper, bottom):
             self.assertTrue(part.is_valid and part.is_manifold)
             self.assertEqual(len(part.solids()), 1)
             self.assertAlmostEqual(part.bounding_box().min.Z, 0, places=6)
-        upper = Rot(X=180)*Pos(0,-29,-height)*upper
-        self.assertAlmostEqual(volume_intersection(bottom, upper), 0)
-        self.assertGreater(volume_intersection(Pos(0,0,-.6)*bottom, upper), .05)
+        upper = Rot(X=180)*Pos(0,-36,-18.4)*upper
+        # Even at either guide limit, the closed pair must fit and both
+        # catches must independently prevent withdrawal without release.
+        for x in (-.22,0,.22):
+            for y in (-.22,0,.22):
+                self.assertAlmostEqual(volume_intersection(Pos(x,y,0)*bottom, upper), 0)
+                hits = (Pos(x,y,-.4)*bottom & upper).solids()
+                self.assertEqual(len(hits), 2)
+                self.assertTrue(all(hit.volume > .25 for hit in hits))
+                self.assertEqual(sorted(hit.center().Y > 18 for hit in hits), [False, True])
 
     def test_clip_needs_and_allows_elastic_travel(self):
         t = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]
