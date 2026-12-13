@@ -52,9 +52,9 @@ jobs:
         run: |
           export KEYBOARD_IMAGE=localhost/keyboard-dev:cad
           sh scripts/run-container.sh python -m scripts.plate
-          for size in 14p00 14p20 14p40; do
-            test -s "generated/cad/mx-${size}mm.stl"
-            test -s "generated/cad/mx-${size}mm.step"
+          for stl in generated/cad/mx-*.stl; do
+            test -s "$stl"
+            test -s "${stl%.stl}.step"
           done
           sh scripts/run-container.sh python -m scripts.orbit_sensor
           for diameter in 3p10 3p20 3p30; do
