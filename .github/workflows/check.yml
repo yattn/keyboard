@@ -71,13 +71,15 @@ jobs:
           from pathlib import Path
           from tests_cad.check_c4_stls import check
           root = Path("generated/cad")
+          common, = root.glob("dpad-common-*")
+          label = common.name.removeprefix("dpad-common-")
           for stem in (
               "dpad-trial/dpad-upper", "dpad-trial/dpad-base", "dpad-trial/dpad-cap",
               "dpad-trial/dpad-face", "dpad-trial/dpad-actuator",
               "aa-hatch-trial/aa-hatch-frame", "aa-hatch-trial/aa-hatch-lid",
               "aa-contact-trial/aa-contact-frame", "aa-contact-trial/aa-contact-dummy",
-              "dpad-common-0p0/dpad-common-upper", "dpad-common-0p0/dpad-common-cap-lift-0p0mm",
-              "dpad-common-0p0/dpad-face", "dpad-common-0p0/dpad-base",
+              f"dpad-common-{label}/dpad-common-upper", f"dpad-common-{label}/dpad-common-cap-lift-{label}mm",
+              f"dpad-common-{label}/dpad-face", f"dpad-common-{label}/dpad-base",
           ):
               check(root/f"{stem}.stl")
               assert (root/f"{stem}.step").stat().st_size
