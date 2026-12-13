@@ -44,6 +44,8 @@ class MountedDpadTests(unittest.TestCase):
         board = offset*cylinder(25, self.low, self.top)-pad.window
         upper, bottom = pad.mount(deck, base, board)
         self.assertAlmostEqual(pad.z, 6)
+        self.assertAlmostEqual(pad.window.bounding_box().size.X, self.d["footprint_diameter_mm"])
+        self.assertLess(self.dp.width, self.d["cap_diameter_mm"])
         self.assertAlmostEqual(pad.membrane.bounding_box().min.Z, pad.z)
         self.assertAlmostEqual(pad.rocker["actuator"].bounding_box().min.Z,
                                pad.membrane.bounding_box().max.Z)

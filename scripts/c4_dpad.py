@@ -71,8 +71,8 @@ class MountedDpad:
         empty(face, arm, "D-pad face meets actuator")
         # The downward projection of the cross (including the square socket) also
         # covers the smaller feet. Leave the disk in the bearing during removal.
-        face = max((f for f in arm.faces() if f.normal_at().Z > 1-1e-7), key=lambda f: f.area)
-        path = extrude(face, amount=self.h+1, dir=(0, 0, -1))
+        arm_top = max((f for f in arm.faces() if f.normal_at().Z > 1-1e-7), key=lambda f: f.area)
+        path = extrude(arm_top, amount=self.h+1, dir=(0, 0, -1))
         for fixed in (upper, board, cap, *references.values()):
             empty(path, fixed, "D-pad actuator cannot be removed from below")
         # Moving up, every section below the bearing rim shrinks; above the roof
@@ -87,13 +87,16 @@ class MountedDpad:
         # Check the common window once against every fixed part except the roof.
         # Each pose must then be wholly inside this volume and clear of the actual
         # roof section (rim and yaw stops). Avoid thousands of whole-board booleans.
-        travel = self.center*cylinder(dp.width/2, self.z, self.h+dp.width)
+        # Only the cap and face need the wider sweep above the bearing rim.
+        travel = self.center*(cylinder(dp.width/2, self.z, self.h)
+                             + cylinder(d["surface_envelope_mm"]/2, self.h, self.h+dp.width))
         for obstacle in (bottom, board, removal, *references.values()):
             empty(travel, obstacle, "D-pad swept window obstructed")
         motion = dpad_trial.check_motion(d, self.parts, self.feet, self.feet_z,
                                          self.pivot, (upper & travel,), self.seat, travel)
         return {**motion, "center_xy_mm": [dp.x, dp.y], "angle_deg": dp.angle,
                 "cap_diameter_mm": d["cap_diameter_mm"], "projection_mm": dpad_projection(d),
+                "surface_envelope_mm": d["surface_envelope_mm"],
                 "opening_diameter_mm": d["opening_diameter_mm"], "board_window_mm": dp.width,
                 "contact_plane_z_mm": self.z, "pivot_z_mm": self.z+self.pivot,
                 "contact_centers_xy_mm": [[p.X, -p.Y] for p in

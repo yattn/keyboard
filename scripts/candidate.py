@@ -250,6 +250,9 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     electrical = read_yaml(design / "electronics.yaml")
     recess = case["mechanical_trial"]["lid_recess_margin_mm"]
     dpad = read_yaml(design / "dpad-test.yaml")
+    if not integrated_dpad:
+        dpad["cap_diameter_mm"] = dpad["reference_cap_diameter_mm"]
+        dpad["surface_envelope_mm"] = dpad["footprint_diameter_mm"]
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
@@ -265,6 +268,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "battery_lid_web": recess+case["prototype_plate"]["min_web_mm"],
                        "battery_lid_recess": recess,
                        "orbit": orbit, "dpad": {"cap_diameter_mm": dpad["cap_diameter_mm"],
+                                                "surface_envelope_mm": dpad["surface_envelope_mm"],
                                                 "cap_protrusion_mm": dpad_projection(dpad),
                                                 "face_thickness_mm": dpad["face_thickness_mm"],
                                                 "face_outline": dpad_face_outline(dpad)},

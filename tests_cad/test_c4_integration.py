@@ -206,7 +206,7 @@ class C4IntegrationTests(unittest.TestCase):
         dd = read_yaml(design/"dpad-test.yaml")
         cap = next(c for c in shapes["c4-left-ref-caps"].solids()
                    if abs(c.center().X-dp["x"]) < 1e-6 and abs(c.center().Y+dp["y"]) < 1e-6)
-        self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
+        self.assertAlmostEqual(cap.bounding_box().size.X, dd["reference_cap_diameter_mm"], places=5)
         self.assertAlmostEqual(cap.bounding_box().min.Z, h, places=5)
         self.assertAlmostEqual(cap.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)

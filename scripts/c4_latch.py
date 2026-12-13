@@ -21,11 +21,11 @@ def tools(x0, x1, floor, wall, trial):
     def features(x,y,sign):
         coords = [(x+sign*(wall+dx),y-HEAD_WIDTH/2,floor+dz) for dx,dz in PROFILE]
         head = extrude(Face(Wire.make_polygon(coords, close=True)), amount=HEAD_WIDTH, dir=(0,1,0))
-        foot = block(*sorted((x+sign*(wall+.4),x+sign*(wall+1.6))),
-                     y-HEAD_WIDTH/2,y+HEAD_WIDTH/2,floor-.1,floor+.2)
+        # Bond at the floor datum. Extending into the floor would also
+        # protrude through the battery lid recess under the fixed hook.
         pocket = block(*sorted((x+sign*(wall-pocket_depth),x+sign*(wall+.2))),
                        y-half,y+half,floor+1.75,floor+3.65)
-        return head+foot,pocket
+        return head,pocket
 
     hook, hook_pocket = features(x0,hook_y,1)
     head, latch_pocket = features(x1,latch_y,-1)

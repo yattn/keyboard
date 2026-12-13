@@ -3,7 +3,7 @@ import unittest
 from build123d import Pos, Rot
 
 from scripts.c4_integration import volume_intersection
-from scripts.dpad_trial import models, print_pose
+from scripts.dpad_trial import models, print_pose, stand
 from scripts.layout import ROOT, dpad_projection, read_yaml
 from scripts.enclosure import cylinder
 from scripts.plate import settings
@@ -39,6 +39,9 @@ class DpadTrialTests(unittest.TestCase):
         upper, base = self.parts["upper"], self.parts["base"]
         cap, arm = self.parts["cap"], self.parts["actuator"]
         face = self.parts["face"]
+        self.assertAlmostEqual(cap.bounding_box().size.X, d["cap_diameter_mm"])
+        self.assertAlmostEqual(face.bounding_box().size.X,
+                               d["cap_diameter_mm"]-2*d["face_edge_margin_mm"])
         self.assertAlmostEqual(cap.bounding_box().max.Z-upper.bounding_box().max.Z,
                                d["cap_protrusion_mm"]+d["face_socket_depth_mm"])
         self.assertAlmostEqual(face.bounding_box().max.Z-upper.bounding_box().max.Z, dpad_projection(d))
@@ -68,6 +71,8 @@ class DpadTrialTests(unittest.TestCase):
             if pose["tilt_deg"]:
                 self.assertEqual(sum(v > 0 for v in drops), 1 if pose["azimuth_deg"] % 90 == 0 else 2)
                 self.assertFalse(drops[0] > 0 and drops[1] > 0 or drops[2] > 0 and drops[3] > 0)
+        # Hold at least two 0.2 mm layers of nominal room at the low edge.
+        self.assertGreaterEqual(r["min_disk_clearance_mm"], 0.4)
         self.assertGreater(r["min_selected_drop_mm"], 0)
         self.assertLess(r["max_idle_drop_mm"], 0)
         self.assertLess(r["max_foot_center_shift_mm"], self.data["foot_diameter_mm"]/2)
@@ -75,9 +80,23 @@ class DpadTrialTests(unittest.TestCase):
         self.assertFalse(r["electrical_verified"])
         self.assertFalse(r["print_verified"])
 
+    def test_height_stands_reuse_registration(self):
+        reference = self.parts["base"]
+        for lift in (.4, .8, 1.2):
+            with self.subTest(lift=lift):
+                raised = stand(self.data, lift)
+                bed = print_pose("base", raised)
+                self.assertTrue(bed.is_valid and bed.is_manifold and len(bed.solids()) == 1)
+                self.assertAlmostEqual(bed.bounding_box().min.Z, 0)
+                self.assertAlmostEqual(raised.bounding_box().size.X, reference.bounding_box().size.X)
+                self.assertAlmostEqual(volume_intersection(raised, self.parts["upper"]), 0)
+                center = raised & cylinder(1, 0, lift+1)
+                self.assertAlmostEqual(center.bounding_box().max.Z, lift)
+
     def test_bad_fits(self):
         d = self.data
         for key, value in (("opening_diameter_mm", d["neck_diameter_mm"]),
+                           ("cap_diameter_mm", d["surface_envelope_mm"]),
                            ("socket_width_mm", d["peg_width_mm"]-0.1),
                            ("peg_recess_mm", d["arm_thickness_mm"]),
                            ("face_pin_length_mm", d["face_socket_depth_mm"])):

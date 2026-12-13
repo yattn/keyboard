@@ -561,6 +561,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
         placement["nominal_electronics_vertical_sweeps_clear"] = True
         placement["nominal_release_poses_clear"] = True
         lid = references.pop("lid")
+        empty(lid, bottom, "battery door meets final floor or latch")
         result[f"c4-{side}-lid"] = check_solid(lid,None,s)
         caps = Compound(children=[
             Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
@@ -595,7 +596,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, dpad=F
             if side == "left" and not pad:
                 dp = next(p for p in parts if p.kind == "dpad")
                 dd = read_yaml(design/"dpad-test.yaml")
-                cap = cylinder(dd["cap_diameter_mm"]/2, h, h+dpad_projection(dd))
+                cap = cylinder(dd["reference_cap_diameter_mm"]/2, h, h+dpad_projection(dd))
                 references["caps"] = Compound(children=[caps, Pos(dp.x,-dp.y,0)*Rot(Z=-dp.angle)*cap])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape

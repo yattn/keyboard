@@ -144,7 +144,7 @@ function drawPart(root,p,{bad=false,chosen=false}={}){
   element("circle",{...common,r:p.width/2,"stroke-dasharray":"1 1",fill:"none"},g);
   element("circle",{r:p.diameter/2,stroke:color,fill,"stroke-width":.5},g);
  }else if(p.kind==="dpad"){
-  element("circle",{...common,r:p.width/2,"stroke-dasharray":"1 1",fill:"none"},g);
+  element("circle",{...common,r:boot.dpad.surface_envelope_mm/2,"stroke-dasharray":"1 1",fill:"none"},g);
   const r=boot.dpad.cap_diameter_mm/2;
   element("circle",{...common,r},g);
   const outline=boot.dpad.face_outline;
@@ -183,7 +183,7 @@ function draw(){
   const b=M.bounds(parts);
   element("text",{x:b.x+b.w/2,y:b.y-7,fill:"#aaa","font-size":4,"text-anchor":"middle"},drawing).textContent=side==="left"?"L":"R";
  }
- const pairs=M.conflicts(data.parts),bad=new Set(pairs.flat());
+ const pairs=M.conflicts(data.parts,boot.dpad.surface_envelope_mm),bad=new Set(pairs.flat());
  for(const p of data.parts)if(show(p.kind==="ball"?"ref-ball":"ref-caps"))drawPart(drawing,p,{bad:bad.has(p.id),chosen:selected.has(p.id)});
  if(show("upper")&&model.ballOpeningRadius){
   const q=worldPart(model.ball);

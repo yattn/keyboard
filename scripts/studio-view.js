@@ -165,7 +165,7 @@ function createStudioView(boot, edit) {
     if(!model.caseSizeKnown)rows.push("ケース外寸: 算出不能（参考外形）");
     else for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
-    if(model.dpad)rows.push(model.integratedDpad
+    if(model.dpad)rows.push("十字キー円盤: Ø"+mm(model.dpad.cap_diameter_mm),model.integratedDpad
       ? "十字キー：筐体に組み込んだ機構試案（無通電・接点未検証）"
       : "十字キー：配置確認用（保持機構・接点・PCB未統合）");
     if(draft.electronics?.left_controller){
@@ -187,7 +187,7 @@ function createStudioView(boot, edit) {
       const excess=over.map((n,i)=>n>1e-6?["幅","奥行","高さ"][i]+" "+mm(n):"").filter(Boolean);
       if(excess.length)warnings.push("プリンターの造形範囲を超過: "+excess.join("、"));
     }
-    if(DesignerModel.conflicts(draft.candidate.parts).length)warnings.push("配列に部品の重なりがあります");
+    if(DesignerModel.conflicts(draft.candidate.parts,boot.dpad.surface_envelope_mm).length)warnings.push("配列に部品の重なりがあります");
     for(const [i,group] of groups.entries()){
       const box=new Shape3D.Box3().setFromObject(group,true);
       if(box.isEmpty())continue;
