@@ -1,7 +1,7 @@
-# Mesh generation (CPython 3.12, binary wheels only).
-numpy==2.3.5
-shapely==2.1.2
-trimesh==4.11.1
+# Mesh generation (CPython 3.12, Debian bookworm, amd64 and arm64 wheels).
+numpy==2.3.5 --hash=sha256:0d8163f43acde9a73c2a33605353a4f1bc4798745a8b1d73183b28e5b435ae28 --hash=sha256:8b973c57ff8e184109db042c842423ff4f60446239bd585a5131cc47f06f789d
+shapely==2.1.2 --hash=sha256:1e7d4d7ad262a48bb44277ca12c7c78cb1b0f56b32c10734ec9a1d30c0b0c54b --hash=sha256:0bd308103340030feef6c111d3eb98d50dc13feea33affc8a6f9fa549e9458a3
+trimesh==4.11.1 --hash=sha256:bcc082ced94610ecd2c09b031431d0f3ad74352525e23a41b5688a2897b3e3e0
 
 # Lightweight graph backend for connected-solid validation.
-networkx==3.6.1
+networkx==3.6.1 --hash=sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762
