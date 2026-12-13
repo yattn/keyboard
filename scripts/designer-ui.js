@@ -230,14 +230,14 @@ function render(){
  $("undo").disabled=!undo.length;$("redo").disabled=!redo.length;
  const p=act(),ps=data.parts.filter(q=>selected.has(q.id));
  $("widthLabel").textContent=ps.length&&ps.every(q=>q.kind==="ball")?"ホルダー外径":"幅";
- $("selection").textContent=p?p.id+" · "+ps.length+"個選択"+(p.pair?" ↔ "+p.pair:""):"";
+ $("selection").textContent=p?p.id+(ps.length>1?"（XY基準）":"")+" · "+ps.length+"個選択"+(p.pair?" ↔ "+p.pair:""):"";
  $("selection").hidden=$("props").hidden=!p;
  $("selectionHint").hidden=!!p;
  for(const input of document.querySelectorAll("[data-prop]")){
   const k=input.dataset.prop,all=(fn)=>ps.length>0&&ps.every(fn);
   const enabled=!!p&&(k==="cap"?all(q=>M.keys(q)&&q.kind!=="palm"):k==="width"?all(q=>q.kind==="ball"):k==="angle"?all(q=>q.kind!=="ball"):true);
   input.disabled=input.closest(".field").hidden=!enabled;
-  input.value=p&&enabled&&ps.every(q=>q[k]===p[k])?(p[k]??""):"";
+  input.value=p&&enabled&&(k==="x"||k==="y"||ps.every(q=>q[k]===p[k]))?(p[k]??""):"";
  }
  dirty.clear();$("applyProps").disabled=!p;
  if($("outlineTools").open&&!outlineDirty)outlineText();
@@ -405,6 +405,11 @@ on("applyProps",()=>{
   else values[k]=Number(raw);
  }
  change(()=>{
+  if(selected.size>1&&("x" in values||"y" in values)){
+   const p=act();
+   M.move(data.parts,[...selected],(values.x??p.x)-p.x,(values.y??p.y)-p.y);
+   delete values.x;delete values.y;
+  }
   for(const p of data.parts.filter(p=>selected.has(p.id))){
    Object.assign(p,values);
    if(p.kind==="ball")p.height=p.width;
