@@ -9,10 +9,11 @@ from pathlib import Path
 
 from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
 
-from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank, dpad_cap
+from scripts.enclosure import cup_and_sensor, cylinder, detent, shell_blank, volume_intersection
 from scripts.candidate import default_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
+from scripts import dpad_trial
 from scripts.c4_latch import coupon, fasten, removal_poses
 from scripts.c4_seats import board_seats
 from scripts.case_outline import case_plan, mirror
@@ -24,19 +25,6 @@ from scripts.plate import check_solid, save, settings
 def prism(points, z, height):
     face = Face(Wire.make_polygon([(x, y, z) for x, y in points], close=True))
     return extrude(face, amount=height, dir=(0, 0, 1))
-
-
-def volume_intersection(a, b):
-    # A broad-phase bound only rejects disjoint shapes. The overlap volume
-    # still uses the exact solid boolean; this bound does not size any part.
-    aa, bb = a.bounding_box(optimal=False), b.bounding_box(optimal=False)
-    if any(getattr(aa.max, k) <= getattr(bb.min, k) + 1e-7 or
-           getattr(bb.max, k) <= getattr(aa.min, k) + 1e-7 for k in ('X', 'Y', 'Z')):
-        return 0.0
-    intersection = a & b
-    if intersection is None:
-        return 0.0
-    return sum(v.volume for v in intersection) if isinstance(intersection,list) else intersection.volume
 
 
 def empty(a, b, reason):
@@ -425,7 +413,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "dummy-cell fit, terminal retention and insulation",
                              "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
-                             "printability and physical tests", "D-pad retention, contacts and PCB integration"]}
+                             "printability and physical tests", "D-pad membrane, stroke, return, retention and physical PCB"]}
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
@@ -460,6 +448,21 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         pcb -= notch
         if side == "right":
             pcb -= pcb_cut
+        else:
+            dp = next(p for p in parts if p.kind == "dpad")
+            dd = read_yaml(design/"dpad-test.yaml")
+            rocker, _ = dpad_trial.geometry(dd, s)
+            dz = h-dd["housing_roof_z_mm"]-dd["housing_roof_thickness_mm"]
+            seat = Pos(dp.x,-dp.y,dz)*Rot(Z=-dp.angle)
+            rocker = seat*rocker
+            # Reserve the full inside bore of the separate motion fixture. It
+            # bounds both the flange travel and the straight bottom exit.
+            bore = dd["housing_diameter_mm"]/2-dd["housing_wall_mm"]
+            dp_space = Pos(dp.x,-dp.y,0)*cylinder(bore, floor, h+dd["cap_top_z_mm"])
+            for key in keys:
+                empty(dp_space, switch_box(key, trial["fit_board_switch_clearance_mm"]+2*s.web,
+                                           pcb_bottom, pcb_top), "D-pad too close to MX fit-board hole")
+            pcb -= dp_space
         check_solid(pcb, None, s)
         wall_shape = outside-cavity-floor_shape
         empty(pcb, wall_shape, "PCB meets case wall")
@@ -497,6 +500,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             if cup["bowl_minimum_floor_mm"] < s.web:
                 raise ValueError("cup floor below minimum web")
             empty(optic, sphere, "cup intersects ball")
+        else:
+            hole = dd["opening_diameter_mm"]/2
+            deck -= Pos(dp.x,-dp.y,0)*cylinder(hole, deck_z-1, h+1)
+            expected_deck -= pi*hole**2*s.thickness
         check_solid(deck, expected_deck, s)
         check_solid(lower, expected, s)
         lower, deck, references, removal, placement = electronics(
@@ -535,6 +542,14 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             for tool in cover:
                 empty(upper, tool, "integral bowl obstructs sensor or optical beam")
             bottom += ball_pose*stop
+        else:
+            if abs(s.thickness-dd["housing_roof_thickness_mm"]) > 1e-6:
+                raise ValueError("D-pad trial lip differs from enclosure")
+            well = Pos(dp.x,-dp.y,0)*cylinder(bore, floor, deck_z)
+            empty(well, upper, "D-pad meets shell or board stop")
+            empty(well, bottom, "D-pad meets floor support")
+            for feature in dpad_trial.guides(dd, floor-dz-.2):
+                bottom += seat*feature
         upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, trial)
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
@@ -547,10 +562,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         for label, part in {**departure, **held}.items():
             empty(upper, part, f"upper shell meets {label}")
             empty(bottom, part, f"floor meets {label}")
+        if side == "left":
+            for label, part in {**departure, "MX":references["switches"], "AA exchange":removal,
+                                "USB":references["usb-access"]}.items():
+                empty(dp_space, part, f"D-pad clearance meets {label}")
+            empty(rocker, bottom, "D-pad meets floor")
+            empty(rocker, upper, "D-pad meets upper")
         # Check the whole rigid assembly, with a prescribed latch displacement.
         for pose, stroke in removal_poses(motion):
             rigid = pose*motion["rigid"]
             head = pose*Pos(-motion["sign"]*stroke,0,0)*motion["head"]
+            if side == "left":
+                empty(rigid, rocker, "floor release path meets D-pad")
             for label, obstacle in {"upper":upper,**departure,**held}.items():
                 empty(rigid, obstacle, f"{side}: floor release path meets {label}")
                 empty(head, obstacle, f"{side}: latch head release path meets {label}")
@@ -568,6 +591,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
             for key in keys
         ])
+        if side == "left":
+            empty(dp_space, caps, "D-pad clearance meets keycaps")
+            caps = Compound(children=[caps, rocker])
+            report["dpad"] = {"center_xy_mm":[dp.x, dp.y], "angle_deg":dp.angle,
+                              "fixture_bore_mm":2*bore, "cap_diameter_mm":dd["cap_diameter_mm"],
+                              "projection_mm":dz+dd["cap_top_z_mm"]-h,
+                              "membrane_verified":False, "physical_fit_verified":False}
         # Recheck service paths after all supports and openings exist.
         # The lid is removed for the straight downward cell-access check.
         for obstacle in (bottom, upper, references["pcb"], caps, references["power-switch"]):
@@ -589,13 +619,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         if include_references:
             result[f"c4-{side}-fit-board"] = board
             references["caps"] = caps
-            if side == "left":
-                dp = next(p for p in parts if p.kind == "dpad")
-                dd = read_yaml(design/"dpad-test.yaml")
-                height = dd["cap_top_z_mm"]-dd["housing_roof_z_mm"]-dd["housing_roof_thickness_mm"]
-                cap = dpad_cap(dd["cap_diameter_mm"]/2, dd["cap_cross_width_mm"]/2,
-                               dd["cap_cross_relief_mm"], h, h+height)
-                references["caps"] = Compound(children=[caps, Pos(dp.x,-dp.y,0)*Rot(Z=-dp.angle)*cap])
             for name, shape in references.items():
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":

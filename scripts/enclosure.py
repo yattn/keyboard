@@ -7,6 +7,19 @@ from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
 
 
+def volume_intersection(a, b):
+    # A broad-phase bound only rejects disjoint shapes. The overlap volume
+    # still uses the exact solid boolean; this bound does not size any part.
+    aa, bb = a.bounding_box(optimal=False), b.bounding_box(optimal=False)
+    if any(getattr(aa.max, k) <= getattr(bb.min, k) + 1e-7 or
+           getattr(bb.max, k) <= getattr(aa.min, k) + 1e-7 for k in ('X', 'Y', 'Z')):
+        return 0.0
+    intersection = a & b
+    if intersection is None:
+        return 0.0
+    return sum(v.volume for v in intersection) if isinstance(intersection,list) else intersection.volume
+
+
 def cylinder(r, lo, hi):
     return Pos(0, 0, (lo + hi) / 2) * Cylinder(r, hi - lo)
 

@@ -1,6 +1,6 @@
 # 配列確認用の薄肉モック
 
-電子部品を含まない、手の位置・高さ確認用ケース。統合筐体の印刷は [機構試作](https://github.com/yattn/keyboard/blob/main/docs/c4-integration.md) を参照。
+電子部品を含まない、手の位置・高さ確認用ケース。左の十字キーは開口位置だけを確認する。底板・支点がないため操作試験には使わない。統合筐体の印刷は [機構試作](https://github.com/yattn/keyboard/blob/main/docs/c4-integration.md) を参照。
 
 ## 生成
 

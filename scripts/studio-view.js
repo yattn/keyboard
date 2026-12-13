@@ -151,7 +151,7 @@ function createStudioView(boot, edit) {
     if(!model.caseSizeKnown)rows.push("ケース外寸: 算出不能（参考外形）");
     else for(const half of model.halves)rows.push((half.side==="left"?"左":"右")+"ケース外寸: "+
       [half.width,half.depth,draft.dimensions.height].map(n=>n.toFixed(2)).join(" × ")+" mm");
-    if(model.dpad)rows.push("十字キー：配置確認用（保持機構・接点・PCB未統合）");
+    if(model.dpad)rows.push("十字キー：無通電試作（ラバー・接点・復帰は未検証）");
     if(draft.electronics?.left_controller){
       if(!draft.outlines?.case)rows.push("個別配置の自動外形: 左BMP後方に角丸用の余白 "+mm(boot.left_bmp_preview.rear_allowance_mm)+"（連動配置では追加なし）");
       warnings.push("BMPの個別配置は検討用です。製造CADには未対応です");

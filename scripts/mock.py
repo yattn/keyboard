@@ -105,6 +105,7 @@ class Mock:
         self.web = case["prototype_plate"]["min_web_mm"]
         self.axis = case["mirror_axis_mm"]
         self.h = d["height"]
+        self.dpad_opening = read_yaml(design/"dpad-test.yaml")["opening_diameter_mm"]
         self.ball = next((p for p in self.parts if p["kind"] == "ball"), None)
         # The support is a static ring developed for the Orbit 40 mm ball.
         require(self.ball is not None and self.ball["diameter"] == 40, "mock requires a 40 mm right ball")
@@ -136,6 +137,11 @@ class Mock:
             require(min(p["width"], p["height"]) >= self.cut, f"small part: {p['id']}")
             require(inner.contains(hole) and inner.contains(rect(p, self.mx_body, self.mx_body)),
                     f"wall clearance: {p['id']}")
+        if side == "left":
+            pad = next(p for p in self.parts if p["kind"] == "dpad")
+            hole = circle(pad, self.dpad_opening/2)
+            require(inner.contains(hole), "D-pad outside inner case")
+            holes.append(hole)
         for a, b in combinations(holes, 2):
             require(a.distance(b) >= self.web, "insufficient switch hole spacing")
         top, under = holes.copy(), holes.copy()
@@ -187,6 +193,7 @@ def generate(data, out, profile="standard"):
     (out/"keyboard-shape.json").write_text(json.dumps(data, indent=2)+"\n", encoding="utf-8")
     (out/"report.json").write_text(json.dumps({
         "parts": stats, "outer_xy_mm": {side: [[x,-y] for x,y in poly.exterior.coords[:-1]] for side,poly in model.outlines.items()},
+        "dpad_opening_mm": model.dpad_opening,
         "ball_mouth_mm": 2*model.open, "ball_lip_mm": 2*model.seat,
         "ball_bottom_mm": model.ball_z-20, "ball_top_mm": model.ball_z+20,
         "ball_seat_depth_mm": model.seat_depth,

@@ -109,7 +109,9 @@ const ShapeView = (() => {
 
     const ball = half.members.find(part => part.kind === "ball");
     const holeRadius = ball && model.ballOpeningRadius;
-    const hole = holeRadius && S.circle(ball.x, ball.y, holeRadius);
+    const pad = half.members.find(part => part.kind === "dpad");
+    const hole = ball ? S.circle(ball.x, ball.y, holeRadius) :
+      pad && S.circle(pad.x,pad.y,model.dpad.opening_diameter_mm/2);
     if(show("upper")) {
       group.add(extrude(half.outline,plateBase-floor,floor,mat.case,half.innerOutline||border(model.caseWall)));
       group.add(extrude(half.outline, model.plateThickness, plateBase, mat.case, hole));
@@ -174,7 +176,9 @@ const ShapeView = (() => {
     const relief=d.cap_cross_relief_mm;
     const g=new T.Group();
     g.position.set(part.x,model.d.height,part.y);g.rotation.y=-S.radians(part.angle);
-    g.add(extrude(S.circle(0,0,r),h-relief,0,mat.dpad));
+    const shoulder=h-(d.cap_top_z_mm-d.cap_bottom_z_mm);
+    g.add(extrude(S.circle(0,0,d.neck_diameter_mm/2),shoulder,0,mat.dpad));
+    g.add(extrude(S.circle(0,0,r),h-relief-shoulder,shoulder,mat.dpad));
     g.add(extrude(S.dpadCross(d),relief,h-relief,mat.dpad));
     group.add(g);
   }

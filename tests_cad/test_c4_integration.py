@@ -206,9 +206,18 @@ class C4IntegrationTests(unittest.TestCase):
         dd = read_yaml(design/"dpad-test.yaml")
         cap = next(c for c in shapes["c4-left-ref-caps"].solids()
                    if abs(c.center().X-dp["x"]) < 1e-6 and abs(c.center().Y+dp["y"]) < 1e-6)
-        self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
-        self.assertAlmostEqual(cap.bounding_box().min.Z, h, places=5)
-        self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
+        top = h-dd["housing_roof_z_mm"]-dd["housing_roof_thickness_mm"]
+        self.assertAlmostEqual(cap.bounding_box().min.Z, top+dd["actuator_bottom_z_mm"], places=5)
+        self.assertAlmostEqual(cap.bounding_box().max.Z, top+dd["cap_top_z_mm"], places=5)
+        self.assertFalse(report["dpad"]["membrane_verified"])
+        center = Pos(dp["x"],-dp["y"],top+dd["flange_bottom_z_mm"])
+        for az in range(0,360,45):
+            pose = center*Rot(Z=az)*Rot(Y=dd["trial_tilt_deg"])*Rot(Z=-az)*center.inverse()
+            for part in ("upper","bottom","fit-board","ref-bmp","ref-top-pins"):
+                self.assertAlmostEqual(volume_intersection(pose*cap, shapes["c4-left-"+part]), 0)
+        for step in (0, 1, 2, 4, 6, 8, 12, 16, h+dd["cap_top_z_mm"]):
+            for part in ("upper","fit-board","ref-bmp","ref-top-pins"):
+                self.assertAlmostEqual(volume_intersection(Pos(0,0,-step)*cap, shapes["c4-left-"+part]), 0)
         # Both PALM references use the normal keycap envelope at common key height.
         for side in ("left", "right"):
             p = next(p for p in default_shape(ROOT/"design")["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")
@@ -272,6 +281,13 @@ class C4IntegrationTests(unittest.TestCase):
         data = default_shape(ROOT/"design")
         next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["y"] += 5
         with self.assertRaisesRegex(ValueError, "FPC straight entry"):
+            models(shape=data)
+
+    def test_dpad_cannot_move_into_standard_bmp(self):
+        data = default_shape(ROOT/"design")
+        pad = next(p for p in data["candidate"]["parts"] if p["kind"] == "dpad")
+        pad.update(x=46.5, y=85.5)
+        with self.assertRaisesRegex(ValueError, "header pad outside PCB|D-pad"):
             models(shape=data)
 
     def test_usb_exit(self):

@@ -8,7 +8,7 @@ import numpy as np
 import trimesh
 
 from scripts.candidate import default_shape
-from scripts.layout import ROOT
+from scripts.layout import ROOT, read_yaml
 from scripts.mock import Mock, generate
 
 
@@ -28,6 +28,7 @@ class PrintMockTests(unittest.TestCase):
             self.assertTrue(all("estimated_g_at_1_30" not in part for part in report["parts"].values()))
             self.assertAlmostEqual(report["ball_bottom_mm"], self.data["dimensions"]["height"]+self.data["dimensions"]["exposure"]-40)
             self.assertEqual(report["ball_mouth_mm"], 41.5)
+            self.assertEqual(report["dpad_opening_mm"], read_yaml(ROOT/"design/dpad-test.yaml")["opening_diameter_mm"])
             for name in report["parts"]:
                 mesh = trimesh.load_mesh(out/(name+".stl"))
                 self.assertTrue(mesh.is_watertight and mesh.is_winding_consistent)
