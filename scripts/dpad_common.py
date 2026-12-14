@@ -70,8 +70,6 @@ def add_face(d, cap, seat):
 def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=None, capture=None):
     """Use the same pivot, eight directions and eccentricity samples in both assemblies."""
     moving = [parts["cap"], parts["face"]]
-    if "retainer" in parts:
-        moving.append(parts["retainer"])
     rocker = Compound(children=moving)
     bore, offset = d["common_bearing_diameter_mm"]/2, d["trial_offset_mm"]
     rise = d["cap_protrusion_mm"] - d["cap_thickness_mm"]

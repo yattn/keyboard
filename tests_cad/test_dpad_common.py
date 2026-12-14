@@ -109,28 +109,55 @@ class CommonPlaneTests(unittest.TestCase):
         self.assertAlmostEqual(parts["face"].volume, base["face"].volume)
         self.assertFalse(report["retention_verified"])
 
-    def test_retainer_stop_and_one_layer_axial_variation(self):
+    def test_bridge_assembly_and_clearances(self):
         parts, report = dpad_retention.models(ROOT/"design")
-        pin, cap, roof = (parts[k] for k in ("retainer", "cap", "upper"))
         self.assertFalse(report["retention_verified"])
         self.assertGreater(report["min_capture_intersection_mm3"], 0)
-        # A seated pin cannot move even 0.01 mm farther into the disk.
-        self.assertAlmostEqual(volume_intersection(pin, cap), 0)
-        self.assertGreater(volume_intersection(Pos(0, 0, .01)*pin, cap), 0)
+        cap, beam, upper = (parts[k] for k in ("cap", "bridge", "upper"))
+        d = self.d
+        for name in ("base", "face"):
+            self.assertAlmostEqual(volume_intersection(parts[name], self.parts[name]),
+                                   self.parts[name].volume, places=5)
+        with TemporaryDirectory() as tmp:
+            for name in ("bridge", "cap", "upper"):
+                pose = dpad_retention.print_pose(name, parts[name])
+                if name == "bridge":
+                    self.assertAlmostEqual(pose.bounding_box().size.Z, d["bridge_width_mm"])
+                save(pose, Path(tmp)/name)
+                check(Path(tmp)/(name+".stl"))
 
-        # Worst tilt towards an eccentric rim. Move the head up by one
-        # print layer to model a short stem, not an allowed assembly gap.
-        d, layer = self.d, .2
+        def moved(x, y, z):
+            return Rot(Z=315)*Pos(x, y, z)*Rot(Z=-315)*beam
+
+        # Insert as a unit, while the base is absent. The same motion
+        # removes it without extracting the two cosmetic pegs again.
+        inserted = moved(-d["bridge_slide_mm"], 0, -d["bridge_release_drop_mm"])
+        for lift in (0, .4, 1, 2, 3, 4, 5, 6):
+            for part in (cap, inserted):
+                self.assertAlmostEqual(volume_intersection(Pos(0, 0, lift)*part, upper), 0)
+        # Do not accept a smaller channel just because a centred beam clears:
+        # play in the slots can raise it and shift it sideways simultaneously.
         offset = d["trial_offset_mm"]
         rise = d["cap_protrusion_mm"]-d["cap_thickness_mm"]
         pivot = self.deck+rise
         lift = sqrt(rise**2+offset*(d["common_bearing_diameter_mm"]-offset))-rise
-        pose = Pos(-offset, 0, pivot+lift)*Rot(Y=d["trial_tilt_deg"])*Pos(0, 0, -pivot)
-        self.assertAlmostEqual(volume_intersection(pose*Pos(0, 0, layer)*pin, roof), 0)
-        # Conversely, a pin one layer short of home must still catch
-        # before the four feet could leave the plate in a straight pull.
-        release = self.deck-cap.bounding_box().min.Z
-        self.assertGreater(volume_intersection(Pos(0, 0, release-layer)*pin, roof), 0)
+        for sign in (-1, 1):
+            edge = moved(0, sign*d["bridge_slot_clearance_mm"], .15)
+            for az in (45, 225):
+                pose = (Pos(-offset, 0, pivot+lift)*Rot(Z=az)*Rot(Y=d["trial_tilt_deg"])
+                        *Rot(Z=-az-d["trial_yaw_deg"])*Pos(0, 0, -pivot))
+                for moving in (cap, parts["face"]):
+                    self.assertAlmostEqual(volume_intersection(pose*moving, edge), 0)
+                self.assertGreater(volume_intersection(Pos(0, 0, 1.1)*pose*cap, edge), 0)
+        # A loose beam could hold the disk yet let all toes clear the plate,
+        # drift 3.52 mm along the groove and settle on a hole's rim.
+        high = moved(0, 0, .15)
+        self.assertGreater(volume_intersection(Pos(0, 0, .01)*high, upper), 0)
+        toes_clear = self.deck-cap.bounding_box().min.Z
+        for dx in (0, -3.52, 3.52):
+            displaced = Rot(Z=315)*Pos(dx, 0, toes_clear+.001)*Rot(Z=-315)*cap
+            self.assertGreater(volume_intersection(displaced, high), 0)
+        self.assertGreater(volume_intersection(Pos(0, 0, toes_clear-.2)*cap, high), 0)
 
     def test_unworkable_geometry(self):
         for change in ({"common_bearing_diameter_mm": 7.8}, {"common_tip_flat_mm": 0.2},
