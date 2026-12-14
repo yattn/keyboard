@@ -54,6 +54,12 @@ class MountedDpadTests(unittest.TestCase):
                 self.assertLess(volume_intersection(part, fixed), 1e-6)
         for name, part in (("upper", upper), ("bottom", bottom), ("board", board)):
             self.assertTrue(part.is_valid and part.is_manifold and len(part.solids()) == 1, name)
+        obstruction = offset*cylinder(1, self.floor, self.low)
+        self.assertAlmostEqual(volume_intersection(obstruction, pad.membrane), 0)
+        clear_switch = Pos(30, 0, 0)*obstruction
+        pad.check_membrane_exit(upper, clear_switch)
+        with self.assertRaisesRegex(ValueError, "exit meets switch"):
+            pad.check_membrane_exit(upper, obstruction)
         damage = offset*cylinder(1, self.low-1, self.top+1)
         with self.assertRaisesRegex(ValueError, "continuous PCB landing"):
             pad.mount(deck, base, board-damage)

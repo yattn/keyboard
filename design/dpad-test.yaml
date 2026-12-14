@@ -42,7 +42,9 @@ trial_yaw_deg: 1
 
 # 中央保持軸の無通電候補。本体採用値ではない。ラバー中央の実測が必要。
 retention_head_diameter_mm: 6.0
-retention_head_thickness_mm: 1.2
-retention_head_gap_mm: 0.6
-retention_stem_diameter_mm: 2.4
-retention_socket_end_gap_mm: 0.2
+# 頭の下面はそのまま。天板との傾動余裕を0.2 mm（試作1層分）増やす。
+retention_head_thickness_mm: 1.0
+retention_head_gap_mm: 0.8
+retention_stem_diameter_mm: 1.8
+retention_shoulder_diameter_mm: 2.4
+retention_mouth_web_mm: 0.54

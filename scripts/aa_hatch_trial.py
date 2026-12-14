@@ -1,15 +1,10 @@
-"""Unpowered, bottom-facing AA latch coupon, separate from the C4 enclosure."""
-import argparse
-import json
-from pathlib import Path
-
+"""Baseline AA hatch geometry for the unpowered C4 assembly checks."""
 from build123d import Cylinder, Face, Pos, Rot, Wire, extrude
 
 from scripts.c4_aa import strip, supports
 from scripts.c4_latch import block
-from scripts.cad_output import fresh_output
-from scripts.layout import ROOT, number, read_yaml
-from scripts.plate import check_solid, empty, save, settings, volume_intersection
+from scripts.layout import number, read_yaml
+from scripts.plate import check_solid, empty, settings, volume_intersection
 
 
 def models(design, *, integrated=False):
@@ -173,19 +168,3 @@ def models(design, *, integrated=False):
         # used in this trial, including its press and fingernail access.
         parts["service"] = block(left, right+3*t, low, high, 0, 3*t+gap) - frame
     return parts, report
-
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--design", type=Path, default=ROOT/"design")
-    p.add_argument("--output", type=Path, default=ROOT/"generated/cad/aa-hatch-trial")
-    args = p.parse_args()
-    parts, report = models(args.design)
-    with fresh_output(args.output) as output:
-        for name, part in parts.items():
-            save(part, output/f"aa-hatch-{name}")
-        (output/"report.json").write_text(json.dumps(report, indent=2)+"\n")
-
-
-if __name__ == "__main__":
-    main()

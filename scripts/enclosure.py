@@ -96,8 +96,11 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
         empty(guard, tool, "circular opening leaves insufficient optical roof")
     for tool in [*service, ray]:
         empty(unit, tool, "printed cup obstructs sensor service or optical path")
+    # Once the main ball is lifted the three loose bearings enter/leave from above.
+    seat_path = (Pos(0,0,g["contact_z"])*Sphere(g["bearing"])
+                 + cylinder(g["bearing"], g["contact_z"], height))
     for x,y in seats(g):
-        empty(unit, Pos(x,y,g["contact_z"])*Sphere(g["bearing"]), "printed cup obstructs bearing")
+        empty(unit, Pos(x,y,0)*seat_path, "printed cup obstructs bearing access")
     return unit, cover_tools, service, stop, {
         "optical_slide_clearance_mm": travel,
         "circular_top_radius_mm": lid_radius, "bowl_inner_radius_mm": inner_r,

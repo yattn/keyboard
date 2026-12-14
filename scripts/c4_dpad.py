@@ -69,6 +69,14 @@ class MountedDpad:
                 raise ValueError(f"D-pad {name}: solids={len(part.solids())}, valid={part.is_valid}, manifold={part.is_manifold}") from error
         return upper, bottom
 
+    def check_membrane_exit(self, upper, switches):
+        # Only the nominal circular body: remove the rocker, floor and PCB
+        # before lowering it. Do not assume an ear shape or use a locating pin.
+        height = self.d["trial_membrane_height_mm"]
+        sweep = self.center*cylinder(self.d["gauge_diameter_mm"]/2, -height, self.z+height)
+        empty(sweep, upper, "D-pad nominal rubber exit meets upper shell")
+        empty(sweep, switches, "D-pad nominal rubber exit meets switch")
+
     def check(self, upper, bottom, board, references, removal):
         dp, d = self.dp, self.d
         cap, face = self.rocker["cap"], self.rocker["face"]
@@ -87,6 +95,7 @@ class MountedDpad:
         motion = dpad_common.check_motion(
             d, self.parts, self.feet, self.feet_z, self.pivot, (upper & travel,),
             self.seat, travel)
+        self.check_membrane_exit(upper, references["switches"])
         # Cap can lift from above in the nominal unretained candidate.
         lift = self.center*cylinder(d["cap_diameter_mm"]/2, self.h, self.h*2)
         empty(lift, references["caps"], "D-pad cap extraction meets keycaps")
@@ -96,6 +105,7 @@ class MountedDpad:
                 "opening_diameter_mm": d["common_bearing_diameter_mm"],
                 "contact_plane_z_mm": self.z, "pivot_z_mm": self.z+self.pivot,
                 "foot_extension_mm": d["common_foot_extension_mm"],
+                "nominal_foot_height_above_pcb_mm": self.feet_z,
                 "nominal_membrane_roof_mm": self.h-self.z-d["trial_membrane_height_mm"],
                 "contact_centers_xy_mm": {direction: [p.X, -p.Y] for direction, p in
                     zip(("right", "left", "up", "down"),
@@ -103,4 +113,4 @@ class MountedDpad:
                 "sample_tilt_deg": d["trial_tilt_deg"], "sample_yaw_deg": d["trial_yaw_deg"],
                 "sample_offset_mm": d["trial_offset_mm"], "full_yaw_range_verified": False,
                 "retention_verified": False, "physical_fit_verified": False,
-                "nominal_service_path_clear": False}
+                "nominal_membrane_body_downward_exit_clear": True}
