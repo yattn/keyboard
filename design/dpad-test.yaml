@@ -46,3 +46,10 @@ guide_clearance_mm: 0.3
 trial_tilt_deg: 7
 trial_offset_mm: 0.15
 trial_yaw_deg: 1
+
+# 中央保持軸の無通電候補。本体採用値ではない。ラバー中央の実測が必要。
+retention_head_diameter_mm: 6.0
+retention_head_thickness_mm: 1.2
+retention_head_gap_mm: 0.6
+retention_stem_diameter_mm: 2.4
+retention_socket_end_gap_mm: 0.2

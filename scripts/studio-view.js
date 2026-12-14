@@ -16,7 +16,7 @@ function createStudioView(boot, edit) {
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
     "dpad-cap": "十字キー円盤（組立姿勢）", "dpad-face": "十字型操作面（組立姿勢）",
-    "dpad-actuator": "十字キー押圧部（組立姿勢）", "ref-membrane": "交換ラバーの参考包絡",
+    "ref-membrane": "交換ラバーの参考包絡",
     "ref-top-pins": "BMP上面ピン", "ref-ball": "球",
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
@@ -24,7 +24,7 @@ function createStudioView(boot, edit) {
   let previousLayers;
   const layerInputs = new Map();
   const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry",
-                           "dpad-cap","dpad-face","dpad-actuator","ref-membrane"]);
+                           "dpad-cap","dpad-face","ref-membrane"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
   const boxLayer = name => name==="battery"?"ref-battery":name==="hatch"?"ref-hatch":

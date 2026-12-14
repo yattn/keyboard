@@ -67,6 +67,7 @@ jobs:
           sh scripts/run-container.sh python -m scripts.aa_hatch_trial
           sh scripts/run-container.sh python -m scripts.aa_contact_trial
           sh scripts/run-container.sh python -m scripts.dpad_common
+          sh scripts/run-container.sh python -m scripts.dpad_retention
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
@@ -80,6 +81,8 @@ jobs:
               "aa-contact-trial/aa-contact-frame", "aa-contact-trial/aa-contact-dummy",
               f"dpad-common-{label}/dpad-common-upper", f"dpad-common-{label}/dpad-common-cap-lift-{label}mm",
               f"dpad-common-{label}/dpad-face", f"dpad-common-{label}/dpad-base",
+              "dpad-retention/dpad-upper", "dpad-retention/dpad-base",
+              "dpad-retention/dpad-cap", "dpad-retention/dpad-face", "dpad-retention/dpad-retainer",
           ):
               check(root/f"{stem}.stl")
               assert (root/f"{stem}.step").stat().st_size
@@ -92,7 +95,7 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,dpad-actuator,ref-membrane}; do
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,ref-membrane}; do
             test -s "generated/c4-dpad/$part.stl"
             test -s "generated/c4-dpad/$part.step"
           done

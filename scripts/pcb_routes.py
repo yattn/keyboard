@@ -33,8 +33,9 @@ def placement_sha256(board, edges):
 
 def route(board, side, edges):
     data = json.loads((ROOT/"pcb"/f"routes-{side}.json").read_text())
-    if data["placement_sha256"] != placement_sha256(board, edges):
-        raise ValueError(f"{side}: placement changed; reroute before replaying copper")
+    actual = placement_sha256(board, edges)
+    if data["placement_sha256"] != actual:
+        raise ValueError(f"{side}: placement changed ({actual}); reroute before replaying copper")
 
     def trace(net, layer, start, end):
         track = pcb.PCB_TRACK(board)

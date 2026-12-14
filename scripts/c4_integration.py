@@ -411,8 +411,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             pcb -= pcb_cut
         else:
             dp = next(p for p in parts if p.kind == "dpad")
-            pad = MountedDpad(dp, read_yaml(design/"dpad-test.yaml"), h, floor, s)
-            pcb -= pad.window
+            pad = MountedDpad(dp, read_yaml(design/"dpad-test.yaml"), h, floor, s,
+                              pcb_top, pcb_bottom, trial["pcb_stop_gap_mm"])
         check_solid(pcb, None, s)
         edges = pcb_edges(pcb)
         wall_shape = outside-cavity-floor_shape
@@ -515,8 +515,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             for label, obstacle in {"upper":upper,**departure,**held}.items():
                 empty(rigid, obstacle, f"{side}: floor release path meets {label}")
                 empty(head, obstacle, f"{side}: latch head release path meets {label}")
-                if pad:
-                    empty(pose*pad.membrane, obstacle, f"membrane release path meets {label}")
         for label, part in departure.items():
             for path in vertical_exit(part, h+1):
                 empty(path, upper, f"{side}: {label} vertical exit meets upper")

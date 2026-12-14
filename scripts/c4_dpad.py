@@ -1,95 +1,107 @@
-"""REQ-038: install the coupon's moving parts, not its test stand, in the left shell."""
-from math import hypot
+"""Integrate the common PCB-plane rocker (unpowered trial, retention not yet validated)."""
+from build123d import Box, Pos, Rot
 
-from build123d import Pos, Rot, extrude
-
-from scripts import dpad_trial
+from scripts import dpad_common, dpad_trial
 from scripts.enclosure import cylinder
-from scripts.plate import empty
+from scripts.plate import check_solid, empty, volume_intersection
 from scripts.layout import dpad_projection
 
 
 class MountedDpad:
-    def __init__(self, dp, d, h, floor, s):
+    def __init__(self, dp, d, h, floor, s, pcb_top, pcb_bottom, gap):
         self.dp, self.d, self.s = dp, d, s
-        self.parts, self.feet, self.feet_z, self.pivot = dpad_trial.geometry(d, s)
-        # Align bearing rims, not undersides: C4 uses a different roof thickness.
-        self.z = h-self.parts["upper"].bounding_box().max.Z
+        self.z, self.low, self.h, self.floor = pcb_top, pcb_bottom, h, floor
+        self.gap = gap
+        self.parts, self.feet, self.feet_z, self.pivot = dpad_common.geometry(
+            d, s, h-pcb_top, d["common_foot_extension_mm"])
         self.seat = Pos(dp.x, -dp.y, self.z)*Rot(Z=-dp.angle)
-        self.h, self.floor = h, floor
-        self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "face", "actuator")}
-        gauge = d["gauge_diameter_mm"]/2
-        self.membrane = self.seat*cylinder(gauge, 0, self.feet_z)
-        # Leave a full landing under all four guide corners, including the bed-facing side.
-        self.radius = hypot(gauge+d["guide_clearance_mm"]+d["plate_thickness_mm"],
-                            d["post_width_mm"]) + d["guide_clearance_mm"]
         self.center = Pos(dp.x, -dp.y, 0)
-        self.window = self.center*cylinder(dp.width/2, floor, h)
+        self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "face")}
+        # Nominal neutral clearance envelope, not a measured rubber solid.
+        self.membrane = self.seat*cylinder(d["gauge_diameter_mm"]/2, 0, d["trial_membrane_height_mm"])
+        self.radius = d["contact_radius_mm"]+d["foot_diameter_mm"]/2+s.web
+        self.landing = self.center*cylinder(self.radius, self.low, self.z)
+        span = 2*d["contact_radius_mm"]+d["foot_diameter_mm"]
+        height = self.low-floor+.2
+        pose = Pos(dp.x, -dp.y, self.low-height/2)*Rot(Z=-dp.angle)
+        # Two straight ribs support the four load centres without a solid plinth.
+        self.support = pose*(Box(span, 2*s.web, height)+Box(2*s.web, span, height))
 
     def mount(self, upper, bottom, board):
-        d, web = self.d, self.s.web
-        bb = board.bounding_box()
-        rim = self.center*cylinder(self.dp.width/2+web, bb.min.Z, bb.max.Z)-self.window
-        if (rim-board).volume > 1e-5:
-            raise ValueError("D-pad window lacks fit-board web")
-        if self.z < self.floor+web or self.z+self.feet_z >= bb.min.Z:
-            raise ValueError("D-pad seat does not fit below the board")
-        # Keep the platform and loose rubber clear of sidewalls, battery ribs and board seats.
-        bay = self.center*cylinder(self.radius, self.floor, self.z+self.feet_z)
-        empty(bay, upper, "D-pad bay meets upper shell")
-        empty(bay, bottom, "D-pad bay meets bottom support")
-        roof = self.h-self.z-self.s.thickness
-        hole = self.seat*cylinder(d["opening_diameter_mm"]/2, roof-1, self.h-self.z+1)
-        upper -= hole
-        for x in (-1, 1):
-            for y in (-1, 1):
-                upper += self.seat*dpad_trial.yaw_stop(d, roof, x, y)
-        # Non-electrical replacement for the flat contact surface. The guides and
-        # the rubber leave with the floor, before the fit board slides straight out.
-        bottom += self.center*cylinder(self.radius, self.floor, self.z)
-        for guide in dpad_trial.guides(d):
-            bottom += self.seat*guide
+        d, s = self.d, self.s
+        if volume_intersection(self.landing, board) < self.landing.volume-1e-5:
+            raise ValueError("D-pad contacts lack continuous PCB landing")
+        # The nominal 4 mm membrane envelope exceeds the 3.5 mm under-roof
+        # space. Relieve only its footprint; the top rim datum is unchanged.
+        membrane_top = d["trial_membrane_height_mm"]
+        if self.h-self.z-membrane_top < s.web-1e-7:
+            raise ValueError("D-pad membrane relief would thin the roof below minimum web")
+        # Keep the relief boundary inside the guides. Equal radii create a
+        # tangent line at the guide inner face in the boolean union.
+        upper -= self.seat*cylinder(d["gauge_diameter_mm"]/2+d["guide_clearance_mm"]/2,
+                                    0, membrane_top)
+        # Use the very same bearing and four apertures as the measured coupon.
+        lo, hi = self.h-self.z-s.thickness-1, self.h-self.z+1
+        upper -= self.seat*cylinder(d["common_bearing_diameter_mm"]/2, lo, hi)
+        for x, y in self.feet:
+            upper -= self.seat*Pos(x, y, 0)*cylinder(d["common_foot_opening_mm"]/2, lo, hi)
+        # The old bottom seat and PCB window are gone. Four roof-side guides
+        # leave the rubber on the board and clear its downward removal.
+        # The ear/hole position is not measured, so no invented locating pin.
+        roof = self.h-self.z
+        # Attach through the roof thickness rather than a 0.1 mm overlap.
+        height = roof-self.gap-s.web/2
+        if height <= 0:
+            raise ValueError("no space for common-plane rubber guides")
+        t = d["plate_thickness_mm"]
+        radial = d["gauge_diameter_mm"]/2+d["guide_clearance_mm"]+t/2
+        for angle in range(0,360,90):
+            guide = self.seat*Rot(Z=angle)*Pos(radial,0,self.gap+height/2)*Box(
+                t, 2*d["post_width_mm"], height)
+            if volume_intersection(upper, guide) < t*t*.05:
+                raise ValueError("D-pad guide lacks roof attachment")
+            upper += guide
+        bottom += self.support
+        for name, part in (("upper", upper), ("bottom", bottom)):
+            try:
+                check_solid(part, None, s)
+            except ValueError as error:
+                raise ValueError(f"D-pad {name}: solids={len(part.solids())}, valid={part.is_valid}, manifold={part.is_manifold}") from error
         return upper, bottom
 
     def check(self, upper, bottom, board, references, removal):
         dp, d = self.dp, self.d
-        cap, arm = self.rocker["cap"], self.rocker["actuator"]
-        face = self.rocker["face"]
-        empty(cap, arm, "D-pad peg meets actuator")
+        cap, face = self.rocker["cap"], self.rocker["face"]
         empty(cap, face, "D-pad face peg meets disk")
-        empty(face, arm, "D-pad face meets actuator")
-        # The downward projection of the cross (including the square socket) also
-        # covers the smaller feet. Leave the disk in the bearing during removal.
-        arm_top = max((f for f in arm.faces() if f.normal_at().Z > 1-1e-7), key=lambda f: f.area)
-        path = extrude(arm_top, amount=self.h+1, dir=(0, 0, -1))
-        for fixed in (upper, board, cap, *references.values()):
-            empty(path, fixed, "D-pad actuator cannot be removed from below")
-        # Moving up, every section below the bearing rim shrinks; above the roof
-        # reserve the entire disk, not just the portion beside the keycaps.
+        fixed = {"upper":upper, "bottom":bottom, "fit-board":board, "battery-exchange":removal, **references}
+        for name, obstacle in fixed.items():
+            empty(self.membrane, obstacle, f"D-pad neutral rubber envelope overlaps {name}")
+        for obstacle in (removal, *[v for k,v in references.items() if k != "pcb"]):
+            empty(self.support, obstacle, "D-pad PCB support meets component or service envelope")
+        # Bound the swept region by the existing top envelope; no separate
+        # moving actuator or window below the board.
+        travel = self.center*cylinder(d["surface_envelope_mm"]/2, self.z, self.h+dp.width)
+        for name, obstacle in fixed.items():
+            if name != "upper":
+                empty(travel, obstacle, f"D-pad swept region obstructed by {name}")
+        motion = dpad_trial.check_motion(
+            {**d, "opening_diameter_mm": d["common_bearing_diameter_mm"]},
+            self.parts, self.feet, self.feet_z, self.pivot, (upper & travel,),
+            self.seat, travel)
+        # Cap can lift from above in the nominal unretained candidate.
         lift = self.center*cylinder(d["cap_diameter_mm"]/2, self.h, self.h*2)
-        empty(lift, references["caps"], "D-pad cap cannot be lifted past keycaps")
-        # The rubber envelope describes neutral height only; it is deliberately
-        # not a rigid obstacle for the pressed poses.
-        fixed = (upper, bottom, board, removal, *references.values())
-        for part in (*fixed, cap, face, arm):
-            empty(self.membrane, part, "D-pad membrane overlaps at rest")
-        # Check the common window once against every fixed part except the roof.
-        # Each pose must then be wholly inside this volume and clear of the actual
-        # roof section (rim and yaw stops). Avoid thousands of whole-board booleans.
-        # Only the cap and face need the wider sweep above the bearing rim.
-        travel = self.center*(cylinder(dp.width/2, self.z, self.h)
-                             + cylinder(d["surface_envelope_mm"]/2, self.h, self.h+dp.width))
-        for obstacle in (bottom, board, removal, *references.values()):
-            empty(travel, obstacle, "D-pad swept window obstructed")
-        motion = dpad_trial.check_motion(d, self.parts, self.feet, self.feet_z,
-                                         self.pivot, (upper & travel,), self.seat, travel)
+        empty(lift, references["caps"], "D-pad cap extraction meets keycaps")
         return {**motion, "center_xy_mm": [dp.x, dp.y], "angle_deg": dp.angle,
                 "cap_diameter_mm": d["cap_diameter_mm"], "projection_mm": dpad_projection(d),
                 "surface_envelope_mm": d["surface_envelope_mm"],
-                "opening_diameter_mm": d["opening_diameter_mm"], "board_window_mm": dp.width,
+                "opening_diameter_mm": d["common_bearing_diameter_mm"],
                 "contact_plane_z_mm": self.z, "pivot_z_mm": self.z+self.pivot,
-                "contact_centers_xy_mm": [[p.X, -p.Y] for p in
-                                          ((self.seat*Pos(x, y, 0)).position for x, y in self.feet)],
+                "foot_extension_mm": d["common_foot_extension_mm"],
+                "nominal_membrane_roof_mm": self.h-self.z-d["trial_membrane_height_mm"],
+                "contact_centers_xy_mm": {direction: [p.X, -p.Y] for direction, p in
+                    zip(("right", "left", "up", "down"),
+                        ((self.seat*Pos(x,y,0)).position for x,y in self.feet))},
                 "sample_tilt_deg": d["trial_tilt_deg"], "sample_yaw_deg": d["trial_yaw_deg"],
                 "sample_offset_mm": d["trial_offset_mm"], "full_yaw_range_verified": False,
-                "physical_fit_verified": False, "nominal_service_path_clear": True}
+                "retention_verified": False, "physical_fit_verified": False,
+                "nominal_service_path_clear": False}

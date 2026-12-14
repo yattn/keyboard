@@ -382,6 +382,21 @@ def main():
                                  "unplaced_symbols": absent}
         if side == "right":
             report["sides"][side]["fpc_connector_xy_mm"] = data["fpc_connector_xy_mm"]
+        else:
+            # CAD supplies the transformed centres. Keep rubber pad dimensions
+            # and physical placement uncommitted until the membrane is measured.
+            dpad = geometry["dpad"]
+            if abs(dpad["contact_plane_z_mm"]-plan["pcb_top_z_mm"]) > 1e-6:
+                raise ValueError("D-pad contact plane differs from PCB")
+            contacts = dpad["contact_centers_xy_mm"]
+            pending = [item for item in data["inputs"] if item["switch"] == "rubber"]
+            if set(contacts) != {item["id"].rsplit("_", 1)[1].lower() for item in pending}:
+                raise ValueError("D-pad CAD directions differ from matrix")
+            report["sides"][side]["dpad_contacts_candidate"] = [
+                {"id": item["id"], "center_xy_mm": contacts[item["id"].rsplit("_", 1)[1].lower()],
+                 "row": item["row"], "column": item["column"],
+                 "nets": [item["nets"]["switch_a"], item["nets"]["switch_b"]]}
+                for item in pending]
     report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits", "battery contacts",
                              "D-pad electrodes and diodes", "final board outline and cutouts",
                              "physical fit", "product ERC/DRC"]
