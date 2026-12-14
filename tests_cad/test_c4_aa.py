@@ -32,6 +32,9 @@ class IntegratedAATests(unittest.TestCase):
         a, slot = self.c["inside_mm"]/2, self.c["guide_mm"]/2
         b = a+self.c["panel_mm"]
         end = self.e["battery_hatch_mm"][0]/2
+        terminals = self.parts["terminals"]
+        empty(terminals, lid, "terminal space meets lid")
+        empty(terminals, frame, "terminal space meets panel")
         bridge = r["terminal_bridge_z_mm"]
         for sign, kind in ((-1, "spring"), (1, "button")):
             top = r["terminal_seat_z_mm"][kind]
@@ -42,6 +45,11 @@ class IntegratedAATests(unittest.TestCase):
             rear = block(*sorted((sign*b, sign*end)), -slot, slot, low, self.h)
             self.assertAlmostEqual(volume_intersection(frame, wall), wall.volume)
             self.assertAlmostEqual(volume_intersection(frame, rear), 0)
+            fold = top+self.c[kind+"_sheet_mm"]
+            self.assertAlmostEqual(r["terminal_fold_top_z_mm"][kind], fold)
+            for lo, hi, z0, z1 in ((a, end, top, fold), (b, end, low, top)):
+                space = block(*sorted((sign*lo, sign*hi)), -slot, slot, z0, z1)
+                self.assertAlmostEqual(volume_intersection(terminals, space), space.volume)
         # Only two short, anchored bridges beyond 45 degrees, one per end.
         roofs = [f for f in frame.faces() if f.normal_at().Z < -1/sqrt(2)-1e-6
                  and f.bounding_box().min.Z > 1e-6]

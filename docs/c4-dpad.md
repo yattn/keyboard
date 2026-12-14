@@ -4,11 +4,13 @@
 
 ## CADとエディター
 
-[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の通常実行で、`c4-integration-cad` に組立STEPと検証レポート、`c4-editors` に2D・3D・登録CADがある。登録CADの円盤・十字型操作面は組立座標にあり、印刷には `prototype-cad` → `dpad-trial/` の造形姿勢のファイルを使う。登録CADを見る場合はエディターのフォルダーを `python3 -m http.server --bind 127.0.0.1` で配信し、http://localhost:8000 を開く。ローカル生成は既存のCAD環境で `mise run cad:c4-dpad`。編集する場合は出力の `keyboard-shape.json` をエディターで開き、保存した共通JSONを、CAD環境で `python -m scripts.c4_integration --input … --output …` に渡す。
+[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の通常実行で、`c4-integration-cad` に組立STEPと検証レポート、`c4-editors` に2D・3D・登録CADがある。登録CADの円盤・十字型操作面は組立姿勢。造形姿勢は同じ実行の `prototype-cad` → [共通PCB面の十字キー](dpad-trial.md)を参照。追加の単体印刷は不要。
+
+登録CADを見る場合はエディターのフォルダーを `python3 -m http.server --bind 127.0.0.1` で配信し、http://localhost:8000 を開く。ローカル生成は既存のCAD環境で `mise run cad:c4-dpad`。編集する場合は出力の `keyboard-shape.json` をエディターで開き、保存した共通JSONを、CAD環境で `python -m scripts.c4_integration --input … --output …` に渡す。
 
 ## 構造と評価
 
-- 共通PCB上面を十字キー接点面とする。円盤φ38・表側十字・突出9.6 mmは維持。共通面の単体試験で採用した足の0.2 mm延長を流用し、旧の別体押圧部と大きなPCB窓を廃止する候補。
+- 共通PCB上面を十字キー接点面とする。円盤φ38 mm、突出9.6 mm。足4本は円盤と一体で、単体試験を踏まえ0.2 mm延長。中央にPCB窓は設けない。
 - PCB下面には接点域を支える底板一体の支持面、天板には中央支点穴と足4本の穴、外周案内を置く。基板の接点位置・ラバー実形状・位置決め穴は未実測。
 - 反転時の円盤保持、実際の回転端と復帰、位置決めと交換性、ラバー圧縮、導通は未確認。この段階では本体印刷・発注に使わない。現物の評価は #52、#110、電気検証は #53 に従う。
 
@@ -17,6 +19,8 @@
 この候補の左右底板には、[蓋の受け](aa-hatch-trial.md)、横ずれを抑えるリブ、端子の支持壁が一体で付く。別体の電池ボックスやネジは使わない。蓋の作動域を空けるため、支持壁の下は両側から45°で立ち上げ、中央8.6 mmだけを橋渡しする。蓋の解除側は左右とも手前。底面の交換口は53×15.5 mmのまま。仮基板だけを63×19.7 mm切り欠き、底板の着脱時に支持壁を逃がす。
 
 [机上ゲージ](aa-contact-trial.md)から引き継ぐのは端板の内寸54.1 mm、板厚1.6 mmと背面溝幅8.6 mm。4本脚は使わない。蓋の爪・ばねと端子下端の間に公称0.5 mmを残すため、端板上端を209側で1.70 mm、228側で0.86 mm高くした。接触位置も同じだけ軸から外れるので、ゲージでの適合がそのまま本体の適合を意味しない。
+
+端板上には [209](https://www.keyelco.com/product-pdf.cfm?p=875)・[228](https://www.keyelco.com/product-pdf.cfm?p=877) の公称板厚1枚分（0.30・0.25 mm）を最低限見込み、背面溝とともに底板の着脱姿勢で干渉を調べる。レポートの `terminal_fold_headroom_upper_mm` は折返しが端板上面に密着した場合の天井までの残り寸法の上限。標準案は209側0.35 mm、228側0.74 mm。曲げ・浮き・公差・絶縁材がこれを使うため、正の値でも適合を示さない。
 
 組立は端子なしの樹脂ダミーで評価する。背面の耳・配線、金属の折返し・圧縮・保持、蓋の実際の掛かり、橋の垂れ、絶縁は未確認。0.5 mmは空間であり絶縁の保証ではない。CF樹脂へ裸端子を取り付けない。実電池・通電・本体印刷・基板発注の判断は [#52](https://github.com/yattn/keyboard/issues/52) に従う。
 

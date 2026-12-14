@@ -79,6 +79,18 @@ class Part:
             number(getattr(self, field), f"{self.id}.{field}", field in ("width", "height"))
 
 
+def aa_terminal_heights(e, trial, floor, contacts):
+    """Integrated panel top and minimum space for one nominal layer over it."""
+    gap = e["battery_insulation_space_mm"]
+    axis = floor + gap + e["battery_cell_mm"][1]/2
+    above_lid = 3*trial["lid_thickness_mm"] + gap
+    heights = {}
+    for kind in ("spring", "button"):
+        panel = max(axis+contacts[kind+"_drop_mm"], above_lid+contacts[kind+"_depth_mm"])
+        heights[kind] = panel, panel+contacts[kind+"_sheet_mm"]
+    return heights
+
+
 def aa_pcb_notch(e, trial, panel):
     """Allow for the terminal end walls and lateral play of the integrated AA bottom."""
     gap = trial["pcb_edge_clearance_mm"]

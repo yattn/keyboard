@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 import pcbnew as pcb
 
 from scripts import pcb_bmp, pcb_power, pcb_routes
-from scripts.cad_output import design_hashes, shape_digest
+from scripts.cad_output import design_hashes, pcb_geometry, shape_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = Path("/usr/share/kicad")
@@ -347,7 +347,9 @@ def main():
             or plan["design_sha256"] != geometry["design_sha256"]
             or plan["shape_sha256"] != shape_digest(shape)):
         raise ValueError("Matrix, CAD and design must be generated from the same input")
-    routed = shape == json.loads((ROOT/"design/keyboard-shape.json").read_text())
+    # Require the same CAD input above even if only the display settings differ.
+    registered = json.loads((ROOT/"design/keyboard-shape.json").read_text())
+    routed = pcb_geometry(shape) == pcb_geometry(registered)
     out = ROOT/"generated/pcb-draft"
     out.mkdir(parents=True, exist_ok=True)
     # Include the attributed footprint for standalone artifact inspection.

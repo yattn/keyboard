@@ -2,7 +2,7 @@
 from build123d import Compound, Face, Plane, Rot, Wire, extrude
 
 from scripts.c4_latch import block
-from scripts.layout import aa_pcb_notch, number, read_yaml
+from scripts.layout import aa_pcb_notch, aa_terminal_heights, number, read_yaml
 from scripts.plate import empty, volume_intersection
 
 
@@ -30,11 +30,17 @@ def supports(design, e, floor, trial, low, high):
 
     # The opening stays rectangular down to the underside. Above the
     # moving lid, lean in at 45 degrees from the solid rim on each side.
-    legs, heights, offsets = [], {}, {}
+    legs, clearance, heights, folds, offsets = [], [], {}, {}, {}
+    seats = aa_terminal_heights(e, trial, floor, c)
     bridge = above_lid + max(-low, high) - slot
     for sign, kind in ((-1, "spring"), (1, "button")):
-        top = max(axis+c[kind+"_drop_mm"], above_lid+c[kind+"_depth_mm"])
+        top, fold = seats[kind]
         heights[kind] = round(top, 6)
+        folds[kind] = round(fold, 6)
+        # Reserve the fold and the open back, not a guessed spring profile.
+        lip = block(*sorted((sign*a, sign*end)), -slot, slot, top, fold)
+        back = block(*sorted((sign*(a+panel), sign*end)), -slot, slot, top-c[kind+"_depth_mm"], top)
+        clearance.append(lip+back)
         offsets[kind] = round(top-axis-c[kind+"_drop_mm"], 6)
         if top-bridge < c[kind+"_drop_mm"]:
             raise ValueError("too little AA panel below its seating edge")
@@ -54,13 +60,15 @@ def supports(design, e, floor, trial, low, high):
                               *sorted((side*hh, side*(hh+t))), 3*t, axis))
         legs.append(block(*sorted((sign*a,sign*(a+panel))),-slot,slot,bridge,top))
     # Reserve board space for the end walls AND the lateral travel of the bottom.
-    return legs, {"pcb_notch_mm": aa_pcb_notch(e, trial, panel),
-                  "terminal_inside_mm": 2*a, "terminal_panel_mm": panel,
-                  "terminal_rear_channel_mm": [2*slot, round(end-a-panel, 6)],
-                  "terminal_seat_z_mm": heights, "terminal_contact_offset_z_mm": offsets,
-                  "terminal_bridge_z_mm": round(bridge, 6),
-                  "terminal_to_lid_allowance_mm": gap,
-                  "terminal_fit_verified": False, "insulation_verified": False}
+    return legs, Compound(children=clearance), {
+        "pcb_notch_mm": aa_pcb_notch(e, trial, panel),
+        "terminal_fold_top_z_mm": folds,
+        "terminal_inside_mm": 2*a, "terminal_panel_mm": panel,
+        "terminal_rear_channel_mm": [2*slot, round(end-a-panel, 6)],
+        "terminal_seat_z_mm": heights, "terminal_contact_offset_z_mm": offsets,
+        "terminal_bridge_z_mm": round(bridge, 6),
+        "terminal_to_lid_allowance_mm": gap,
+        "terminal_fit_verified": False, "insulation_verified": False}
 
 
 def placed(part, side, pose):

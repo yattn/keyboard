@@ -374,6 +374,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                              "printability and physical tests",
                              "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"]}
     aa = aa_models(design, integrated=True)
+    headroom = {k: round(deck_z-z, 6) for k, z in aa[1]["terminal_fold_top_z_mm"].items()}
+    if min(headroom.values()) <= 1e-6:
+        raise ValueError("no headroom for AA terminal fold below deck")
+    aa[1]["terminal_fold_headroom_upper_mm"] = headroom
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
@@ -495,6 +499,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
+        terminals = place_aa(aa[0]["terminals"], side, pose)
+        for part in (bottom, references["lid"], references["usb-access"], references["switches"]):
+            empty(terminals, part, "AA terminal fold or rear channel obstructed")
         service = place_aa(aa[0]["service"], side, pose)
         empty(service, bottom, "bottom obstructs AA hatch release")
         empty(service, upper, "upper shell obstructs AA hatch release")
@@ -511,8 +518,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         # Check the whole rigid assembly, with a prescribed latch displacement.
         for pose, stroke in removal_poses(motion):
             rigid = pose*motion["rigid"]
+            moved_terminals = pose*terminals
             head = pose*Pos(-motion["sign"]*stroke,0,0)*motion["head"]
             for label, obstacle in {"upper":upper,**departure,**held}.items():
+                empty(moved_terminals, obstacle, f"{side}: AA terminal clearance meets {label}")
                 empty(rigid, obstacle, f"{side}: floor release path meets {label}")
                 empty(head, obstacle, f"{side}: latch head release path meets {label}")
         for label, part in departure.items():

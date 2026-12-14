@@ -112,6 +112,10 @@ cases.push(["controller -80 degrees", {angle:-80}, {}, true],
            ["wall change", {}, {}, true, null, null, 2.1]);
 const low=S.previewModel(boot,standard.candidate,{...standard.dimensions,height:18},standard.electronics,{});
 if(!low.warnings.some(w=>w.includes("センサー保持部")))throw Error("sensor height warning missing");
+for(const height of [18.05,18.06]){
+ const preview=S.previewModel(boot,standard.candidate,{...standard.dimensions,height},standard.electronics,{});
+ if(preview.warnings.some(w=>w.includes("単3端子"))!==(height===18.05))throw Error("AA fold clearance boundary");
+}
 const conflict=(controller,battery)=>S.previewModel(boot,standard.candidate,standard.dimensions,{
  ...standard.electronics,controller:{...standard.electronics.controller,...controller},
  battery:{...standard.electronics.battery,...battery}},{}).warnings;

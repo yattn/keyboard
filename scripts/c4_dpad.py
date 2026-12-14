@@ -1,7 +1,7 @@
 """Integrate the common PCB-plane rocker (unpowered trial, retention not yet validated)."""
 from build123d import Box, Pos, Rot
 
-from scripts import dpad_common, dpad_trial
+from scripts import dpad_common
 from scripts.enclosure import cylinder
 from scripts.plate import check_solid, empty, volume_intersection
 from scripts.layout import dpad_projection
@@ -84,9 +84,8 @@ class MountedDpad:
         for name, obstacle in fixed.items():
             if name != "upper":
                 empty(travel, obstacle, f"D-pad swept region obstructed by {name}")
-        motion = dpad_trial.check_motion(
-            {**d, "opening_diameter_mm": d["common_bearing_diameter_mm"]},
-            self.parts, self.feet, self.feet_z, self.pivot, (upper & travel,),
+        motion = dpad_common.check_motion(
+            d, self.parts, self.feet, self.feet_z, self.pivot, (upper & travel,),
             self.seat, travel)
         # Cap can lift from above in the nominal unretained candidate.
         lift = self.center*cylinder(d["cap_diameter_mm"]/2, self.h, self.h*2)

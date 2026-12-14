@@ -83,6 +83,7 @@ class C4IntegrationTests(unittest.TestCase):
             aa = place["integrated_aa_trial"]
             self.assertEqual(aa["pcb_notch_mm"], [63, 19.7])
             self.assertEqual(aa["removal_poses"], 16)
+            self.assertEqual(aa["terminal_fold_headroom_upper_mm"], {"spring": .35, "button": .74})
             self.assertTrue(place["dummy_exchange_sweep_clear"])
             for check in ("terminal_fit_verified", "insulation_verified", "release_force_verified", "print_verified"):
                 self.assertFalse(aa[check])

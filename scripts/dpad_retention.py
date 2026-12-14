@@ -6,7 +6,7 @@ from pathlib import Path
 
 from build123d import Pos
 
-from scripts import dpad_common, dpad_trial as trial
+from scripts import dpad_common
 from scripts.cad_output import fresh_output
 from scripts.enclosure import cylinder
 from scripts.layout import ROOT, read_yaml
@@ -49,9 +49,8 @@ def models(design):
     # Assembly from below: shaft passes the bearing aperture before the head
     # reaches it. The PCB and unmodified rubber are installed afterwards.
     # The 1 mm upward probe must hit the roof for every motion sample.
-    report = trial.check_motion({**d, "opening_diameter_mm": d["common_bearing_diameter_mm"]},
-                                parts, feet, tip, pivot, (parts["upper"], parts["base"]),
-                                capture=(head, parts["upper"], s.web))
+    report = dpad_common.check_motion(d, parts, feet, tip, pivot, (parts["upper"], parts["base"]),
+                                      capture=(head, parts["upper"], s.web))
     lever = pivot-lo
     extremum = min(a, atan2(radius, lever))
     minimum_z = lo+lever*(1-cos(extremum))-radius*sin(extremum)
@@ -80,7 +79,7 @@ def main():
     with fresh_output(args.output) as out:
         for name, part in parts.items():
             pose = (Pos(0,0,-part.bounding_box().min.Z)*part if name=="retainer"
-                    else trial.print_pose(name, part))
+                    else dpad_common.print_pose(name, part))
             save(pose, out/f"dpad-{name}")
         (out/"report.json").write_text(json.dumps(report, indent=2)+"\n")
 

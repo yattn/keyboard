@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from scripts.cad_output import design_hashes, shape_digest
-from scripts.candidate import default_shape, normalize_shape
+from scripts.candidate import default_shape, normalize_shape, read_shape
 from scripts.layout import ROOT, read_yaml
 
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
@@ -151,7 +151,7 @@ def main():
     p.add_argument("--input", type=Path)
     p.add_argument("--output", type=Path, default=ROOT/"generated/pcb-plan")
     a = p.parse_args()
-    raw = default_shape(a.design) if a.input is None else json.loads(a.input.read_text(encoding="utf-8"))
+    raw = default_shape(a.design) if a.input is None else read_shape(a.input, a.design)
     shape = normalize_shape(raw, a.design)
     plan = make_plan(shape, read_yaml(a.design/"electronics.yaml"), read_yaml(a.design/"case.yaml"))
     plan["shape_sha256"] = shape_digest(shape)

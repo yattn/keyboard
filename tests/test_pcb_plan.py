@@ -1,10 +1,13 @@
 import copy
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.candidate import default_shape
+from scripts.cad_output import pcb_geometry, shape_digest
+from scripts.candidate import PREVIOUS_REVISION, default_shape
 from scripts.layout import ROOT, read_yaml
 from scripts.pcb_plan import make_plan, write_plan
 
@@ -53,6 +56,41 @@ class PCBPlanTests(unittest.TestCase):
         self.assertEqual(plan["transform"], original["transform"])
         actual = next(x for x in plan["sides"]["left"]["inputs"] if x["id"] == "L_T0")
         self.assertEqual(actual["placement"], {k: p[k] for k in ("x", "y", "angle")})
+
+    def test_posture_keeps_copper_but_not_the_asset_identity(self):
+        saved = copy.deepcopy(self.shape)
+        saved["dimensions"].update(gap=50, left_rotation=-25, right_rotation=40)
+        saved["candidate"]["view"].update(zoom=1.25, px_per_mm=3.95)
+        saved["candidate"]["name"] = "desk"
+        original = pcb_geometry(self.shape)
+        self.assertEqual(pcb_geometry(saved), original)
+        self.assertNotEqual(shape_digest(saved), shape_digest(self.shape))
+        for change in ("placement", "controller", "height", "outline"):
+            with self.subTest(change=change):
+                edited = copy.deepcopy(saved)
+                if change == "placement":
+                    next(p for p in edited["candidate"]["parts"] if p["id"] == "L_T0")["x"] += .1
+                elif change == "controller":
+                    edited["electronics"]["controller"]["x"] += .1
+                elif change == "height":
+                    edited["dimensions"]["height"] += .1
+                else:
+                    edited["outlines"] = {"pcb": [[0, 0], [120, 0], [120, 110], [0, 110]]}
+                self.assertNotEqual(pcb_geometry(edited), original)
+
+    def test_saved_palm_uses_the_same_upgrade_as_cad(self):
+        saved = copy.deepcopy(self.shape)
+        saved["candidate"]["revision"] = PREVIOUS_REVISION
+        right = next(p for p in saved["candidate"]["parts"] if p["id"] == "R_PALM")
+        right.update(cap="1.5U", width=27.525, x=87.25)
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp)/"saved.json", Path(tmp)/"matrix"
+            source.write_text(json.dumps(saved))
+            subprocess.run([sys.executable, "-m", "scripts.pcb_plan", "--input", source, "--output", out],
+                           check=True, cwd=ROOT, stdout=subprocess.DEVNULL)
+            matrix = json.loads((out/"matrix.json").read_text())
+            self.assertEqual(matrix["sides"], make_plan(self.shape, self.electrical, self.case)["sides"])
+            self.assertEqual(json.loads(source.read_text()), saved)
 
     def test_right_connector_follows_case_datum(self):
         case = copy.deepcopy(self.case)

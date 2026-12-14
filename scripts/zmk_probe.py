@@ -1,17 +1,16 @@
-"""Generate an unflashable-by-default compile probe from the preliminary PCB plan."""
+"""Generate a compile-only C4 bring-up candidate from the preliminary PCB plan."""
 import json
 import shutil
-from pathlib import Path
 
 from scripts.layout import ROOT
 
-def main():
-    source = ROOT/"generated/pcb-plan"
+
+def generate(source, config):
     plan = json.loads((source/"matrix.json").read_text(encoding="utf-8"))
-    config = ROOT/"generated/zmk-probe/config"
     shield = config/"boards/shields/c4_probe"
     shield.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT/"firmware/west.yml", config/"west.yml")
+    shutil.copyfile(ROOT/"firmware/c4_probe.keymap", shield/"c4_probe.keymap")
     shutil.copyfile(source/"matrix.dtsi", shield/"matrix.dtsi")
 
     def write(name, text):
@@ -105,18 +104,6 @@ endif
             conf += "CONFIG_ZMK_USB=n\n"
         write(f"c4_probe_{side}.conf", conf)
 
-    # No host actions on a compile-only probe; keymap length is generated.
-    bindings = " ".join("&none" for _ in plan["transform"]["map"])
-    write("c4_probe.keymap", f"""#include <behaviors.dtsi>
-/ {{
-    keymap {{
-        compatible = "zmk,keymap";
-        default_layer {{
-            bindings = <{bindings}>;
-        }};
-    }};
-}};
-""")
 
 if __name__ == "__main__":
-    main()
+    generate(ROOT/"generated/pcb-plan", ROOT/"generated/zmk-probe/config")

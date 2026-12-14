@@ -1,17 +1,134 @@
-"""Unpowered #110 coupon: a shallow rocker over the unbroken MX contact plane."""
+"""Common-plane rocker geometry, motion checks and unpowered fixture."""
 import argparse
 import json
 from math import acos, atan2, cos, degrees, hypot, radians, sin, sqrt
 from pathlib import Path
 
-from build123d import Pos, Rot, Sphere
+from build123d import Box, Compound, Face, Pos, Rot, Sphere, Wire, extrude
 
-from scripts import dpad_trial as trial
 from scripts.cad_output import fresh_output
 from scripts.candidate import default_shape
 from scripts.enclosure import cylinder
-from scripts.layout import ROOT, number, read_yaml
-from scripts.plate import check_solid, empty, save, settings
+from scripts.layout import ROOT, dpad_face_outline, number, read_yaml
+from scripts.plate import check_solid, empty, save, settings, volume_intersection
+
+
+def guides(d):
+    gauge = d["gauge_diameter_mm"]/2 + d["guide_clearance_mm"]
+    t = d["plate_thickness_mm"]
+    for angle in range(0, 360, 90):
+        yield Rot(Z=angle)*Pos(gauge+t/2, 0, t/2)*Box(t, 2*d["post_width_mm"], t)
+
+
+def stand(d):
+    """Flat contact surface with four rubber guides."""
+    gap, t = d["guide_clearance_mm"], d["plate_thickness_mm"]
+    inside = d["fixture_width_mm"]+2*gap
+    outside = inside+2*t
+    base = Box(outside, outside, 2*t) - Pos(0, 0, t)*Box(inside, inside, 2*t)
+    for guide in guides(d):
+        base += guide
+    return base
+
+
+def frame(d, seat, t, bore):
+    width, post = d["fixture_width_mm"], d["post_width_mm"]
+    roof = seat-t
+    # Flat roof on the bed. The four corners grow vertically.
+    upper = Pos(0, 0, roof+t/2)*Box(width, width, t) - cylinder(bore, roof-1, seat+1)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            p = (width-post)/2
+            upper += Pos(x*p, y*p, roof/2)*Box(post, post, roof)
+    return upper
+
+
+def add_face(d, cap, seat):
+    disk = d["cap_diameter_mm"]/2
+    peg, socket = d["peg_width_mm"], d["socket_width_mm"]
+    # Keep the complete original disk. Only the additional layer has sockets.
+    top = seat + d["cap_protrusion_mm"]
+    depth, pin = d["face_socket_depth_mm"], d["face_pin_length_mm"]
+    offset, face_t = d["face_pin_offset_mm"], d["face_thickness_mm"]
+    face_outline = dpad_face_outline(d)
+    if not (0 < pin < depth and socket/2 < offset
+            and hypot(offset+socket/2, socket/2) < disk-d["face_edge_margin_mm"]
+            and socket < d["face_arm_width_mm"]):
+        raise ValueError("invalid D-pad face pin dimensions")
+    layer = cylinder(disk, top, top+depth)
+    face = extrude(Face(Wire.make_polygon([(x, y, top+depth) for x, y in face_outline],
+                                          close=True)), amount=face_t, dir=(0, 0, 1))
+    for x in (-offset, offset):
+        layer -= Pos(x, 0, top+depth/2)*Box(socket, socket, depth+2)
+        face += Pos(x, 0, top+depth-pin/2)*Box(peg, peg, pin)
+    cap += layer
+    if volume_intersection(cap, face) > 1e-6:
+        raise ValueError("D-pad face pin interferes")
+    return cap, face
+
+
+def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=None, capture=None):
+    """Use the same pivot, eight directions and eccentricity samples in both assemblies."""
+    moving = [parts["cap"], parts["face"]]
+    if "retainer" in parts:
+        moving.append(parts["retainer"])
+    rocker = Compound(children=moving)
+    bore, offset = d["common_bearing_diameter_mm"]/2, d["trial_offset_mm"]
+    rise = d["cap_protrusion_mm"] - d["cap_thickness_mm"]
+    # Off-centre, a rigid sphere climbs onto the nearest point of the rim.
+    lift = sqrt(rise**2 + offset*(2*bore-offset))-rise
+
+    capture_blocks = []
+
+    def sample(angle, azimuth, shift=None, yaw=0):
+        dx, dy, dz = (0, 0, 0) if shift is None else (
+            offset*cos(radians(shift)), offset*sin(radians(shift)), lift)
+        pose = (Pos(dx, dy, pivot_z+dz)*Rot(Z=azimuth)*Rot(Y=angle)
+                *Rot(Z=yaw-azimuth)*Pos(0, 0, -pivot_z))
+        tilted = seat*pose*rocker
+        if travel is not None and abs(tilted.volume-volume_intersection(tilted, travel)) > 1e-5:
+            raise ValueError("D-pad motion leaves the checked window")
+        conflict = max(volume_intersection(tilted, obstacle) for obstacle in obstacles)
+        if conflict > 1e-6:
+            raise ValueError(f"D-pad collision at {angle}°, {azimuth}°, offset {shift}°, yaw {yaw}°")
+        if capture is not None:
+            head, roof, withdrawal = capture
+            blocked = volume_intersection(Pos(0, 0, withdrawal)*seat*pose*head, roof)
+            if blocked <= 1e-6:
+                raise ValueError("D-pad retainer does not block upward withdrawal")
+            capture_blocks.append(blocked)
+        points = [(pose*Pos(x, y, feet_z)).position for x, y in feet]
+        shift_xy = max(hypot(p.X-x, p.Y-y) for p, (x, y) in zip(points, feet))
+        return {"tilt_deg": angle, "azimuth_deg": azimuth,
+                "foot_center_drop_mm": [feet_z-p.Z for p in points],
+                "max_foot_center_shift_mm": shift_xy, "max_intersection_mm3": conflict}
+
+    directions = range(0, 360, 45)
+    tilt, yaw = d["trial_tilt_deg"], d["trial_yaw_deg"]
+    samples = [sample(tilt*i/7, az) for i in range(8) for az in directions]
+    edge = [sample(tilt, az, shift, spin) for az in directions
+            for shift in directions for spin in (-yaw, yaw)]
+    # Compare pad centres at maximum tilt only. This is not contact closure.
+    selected, idle = [], []
+    for pose in samples[-len(directions):]+edge:
+        a = radians(pose["azimuth_deg"])
+        for (x, y), drop in zip(feet, pose["foot_center_drop_mm"]):
+            (selected if x*cos(a)+y*sin(a) > 1e-6 else idle).append(drop)
+    if min(selected) <= 0 or max(idle) >= 0:
+        raise ValueError("D-pad foot centres do not separate at the trial tilt")
+    return {"rigid_sampled_poses": samples, "offset_yaw_poses": len(edge),
+            "min_disk_clearance_mm": rise-d["cap_diameter_mm"]/2*sin(radians(tilt)),
+            "min_selected_drop_mm": min(selected), "max_idle_drop_mm": max(idle),
+            "max_foot_center_shift_mm": max(p["max_foot_center_shift_mm"] for p in samples+edge),
+            "membrane_verified": False, "electrical_verified": False,
+            "print_verified": False,
+            **({"min_capture_intersection_mm3": min(capture_blocks)} if capture_blocks else {})}
+
+
+def print_pose(name, part):
+    if name != "base":
+        part = Rot(X=180)*part
+    return Pos(0, 0, -part.bounding_box().min.Z)*part
 
 
 def geometry(d, s, deck, lift):
@@ -40,7 +157,7 @@ def geometry(d, s, deck, lift):
         raise ValueError("invalid common-plane D-pad dimensions")
 
     # No neck, underside cross or PCB window. The foot apertures limit yaw.
-    upper = trial.frame(d, deck, s.thickness, bore, stops=False)
+    upper = frame(d, deck, s.thickness, bore)
 
     def rounded(r, z):
         return Pos(0, 0, z)*Sphere(r, arc_size1=-degrees(acos(flat/r)), arc_size2=0, align=None)
@@ -54,8 +171,8 @@ def geometry(d, s, deck, lift):
     for x, y in feet:
         upper -= Pos(x, y)*cylinder(opening, deck-s.thickness-1, deck+1)
         cap += Pos(x, y)*toe
-    cap, face = trial.add_face(d, cap, deck)
-    base = trial.stand(d)
+    cap, face = add_face(d, cap, deck)
+    base = stand(d)
     empty(upper, base, "common-plane frame meets stand")
     parts = {"upper": upper, "base": base, "cap": cap, "face": face}
     for part in parts.values():
@@ -63,15 +180,14 @@ def geometry(d, s, deck, lift):
     return parts, feet, tip, pivot
 
 
-def models(design, lift=None):
+def models(design):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"dpad-test.yaml").items()}
     e = read_yaml(design/"electronics.yaml")["c4_placement"]
     deck = number(e["pcb_top_below_plate_mm"], "pcb_top_below_plate_mm", True)
     s = settings(design)
-    lift = d["common_foot_extension_mm"] if lift is None else lift
+    lift = d["common_foot_extension_mm"]
     parts, feet, tip, pivot = geometry(d, s, deck, lift)
-    motion = trial.check_motion({**d, "opening_diameter_mm": d["common_bearing_diameter_mm"]},
-                                 parts, feet, tip, pivot, (parts["upper"], parts["base"]))
+    motion = check_motion(d, parts, feet, tip, pivot, (parts["upper"], parts["base"]))
     # Also bound adjacent depression at zero eccentricity, where the pivot
     # does not climb the rim. Worst yaw shifts a side foot towards the press.
     side = d["contact_radius_mm"]*sin(radians(d["trial_yaw_deg"])) + d["common_tip_flat_mm"]/2
@@ -89,16 +205,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--design", type=Path, default=ROOT/"design")
     p.add_argument("--output", type=Path)
-    p.add_argument("--lift", type=float,
-                   help="optional comparison extension in mm; defaults to the adopted design value")
     args = p.parse_args()
-    parts, report = models(args.design, args.lift)
+    parts, report = models(args.design)
     label = f'{report["reference_lift_mm"]:.1f}'.replace(".", "p")
     target = args.output or ROOT/f"generated/cad/dpad-common-{label}"
     with fresh_output(target) as out:
         for name, part in parts.items():
             stem = {"upper": "dpad-common-upper", "cap": f"dpad-common-cap-lift-{label}mm"}.get(name, f"dpad-{name}")
-            save(trial.print_pose(name, part), out/stem)
+            save(print_pose(name, part), out/stem)
         (out/"report.json").write_text(json.dumps(report, indent=2)+"\n")
 
 

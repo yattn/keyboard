@@ -357,6 +357,8 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         warnings.push("電池・マイコンの収容領域が許容外");
       right=designed;inner=profile;
     }
+    if(dims.height<=boot.battery_terminal_top+boot.plate_thickness+1e-6)
+      warnings.push("単3端子の折返しと天板の間に隙間がありません");
     // The printed fit board has larger openings than the MX bodies.
     const [width,height]=boot.battery_pcb_notch,notch={...electronics.battery,width,height};
     const body=e.mx_body_width_mm,fit=boot.fit_board_switch_clearance;

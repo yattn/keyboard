@@ -96,7 +96,7 @@ def models(design, *, integrated=False):
     s = settings(design)
     extra = {}
     if integrated:
-        walls, extra = supports(design, e, floor, trial, low, high)
+        walls, terminals, extra = supports(design, e, floor, trial, low, high)
         frame = frame.fuse(*walls).clean()
     frame = check_solid(frame, None, s)
     lid = check_solid(body+leaf+head, None, s)
@@ -168,6 +168,7 @@ def models(design, *, integrated=False):
               "print_verified": False, "release_force_verified": False}
     parts = {"frame": frame, "lid": lid}
     if integrated:
+        parts["terminals"] = terminals
         # The final bottom hardware must not enter the volume the latch
         # used in this trial, including its press and fingernail access.
         parts["service"] = block(left, right+3*t, low, high, 0, 3*t+gap) - frame
