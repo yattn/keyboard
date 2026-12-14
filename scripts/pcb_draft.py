@@ -1,4 +1,5 @@
 """Per-half C4 schematics and provisional routing; deliberately no production outputs."""
+from hashlib import sha256
 import json
 import math
 import shutil
@@ -320,8 +321,8 @@ def placement(side, data, xml, edges, thickness, path, routed):
         if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() != 0
                 or fp.GetLayer() != pcb.F_Cu or any(p.GetLayer() != pcb.F_Cu for p in fp.Pads())):
             raise ValueError("J201: placement no longer matches the CAD datum")
+    drc_path = path.with_suffix(".drc.json")
     if routed:
-        drc_path = path.with_suffix(".drc.json")
         subprocess.run(["kicad-cli", "pcb", "drc", "--all-track-errors", "--severity-all",
                         "--schematic-parity", "--format", "json", "-o", str(drc_path), str(path)], check=True)
         drc = json.loads(drc_path.read_text())
@@ -330,6 +331,8 @@ def placement(side, data, xml, edges, thickness, path, routed):
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
+    else:
+        drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.
     return count, unplaced
 
 
@@ -337,8 +340,10 @@ def main():
     plan = json.loads((ROOT/"generated/pcb-plan/matrix.json").read_text())
     cad = ROOT/"generated/c4-dpad"
     geometry = json.loads((cad/"integration-report.json").read_text())
-    shape = json.loads((cad/"keyboard-shape.json").read_text())
-    if (geometry["design_sha256"] != design_hashes(ROOT/"design")
+    source = (cad/"keyboard-shape.json").read_bytes()
+    shape = json.loads(source)
+    if (geometry["asset_sha256"]["keyboard-shape.json"] != sha256(source).hexdigest()
+            or geometry["design_sha256"] != design_hashes(ROOT/"design")
             or plan["design_sha256"] != geometry["design_sha256"]
             or plan["shape_sha256"] != shape_digest(shape)):
         raise ValueError("Matrix, CAD and design must be generated from the same input")
