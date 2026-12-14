@@ -31,8 +31,11 @@ def placement_sha256(board, edges):
     return sha256(json.dumps([sorted(pads), sorted(cuts)]).encode()).hexdigest()
 
 
-def route(board, side, edges):
-    data = json.loads((ROOT/"pcb"/f"routes-{side}.json").read_text())
+def route(board, side, edges, *, dpad_footprint=None):
+    path = "routes-dpad-trial.json" if dpad_footprint else f"routes-{side}.json"
+    data = json.loads((ROOT/"pcb"/path).read_text())
+    if dpad_footprint and data["footprint_sha256"] != sha256(dpad_footprint.read_bytes()).hexdigest():
+        raise ValueError("D-pad pad geometry changed; reevaluate before replaying trial copper")
     actual = placement_sha256(board, edges)
     if data["placement_sha256"] != actual:
         raise ValueError(f"{side}: placement changed ({actual}); reroute before replaying copper")
@@ -46,15 +49,15 @@ def route(board, side, edges):
         track.SetNet(net)
         board.Add(track)
 
-    # Each fitted MX and its diode face each other on B.Cu. No absolute
-    # coordinates or tracks for the unplaced D-pad contacts are needed.
-    junctions = {}
-    for fp in board.GetFootprints():
-        for pad in fp.Pads():
-            if pad.GetNetname().endswith("_J"):
-                junctions.setdefault(pad.GetNetname(), []).append(pad.GetPosition())
-    for name, (start, end) in junctions.items():
-        trace(board.FindNet(name), pcb.B_Cu, start, end)
+    if not dpad_footprint:
+        # MX switch and cathode share one underside trace.
+        junctions = {}
+        for fp in board.GetFootprints():
+            for pad in fp.Pads():
+                if pad.GetNetname().endswith("_J"):
+                    junctions.setdefault(pad.GetNetname(), []).append(pad.GetPosition())
+        for name, (start, end) in junctions.items():
+            trace(board.FindNet(name), pcb.B_Cu, start, end)
 
     for name, paths in data["routes"].items():
         net = board.FindNet("/"+name)
