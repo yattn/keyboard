@@ -46,6 +46,10 @@ def verify(xml, data):
                     or pad.GetDrillSize() != pcb.VECTOR2I(pcb.FromMM(.85), pcb.FromMM(.85))):
                 raise ValueError(f"BMP header: incorrect pad {pin}")
     zone, = fp.Zones()
-    if not (zone.GetIsRuleArea() and zone.GetDoNotAllowZoneFills()
+    # KiCad 10 renamed the same keepout flag exposed by KiCad 9.
+    excludes_pours = getattr(zone, "GetDoNotAllowZoneFills", None)
+    if excludes_pours is None:
+        excludes_pours = zone.GetDoNotAllowCopperPour
+    if not (zone.GetIsRuleArea() and excludes_pours()
             and all(zone.GetLayerSet().Contains(layer) for layer in (pcb.F_Cu, pcb.B_Cu))):
         raise ValueError("BMP antenna area must exclude pours on both copper layers")
