@@ -30,6 +30,13 @@ def catch(mobile):
         rib = [(1.9,y,FACE), (a,y,FACE-(a-1.9)), (a,y,FACE)]
         tooth += extrude(Face(Wire.make_polygon(rib,close=True)), amount=1, dir=(0,1,0))
         window += block(1.68,2.12,y-gap,y+1+gap,1.1,FACE)
+    if not mobile:
+        # Only flare the cavity-side mouth. Retain the blind-side guide and
+        # the complete horizontal bearing ledge under each fixed toe.
+        for sign in (-1,1):
+            y = sign*(half+gap)
+            lip = [(1.5,y,FACE-.2),(2.12,y,FACE-.2),(2.12,y+sign*.62,FACE-.2)]
+            window += extrude(Face(Wire.make_polygon(lip,close=True)), amount=high-FACE+.6, dir=(0,0,1))
     return tooth.clean(), window.clean()
 
 
@@ -135,6 +142,13 @@ def coupon(design=ROOT/'design'):
         for dx,dy in [(0,0), *product((-.15,.15),repeat=2)]:
             for part in (*m['rigid'].children,tip):
                 empty(upper,pose*Pos(dx,dy)*part,'coupon removal binds')
+    # A lateral offset can enter the lead-in but must still hit the hard
+    # datum if it has not centred before the floor closes.
+    for dy in (-.25,.25):
+        for tab in m['fixed']:
+            empty(upper,Pos(.85,dy)*tab,'fixed hook mouth binds')
+            if volume_intersection(upper,Pos(Y=dy)*tab) < .01:
+                raise ValueError('fixed hook lost its lateral datum')
     # Geometry-only negative probes: catch a partial return and overtravel.
     for dx,dy in product((-.15,.15),repeat=2):
         for tab in (*m['fixed'],bent(m,.8)):
