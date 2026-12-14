@@ -18,7 +18,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - name: Build development image
@@ -127,9 +127,24 @@ jobs:
           path: generated/orbit-support/
           if-no-files-found: error
 
+      - name: Verify and export the draft PCB for the same CAD generation
+        env:
+          CAD_SHAPE: ${{ inputs.shape }}
+        run: |
+          sh scripts/kicad-probe.sh
+          sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/c4-dpad/keyboard-shape.json
+          sh scripts/kicad-probe.sh scripts.pcb_draft
+          if [ -z "$CAD_SHAPE" ]; then
+            for side in left right; do test -s "generated/pcb-draft/matrix-$side.drc.json"; done
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcb-draft-not-for-manufacture
+          path: generated/pcb-draft/
+          if-no-files-found: error
       - name: Check registered or supplied assembly in the editor
         run: |
-          sh scripts/run-container.sh python -m scripts.pages
+          sh scripts/run-container.sh python -m scripts.pages --pcb generated/pcb-draft
           node --check scripts/studio-view.js
           node --check scripts/shape-scene.js
           node tests_js/c4_outline_smoke.cjs > generated/c4-outline-cases.json
@@ -153,7 +168,9 @@ jobs:
           done
           test -s generated/edited-c4/c4-clearance-assembly.step
           python3 tests_cad/check_c4_stls.py generated/edited-c4
-          sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --output generated/edited-pages
+          sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/edited-c4/keyboard-shape.json --output generated/edited-plan
+          sh scripts/kicad-probe.sh scripts.pcb_draft --integration generated/edited-c4 --plan generated/edited-plan --output generated/edited-pcb
+          sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --pcb generated/edited-pcb --output generated/edited-pages
           python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4 generated/pages
       - name: Upload C4 integration files
         uses: actions/upload-artifact@v4
@@ -190,31 +207,6 @@ jobs:
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-  pcb-probe:
-    needs: check
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-      - name: Verify synthetic KiCad generation and CLI
-        run: sh scripts/kicad-probe.sh
-      - uses: actions/download-artifact@v4
-        with:
-          name: c4-integration-cad
-          path: generated/c4-dpad/
-      - name: Verify draft schematics, CAD placement and routed carriers
-        run: |
-          podman build -t localhost/keyboard-dev:phase0 -f Containerfile .
-          sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/c4-dpad/keyboard-shape.json
-          sh scripts/kicad-probe.sh scripts.pcb_draft
-          for side in left right; do test -s "generated/pcb-draft/matrix-$side.drc.json"; done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pcb-draft-not-for-manufacture
-          path: generated/pcb-draft/
-          if-no-files-found: error
 
   zmk-probe:
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')

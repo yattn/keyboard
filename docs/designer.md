@@ -50,6 +50,8 @@ Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMP
 
 2D・3Dでは十字キーの円盤、十字型操作面と配置を確認する。登録案の「生成CAD」では押圧部と交換ラバーの参考包絡もレイヤーで表示できる。
 
+「PCB」では、同じ設計から生成した左右のKiCad基板を上面視で確認する。「表」「裏」「両面」で銅箔を選び、実装外形・穴と筐体の外周を比較できる。裏面も上からの透視なので、キー配置や筐体と向きが揃う。ERCは回路図、DRCと未配線数は配置済み部分の結果。未配置部品は別に表示する。**製造・発注・通電不可。** 姿勢や画面倍率を変えても登録PCBを表示するが、配置・寸法を編集すると現在案の外形概略だけに切り替わる。編集案を再生成した場合も、新しい配置のみを表示し、旧配線や旧DRCは表示しない。
+
 電池とBMPは左右連動。BMPはUSB端面中心を基準に編集する。保存済みのBMP個別配置を含むJSONは左右を独立して編集できる。個別配置は2D・3Dでの検討専用で、生成CADには使えない。左右同時にUSBを挿す場合は挿入範囲の重なりを確認する。
 
 「電子部品を編集（内部表示）」で電池・BMPの位置と角度を変更する。コンスルー間隔は設計JSONの部品寸法として保持する。3Dでは上面か斜めの視点で操作する。2D・3Dとも「ドラッグで回転」でマウス・タッチから回転できる。デスクトップではShift+ドラッグでも回転。編集を終了すると元の表示レイヤーに戻る。
@@ -77,8 +79,12 @@ GitHubで筐体を生成する場合はJSONを対象ブランチにコミット�
 ```sh
 KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh \
   python -m scripts.c4_integration --output generated/c4-next
+sh scripts/run-container.sh python -m scripts.pcb_plan \
+  --input generated/c4-next/keyboard-shape.json --output generated/pcb-next-plan
+sh scripts/kicad-probe.sh scripts.pcb_draft \
+  --integration generated/c4-next --plan generated/pcb-next-plan --output generated/pcb-next
 sh scripts/run-container.sh python -m scripts.pages \
-  --integration generated/c4-next --output generated/pages-next
+  --integration generated/c4-next --pcb generated/pcb-next --output generated/pages-next
 ```
 
 ## Pages管理

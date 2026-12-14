@@ -30,6 +30,10 @@ __EDITOR_CSS__
 #scene .part.selected .outline { stroke: var(--accent); stroke-width: 1.05; }
 #scene .part.invalid .outline { stroke: #ff5252; stroke-width: 1.15; }
 #scene .handle { cursor: crosshair; }
+#scene [data-pcb-side] { cursor: grab; }
+#scene.compact-labels .pcb-label { display: none; }
+.pcb-front { color: #ffc078; }
+.pcb-back { color: #79caff; }
 .touch-tools, .touch-hint { display: none; }
 #notice { flex: 1 0 100%; overflow-wrap: anywhere; }
 #notice:empty { display: none; }
@@ -142,6 +146,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
     <button type="button" data-studio-view="2d" aria-pressed="true">2D</button>
     <button type="button" data-studio-view="3d" aria-pressed="false">3D</button>
     <button type="button" data-studio-view="cad" aria-pressed="false">生成CAD</button>
+    <button type="button" data-studio-view="pcb" aria-pressed="false">PCB</button>
   </div>
   <h1 class="title"><span class="title-mark" aria-hidden="true"></span>キーボード設計</h1>
   <div class="header-tools">
@@ -164,13 +169,19 @@ label.check { display: flex; gap: 6px; align-items: center; }
           <button id="fitRight" aria-label="右側に合わせる">右</button>
           <button id="actual" title="校正した実寸で表示" aria-label="1:1実寸">1:1</button>
         </div>
-        <div class="touch-tools">
+        <div id="editor-touch-tools" class="touch-tools">
           <div class="buttons" role="group" aria-label="タッチ操作">
             <button id="touchPan" aria-pressed="true">視点移動</button>
             <button id="touchEdit" aria-pressed="false">部品移動</button>
             <button id="touchBox" aria-pressed="false">範囲選択</button>
           </div>
           <button id="touchMulti" aria-pressed="false">複数</button>
+        </div>
+        <div class="buttons" id="pcb-controls" role="group" aria-label="PCB銅箔" hidden>
+          <button type="button" data-pcb-layer="both" aria-pressed="true">両面</button>
+          <button type="button" data-pcb-layer="front" class="pcb-front" aria-pressed="false">表</button>
+          <button type="button" data-pcb-layer="back" class="pcb-back" aria-pressed="false">裏</button>
+          <button type="button" id="pcb-case" aria-pressed="true">筐体外形</button>
         </div>
       </div>
       <div id="canvas" tabindex="0" aria-label="配列編集領域">
@@ -185,7 +196,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
         </svg>
       </div>
       <div class="stage-bottom">
-        <ul class="legend" aria-label="部品の色">
+        <ul class="legend" id="editor-legend" aria-label="部品の色">
           <li><span class="dot thumb"></span>親指キー</li>
           <li><span class="dot palm"></span>PALM</li>
           <li><span class="dot ball"></span>ボール</li>
@@ -232,6 +243,7 @@ label.check { display: flex; gap: 6px; align-items: center; }
       <span id="status" role="status"></span>
       <span id="notice" role="status"></span>
     </div>
+    <div class="hint" id="pcb-checks" aria-label="PCB検証結果" hidden></div>
   </section>
 
   <aside class="aside" aria-label="設計編集">

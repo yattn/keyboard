@@ -56,8 +56,9 @@ description = "十字キーを組み込んだC4の無通電CAD候補を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_integration"
 
 [tasks.pages]
-description = "生成済みのC4 CADと統合エディターをGitHub Pagesと同じ構成にまとめる"
-run = "sh scripts/run-container.sh python -m scripts.pages"
+description = "生成済みのC4 CAD・暫定PCB・統合エディターをGitHub Pagesと同じ構成にまとめる"
+depends = ["pcb:draft"]
+run = "sh scripts/run-container.sh python -m scripts.pages --pcb generated/pcb-draft"
 
 [tasks."cad:aa-hatch-trial"]
 description = "単3電池蓋の無通電嵌合試験片を生成"

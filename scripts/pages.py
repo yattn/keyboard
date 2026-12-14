@@ -29,19 +29,36 @@ PARTS = {
 }
 
 
-def stage(integration, output):
+def pcb_view(directory, cad_digest):
+    if directory is None:
+        return None
+    report = json.loads((directory/"report.json").read_bytes())
+    view = (directory/"pcb-view.json").read_bytes()
+    if (report.get("cad_report_sha256") != cad_digest or
+            report.get("pcb_view_sha256") != sha256(view).hexdigest()):
+        raise ValueError("PCB and CAD must come from the same generation")
+    for side in ("left", "right"):
+        native = (directory/f"matrix-{side}.kicad_pcb").read_bytes()
+        if report["sides"][side]["board_sha256"] != sha256(native).hexdigest():
+            raise ValueError(f"PCB preview and {side} board differ")
+    return json.loads(view)
+
+
+def stage(integration, output, pcb=None):
     with fresh_output(output) as staged:
-        _stage(integration, staged)
+        _stage(integration, staged, pcb)
 
 
-def _stage(integration, output):
+def _stage(integration, output, pcb):
     report_bytes = (integration/"integration-report.json").read_bytes()
     report = json.loads(report_bytes)
     hashes = report.get("asset_sha256", {})
     if report.get("design_sha256") != design_hashes(ROOT/"design"):
         raise ValueError("CAD design inputs changed; regenerate C4")
     # A stale tab must receive its own files or 404, never files from a newer export.
-    models = output/"cad-models"/sha256(report_bytes).hexdigest()
+    cad_digest = sha256(report_bytes).hexdigest()
+    board = pcb_view(pcb, cad_digest)
+    models = output/"cad-models"/cad_digest
     models.mkdir(parents=True, exist_ok=True)
 
     def publish(name):
@@ -74,7 +91,7 @@ def _stage(integration, output):
         "登録設計JSON": design,
         "登録検証結果": publish("integration-report.json"),
     }
-    editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle(), downloads)
+    editor(ROOT/"design", output/"index.html", shape, outlines, meshes, engine_bundle(), downloads, board)
     # Old public bookmarks lead to the same application, not a second editor.
     for filename, view in (("shape.html", "3d"), ("cad.html", "cad")):
         target = "./?view="+view
@@ -90,5 +107,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--integration", type=Path, default=ROOT/"generated/c4-dpad")
     parser.add_argument("--output", type=Path, default=ROOT/"generated/pages")
+    parser.add_argument("--pcb", type=Path, help="PCB draft generated from this integration")
     args = parser.parse_args()
-    stage(args.integration, args.output)
+    stage(args.integration, args.output, args.pcb)
