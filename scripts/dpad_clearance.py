@@ -14,6 +14,27 @@ def outline(points, thickness):
                    amount=thickness, dir=(0, 0, 1))
 
 
+# Accepted plate-key coupon. Z=0 is the PCB contact plane in the fixture.
+STOP = 4.4
+HALF_WIDTH = 1.60
+
+
+def keyway(x, y, depth):
+    """Open socket in print coordinates, lead-in on the last layer."""
+    mouth, flank = 1.825, 1.2
+    side = [(HALF_WIDTH, -1), (HALF_WIDTH, depth-.34), (mouth, depth), (mouth, depth+1)]
+    hole = Face(Wire.make_polygon([(x+u, y-flank, v) for u, v in
+                                   side+[(-a, b) for a, b in reversed(side)]], close=True))
+    return extrude(hole, amount=2*flank, dir=(0, 1, 0))
+
+
+def plate_key():
+    """Print flat: each layer runs from the head into the full-width stem."""
+    side = [(4.60, 2.), (4.60, 3.05), (2.50, 3.15), (2.32, 3.33),
+            (2.32, STOP), (HALF_WIDTH, STOP), (HALF_WIDTH, STOP+1.65), (1.10, STOP+2.15)]
+    return outline([(a, -b) for a, b in side+[(-x, z) for x, z in reversed(side)]], 2.0)
+
+
 def models(design):
     d = read_yaml(design/"dpad-test.yaml")
     s = settings(design)
@@ -26,22 +47,8 @@ def models(design):
              (outer, 0), (inner, 0), (inner, rail), (half, rail), (half, gap)]
     gauge = outline(right + [(-x, y) for x, y in reversed(right[1:])], depth)
 
-    # Match the trial disk's open rectangular mouth. Enter from the last
-    # printed layer, with clearance across thickness and two short mating flats.
-    seat, mouth, flank, thick = 1.60, 1.825, 1.2, 2.0
-    x, y = -(outer+inner)/2, 3.8
-    side = [(seat, -1), (seat, depth-.34), (mouth, depth), (mouth, depth+1)]
-    hole = Face(Wire.make_polygon([(x+u, y-flank, v) for u, v in
-                                   side+[(-a, b) for a, b in reversed(side)]], close=True))
-    gauge -= extrude(hole, amount=2*flank, dir=(0, 1, 0))
-
-    # The actual plate key, not a cut-out of the failed round pin. Print its
-    # T profile flat so each layer runs from the head into the full-width stem.
-    stop = 4.4
-    side = [(4.60, 2.), (4.60, 3.05), (2.50, 3.15), (2.32, 3.33),
-            (2.32, stop), (seat, stop), (seat, stop+1.65), (1.10, stop+2.15)]
-    pin = outline([(a, -b) for a, b in side+[(-x, z) for x, z in reversed(side)]], thick)
-    parts = {"gauge": gauge, "pin": pin}
+    gauge -= keyway(-(outer+inner)/2, 3.8, depth)
+    parts = {"gauge": gauge, "pin": plate_key()}
     for p in parts.values():
         check_solid(p, None, s)
     return parts
