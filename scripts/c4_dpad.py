@@ -3,7 +3,7 @@ from build123d import Box, Pos, Rot
 
 from scripts import dpad_common, dpad_trial
 from scripts.enclosure import cylinder
-from scripts.plate import empty, volume_intersection
+from scripts.plate import check_solid, empty, volume_intersection
 from scripts.layout import dpad_projection
 
 
@@ -36,7 +36,10 @@ class MountedDpad:
         membrane_top = d["trial_membrane_height_mm"]
         if self.h-self.z-membrane_top < s.web-1e-7:
             raise ValueError("D-pad membrane relief would thin the roof below minimum web")
-        upper -= self.seat*cylinder(d["gauge_diameter_mm"]/2+d["guide_clearance_mm"], 0, membrane_top)
+        # Keep the relief boundary inside the guides. Equal radii create a
+        # tangent line at the guide inner face in the boolean union.
+        upper -= self.seat*cylinder(d["gauge_diameter_mm"]/2+d["guide_clearance_mm"]/2,
+                                    0, membrane_top)
         # Use the very same bearing and four apertures as the measured coupon.
         lo, hi = self.h-self.z-s.thickness-1, self.h-self.z+1
         upper -= self.seat*cylinder(d["common_bearing_diameter_mm"]/2, lo, hi)
@@ -45,19 +48,25 @@ class MountedDpad:
         # The old bottom seat and PCB window are gone. Four roof-side guides
         # leave the rubber on the board and clear its downward removal.
         # The ear/hole position is not measured, so no invented locating pin.
-        roof = self.h-self.z-s.thickness
-        height = roof-self.gap
+        roof = self.h-self.z
+        # Attach through the roof thickness rather than a 0.1 mm overlap.
+        height = roof-self.gap-s.web/2
         if height <= 0:
             raise ValueError("no space for common-plane rubber guides")
         t = d["plate_thickness_mm"]
         radial = d["gauge_diameter_mm"]/2+d["guide_clearance_mm"]+t/2
         for angle in range(0,360,90):
-            guide = self.seat*Rot(Z=angle)*Pos(radial,0,self.gap+(height+.1)/2)*Box(
-                t, 2*d["post_width_mm"], height+.1)
+            guide = self.seat*Rot(Z=angle)*Pos(radial,0,self.gap+height/2)*Box(
+                t, 2*d["post_width_mm"], height)
             if volume_intersection(upper, guide) < t*t*.05:
                 raise ValueError("D-pad guide lacks roof attachment")
             upper += guide
         bottom += self.support
+        for name, part in (("upper", upper), ("bottom", bottom)):
+            try:
+                check_solid(part, None, s)
+            except ValueError as error:
+                raise ValueError(f"D-pad {name}: solids={len(part.solids())}, valid={part.is_valid}, manifold={part.is_manifold}") from error
         return upper, bottom
 
     def check(self, upper, bottom, board, references, removal):

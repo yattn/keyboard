@@ -52,8 +52,8 @@ class MountedDpadTests(unittest.TestCase):
         for fixed in (upper, bottom, board):
             for part in (*pad.rocker.values(), pad.membrane):
                 self.assertLess(volume_intersection(part, fixed), 1e-6)
-        for part in (upper, bottom, board):
-            self.assertTrue(part.is_valid and part.is_manifold and len(part.solids()) == 1)
+        for name, part in (("upper", upper), ("bottom", bottom), ("board", board)):
+            self.assertTrue(part.is_valid and part.is_manifold and len(part.solids()) == 1, name)
         damage = offset*cylinder(1, self.low-1, self.top+1)
         with self.assertRaisesRegex(ValueError, "continuous PCB landing"):
             pad.mount(deck, base, board-damage)
