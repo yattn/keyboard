@@ -11,7 +11,7 @@ function createStudioView(boot, edit) {
   const inputs = new Map();
   let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
-    upper: "上面一体シェル（右は球受け込み）", bottom: "底板（単3電池ケース一体）", lid: "電池蓋（差し込み式）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
+    upper: "上面一体シェル（右は球受け込み）", bottom: "底板（単3電池ケース一体）", lid: "電池蓋（短スライド式）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",

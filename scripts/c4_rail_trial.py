@@ -3,7 +3,7 @@ from itertools import product
 
 from build123d import Compound, Cylinder, Face, Plane, Pos, Rot, Wire, extrude
 
-from scripts.aa_slide_trial import models as hatch
+from scripts.aa_hatch import models as hatch
 from scripts.c4_latch import block
 from scripts.c4_aa import placed
 from scripts.cad_output import fresh_output

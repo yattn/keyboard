@@ -85,9 +85,14 @@ class C4IntegrationTests(unittest.TestCase):
             place = report[side]["placement"]
             self.assertAlmostEqual(place["battery_lid_gap_mm"], floor_z+e["battery_insulation_space_mm"]-trial["lid_thickness_mm"])
             self.assertEqual(place["battery_exchange_direction"], "-Z")
-            aa = place["integrated_aa_trial"]
+            aa = place["aa_hatch"]
             self.assertEqual(aa["pcb_notch_mm"], [63, 19.7])
-            self.assertEqual(aa["removal_poses"], 16)
+            self.assertEqual(aa["slide_mm"], read_yaml(design/"aa-hatch.yaml")["slide_mm"])
+            # Both mirrored covers must hit the return stop if slid towards
+            # the user without pressing the button, and resist a direct pull.
+            gap = trial["lid_side_clearance_mm"]
+            for attempt in (Pos(Y=-2*gap), Pos(Z=-2*gap)):
+                self.assertGreater(volume_intersection(attempt*lid, shell), 1e-6)
             self.assertEqual(aa["terminal_fold_headroom_upper_mm"], {"spring": .35, "button": .74})
             self.assertTrue(place["dummy_exchange_sweep_clear"])
             for check in ("terminal_fit_verified", "insulation_verified", "release_force_verified", "print_verified"):

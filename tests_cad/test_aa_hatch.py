@@ -3,13 +3,13 @@ from math import sqrt
 
 from build123d import GeomType, Pos, Rot
 
-from scripts.aa_slide_trial import models
+from scripts.aa_hatch import models
 from scripts.c4_latch import block
 from scripts.layout import ROOT, read_yaml
 from scripts.plate import volume_intersection
 
 
-class SlideHatchTrialTests(unittest.TestCase):
+class SlideHatchTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         design = ROOT/"design"
@@ -17,7 +17,7 @@ class SlideHatchTrialTests(unittest.TestCase):
         cls.frame, cls.lid = parts["frame"], parts["lid"]
         trial = read_yaml(design/"case.yaml")["mechanical_trial"]
         cls.t, cls.gap = trial["lid_thickness_mm"], trial["lid_side_clearance_mm"]
-        cls.fit = read_yaml(design/"aa-hatch-test.yaml")["seat_gap_mm"]
+        cls.fit = read_yaml(design/"aa-hatch.yaml")["seat_gap_mm"]
         opening = read_yaml(design/"electronics.yaml")["c4_placement"]["battery_opening_mm"]
         cls.hw, cls.hh = (v/2 for v in opening)
 
@@ -43,9 +43,39 @@ class SlideHatchTrialTests(unittest.TestCase):
         left, right = arcs
         for arc in arcs:
             self.assertAlmostEqual(arc.size.Z, 2*self.t)
-        self.assertGreaterEqual(right.min.X-left.max.X, self.t)
+        width = read_yaml(ROOT/"design"/"aa-hatch.yaml")["leaf_width_mm"]
+        self.assertGreaterEqual(right.min.X-left.max.X, width)
         web = block(left.max.X, right.min.X, self.hh, left.max.Y, 0, 2*self.t)
         self.assertAlmostEqual(volume_intersection(self.lid, web), web.volume)
+
+    def test_finger_access_and_release_openings(self):
+        bb = self.lid.bounding_box()
+        t = self.t
+        # Keep usable finger access beside the enlarged pad and fill the
+        # backing strip beyond it. Neither recess is a full-length slot.
+        wall = bb.max.Y-self.report["return_stop_overlap_mm"]
+        pad = self.lid & block(-self.hw, self.hw, wall, bb.max.Y, 0, t)
+        face = pad.bounding_box()
+        self.assertGreater(face.size.X, 4*t)
+        x = bb.min.X-self.fit
+        a, b = face.min.X, face.max.X
+        for access, back in (
+            (block(x-2*t, x, -3*t, 3*t, 0, t), block(x-3*t, x-2*t, -3*t, 3*t, 0, t)),
+            (block(a, b, bb.max.Y, bb.max.Y+2*t, 0, t),
+             block(a, b, bb.max.Y+2*t, bb.max.Y+3*t, 0, t)),
+        ):
+            self.assertAlmostEqual(volume_intersection(access, self.frame), 0)
+            self.assertAlmostEqual(volume_intersection(back, self.frame), back.volume)
+        # Only the flared tongue passes through the far end at full slide.
+        tip = bb.max.X
+        jaw = self.lid & block(tip-t, tip, -self.hh, self.hh, 0, 3*t)
+        edge = jaw.bounding_box().max.Y+self.fit+self.gap
+        end = tip+self.report["slide_mm"]
+        opening = block(tip, end, -edge, edge, 0, t)
+        self.assertAlmostEqual(volume_intersection(opening, self.frame), 0)
+        for y0, y1 in ((-self.hh, -edge), (edge, self.hh)):
+            cheek = block(tip, end, y0, y1, 0, t)
+            self.assertAlmostEqual(volume_intersection(cheek, self.frame), cheek.volume)
 
     def test_remove_stop_leaves_retention_but_loses_lock(self):
         # Subtract the entire moving strip. A pull must still hit all four
@@ -76,7 +106,7 @@ class SlideHatchTrialTests(unittest.TestCase):
         # Reproduce both tilted poses. Extending the tooth to full arm
         # height must reverse the verdict, without changing either dovetail.
         bb = self.lid.bounding_box()
-        jaw = read_yaml(ROOT/"design"/"aa-slide-test.yaml")["jaw_length_mm"]
+        jaw = read_yaml(ROOT/"design"/"aa-hatch.yaml")["jaw_length_mm"]
         y = bb.max.Y-self.report["return_stop_overlap_mm"]
         tooth = self.lid & block(-self.hw, self.hw, y, bb.max.Y, 0, 2*self.t)
         for pivot, angle, dx in ((bb.min.X-self.fit+jaw/2, 3.5, 0),
@@ -96,6 +126,6 @@ class SlideHatchTrialTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(parts["terminals"], parts[name]), 0)
         self.assertAlmostEqual(parts["lid"].volume, self.lid.volume)
         x = self.lid.bounding_box().min.X-self.fit
-        nail = block(x-3*self.t, x, -3*self.t, 3*self.t, 0, 2*self.t)
+        nail = block(x-2*self.t, x, -3*self.t, 3*self.t, 0, 2*self.t)
         self.assertAlmostEqual(volume_intersection(nail, parts["service"]), nail.volume)
         self.assertFalse(report["terminal_fit_verified"] or report["insulation_verified"])

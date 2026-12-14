@@ -26,8 +26,8 @@ for name, view in (("shape.html", "3d"), ("cad.html", "cad")):
 assert not (pages/"cad-viewer.js").exists()
 
 report = json.loads((integration/"integration-report.json").read_bytes())
-aa = report["left"]["placement"]["integrated_aa_trial"]
-assert aa == report["right"]["placement"]["integrated_aa_trial"]
+aa = report["left"]["placement"]["aa_hatch"]
+assert aa == report["right"]["placement"]["aa_hatch"]
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
@@ -362,6 +362,7 @@ check(["dpad-trial.md", "aa-hatch-trial.md", "aa-contact-trial.md"].every(name =
   fixtureLinks.some(url => url.endsWith("/docs/"+name))) && $("save-previous").hidden, "standalone tests, fresh browser");
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const aa = __AA__, opening = aa.opening_mm;
+check(aa.slide_mm > 0 && $("assembly-note").textContent.includes("短スライド式"), "integrated sliding hatch");
 check(boot.battery_pcb_notch.join() === aa.pcb_notch_mm.join() &&
       boot.electronics_spec.battery_opening_mm.join() === opening.join(), "battery clearances match integrated CAD");
 for (const half of studio.model.halves) {

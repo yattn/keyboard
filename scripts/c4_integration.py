@@ -14,7 +14,7 @@ from scripts.candidate import default_shape, read_shape, dimension_spec, electro
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_latch import fasten, removal_poses
-from scripts.aa_hatch_trial import models as aa_models
+from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa
 from scripts.c4_seats import board_seats
 from scripts.case_outline import case_plan, mirror

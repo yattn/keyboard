@@ -21,7 +21,7 @@ def pcb_geometry(shape):
 def design_hashes(design):
     """Bind the CAD and editor to the same shared design inputs."""
     return {name: sha256((design/name).read_bytes()).hexdigest() for name in (
-        "aa-contact-test.yaml", "aa-hatch-test.yaml", "case.yaml", "catalog.yaml", "dpad-test.yaml", "electronics.yaml",
+        "aa-contact-test.yaml", "aa-hatch.yaml", "case.yaml", "catalog.yaml", "dpad-test.yaml", "electronics.yaml",
         "orbit40-test.yaml", "keyboard-shape.json", "shape-bounds.json")}
 
 

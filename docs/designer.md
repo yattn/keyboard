@@ -2,7 +2,7 @@
 
 [Web版](https://yattn.github.io/keyboard/)。2D・3D・生成CADは同じ編集状態を共有する。変更はブラウザに保存され、リポジトリには送信されない。
 
-Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。**本体印刷用ではない。** 左右の底板に[差し込み式の蓋](aa-hatch-trial.md)の受けと端子の支持壁を一体化した。蓋は干渉照合用。短スライドの試験片とは組み合わせない。端子の適合・絶縁は未確認。[端子ゲージ](aa-contact-trial.md)と[共通基板面の十字キー](dpad-trial.md)は別の試験片。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
+Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。**本体印刷用ではない。** 左右の底板に[短スライド式の蓋](aa-hatch-trial.md)の受けと端子の支持壁を一体化した。本体での操作・保持と端子の適合・絶縁は未確認。[端子ゲージ](aa-contact-trial.md)と[共通基板面の十字キー](dpad-trial.md)は別の試験片。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
 
 同じ[標準設計](../design/keyboard-shape.json)を2D・3Dで編集するだけなら `mise run env`、`mise run calibrate` を実行し、`generated/calibration.html` を開く。
 

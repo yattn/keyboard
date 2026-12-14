@@ -49,8 +49,7 @@ def supports(design, e, floor, trial, low, high):
                    (hh, above_lid+edge+t-hh), (hh, top),
                    (slot, top), (slot, above_lid+edge-slot), (edge, above_lid)]
             legs.append(strip(*sorted((sign*a, sign*(a+panel))), [(side*y,z) for y,z in leg]))
-            # Grow the rear guides above the hook and moving leaf, not
-            # through either mechanism at the base of the panel.
+            # Keep the rear guides above both sliding dovetails.
             rear = [(a+panel, bridge), (end, bridge+end-a-panel),
                     (end, top), (a+panel, top)]
             legs.append(Rot(Z=90)*strip(*sorted((side*slot, side*hh)),
@@ -91,8 +90,8 @@ def install(parts, report, side, pose, floor, outside, bottom, battery, removal,
     # The right floor is still a blank under the sensor at this stage.
     # Only the AA additions must clear the untrimmed component envelopes.
     for item in obstacles:
-        empty(lid, item, "trial AA lid meets component")
-        empty(walls, item, "trial AA tray meets component")
+        empty(lid, item, "AA lid meets component")
+        empty(walls, item, "AA tray meets component")
     bottom = (bottom-cut).fuse(*walls.solids()).clean()
     empty(removal, bottom, "AA tray obstructs downward exchange")
     empty(lid, bottom, "AA lid meets the bottom")
@@ -101,4 +100,4 @@ def install(parts, report, side, pose, floor, outside, bottom, battery, removal,
                          "battery_opening_mm": report["opening_mm"],
                          "battery_exchange_direction": "-Z",
                          "dummy_exchange_sweep_clear": True, "cell_removal_verified": False,
-                         "integrated_aa_trial": report}
+                         "aa_hatch": report}

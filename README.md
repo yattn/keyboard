@@ -17,7 +17,7 @@
 | prototype-cad | MX固定、共通PCB面の十字キー（`dpad-common-0p2/`）、単3端子（`aa-contact-trial/`）の単体試験片 |
 | orbit-support-cad | 球支持・センサー保持部の試験片 |
 
-[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キー単体試験](docs/dpad-trial.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [電池蓋の確認](docs/aa-hatch-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
+[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キー単体試験](docs/dpad-trial.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [短スライド式電池蓋](docs/aa-hatch-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
 
 ## ローカル開発
 

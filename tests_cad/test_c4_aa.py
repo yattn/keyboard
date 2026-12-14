@@ -3,7 +3,7 @@ from math import sqrt
 
 from build123d import Cylinder, Plane, Pos, Rot
 
-from scripts.aa_hatch_trial import models
+from scripts.aa_hatch import models
 from scripts.c4_aa import install, placed
 from scripts.c4_latch import block, removal_poses
 from scripts.candidate import default_shape

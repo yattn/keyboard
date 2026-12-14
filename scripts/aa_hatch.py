@@ -1,4 +1,4 @@
-"""Unpowered AA hatch comparison only. Not the standard bottom or lid."""
+"""Short-slide AA hatch shared by the C4 bottom and unpowered fit coupon."""
 import argparse
 import json
 from math import degrees
@@ -14,9 +14,8 @@ from scripts.plate import check_solid, empty, save, settings, volume_intersectio
 
 
 def models(design, *, integrated=False):
-    d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-slide-test.yaml").items()}
+    d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch.yaml").items()}
     s = settings(design)
-    shared = read_yaml(design/"aa-hatch-test.yaml")
     trial = read_yaml(design/"case.yaml")["mechanical_trial"]
     e = read_yaml(design/"electronics.yaml")["c4_placement"]
     floor = read_yaml(design/"orbit40-test.yaml")["sensor_case_floor_mm"]
@@ -24,7 +23,7 @@ def models(design, *, integrated=False):
     hw, hh = (v/2 for v in e["battery_opening_mm"])
     end, side = (v/2 for v in e["battery_hatch_mm"])
     t, gap = trial["lid_thickness_mm"], trial["lid_side_clearance_mm"]
-    fit = shared["seat_gap_mm"]
+    fit = d["seat_gap_mm"]
     slide, jaw = d["slide_mm"], d["jaw_length_mm"]
     width, slot, tooth = d["leaf_width_mm"], d["slot_mm"], d["tooth_mm"]
     low, high = -hh-t/2, side+trial["lid_recess_margin_mm"]
@@ -35,7 +34,7 @@ def models(design, *, integrated=False):
     left = back-jaw
     front, right = end-jaw+2*gap, end+2*gap
     tip = right+slide+gap
-    neck = shared["tongue_width_mm"]/2+gap-fit
+    neck = d["tongue_width_mm"]/2+gap-fit
 
     # The finger stop is on the replaceable lid, between the two AA roll
     # supports. No release slot over the opening. One flat XY print.
@@ -44,12 +43,14 @@ def models(design, *, integrated=False):
     inner = lip+slot
     outer = inner+width
     wall = outer+gap
-    notch = wall+3*t
-    nose = -window+t+gap
-    shoulder = nose+4*t
+    # Broaden the pad towards its free end, not the latching face. Keep
+    # 2*t clear for finger access here and at the opposite end.
+    notch = wall+tooth+2*t
+    shoulder = -window+5*t+gap
+    nose = shoulder-4.5*t
     root_end = window-slide-gap
-    root = root_end-2*t
     radius = slot/2
+    root = root_end-radius-width-gap
     stroke = slot-2*gap
     cx, cy = (nose+shoulder)/2, (inner+wall+tooth)/2
     # Approximate end slope of a tip-loaded cantilever; prescribed yaw only.
@@ -62,8 +63,12 @@ def models(design, *, integrated=False):
         raise ValueError("invalid AA slide lock dimensions")
 
     frame = block(left-5*t, tip+3*t, low-3*t, notch+2*t, 0, t)
-    frame -= block(left, tip, low, high, -t, 2*t)
-    nail = block(left-3*t, left, -3*t, 3*t, 0, 2*t)
+    # Fill only the sides beyond the last seat. At full travel the flared
+    # part of the key must fit through this end of the plate in either Z pose.
+    flare = neck+t+fit+gap
+    frame -= block(left, right, low, high, -t, 2*t)
+    frame -= block(right, tip, -flare, flare, -t, 2*t)
+    nail = block(left-2*t, left, -3*t, 3*t, 0, 2*t)
     frame -= nail
     # Leave a floor web beside the fixed case hook; the flared tip passes
     # this corner during withdrawal, not the full width of the lid.

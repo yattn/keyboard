@@ -292,11 +292,14 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "mixed"):
                 stage(root, output)
             self.assertFalse(output.exists())
-            report["design_sha256"]["case.yaml"] = "changed"
-            (root/"integration-report.json").write_text(json.dumps(report))
-            with self.assertRaisesRegex(ValueError, "design inputs changed"):
-                stage(root, output)
-            self.assertFalse(output.exists())
+            for name in ("case.yaml", "aa-hatch.yaml"):
+                before = report["design_sha256"][name]
+                report["design_sha256"][name] = "changed"
+                (root/"integration-report.json").write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "design inputs changed"):
+                    stage(root, output)
+                self.assertFalse(output.exists())
+                report["design_sha256"][name] = before
             with fresh_output(output) as run:
                 (run/"ready").write_text("original")
             with self.assertRaisesRegex(ValueError, "empty"):
