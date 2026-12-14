@@ -4,7 +4,7 @@ from build123d import Box, Pos, Rot
 from scripts import dpad_common
 from scripts.enclosure import cylinder
 from scripts.plate import check_solid, empty, volume_intersection
-from scripts.layout import dpad_projection
+from scripts.layout import dpad_landing_radius, dpad_projection
 
 
 class MountedDpad:
@@ -19,7 +19,7 @@ class MountedDpad:
         self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "face")}
         # Nominal neutral clearance envelope, not a measured rubber solid.
         self.membrane = self.seat*cylinder(d["gauge_diameter_mm"]/2, 0, d["trial_membrane_height_mm"])
-        self.radius = d["contact_radius_mm"]+d["foot_diameter_mm"]/2+s.web
+        self.radius = dpad_landing_radius(d, s.web)
         self.landing = self.center*cylinder(self.radius, self.low, self.z)
         span = 2*d["contact_radius_mm"]+d["foot_diameter_mm"]
         height = self.low-floor+.2

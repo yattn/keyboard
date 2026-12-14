@@ -164,6 +164,14 @@ for(const [name,valid] of [["manual case",true],["manual tilted hook",false],["m
  if(key==="case"&&JSON.stringify(model.halves.find(h=>h.side==="right").innerOutline)!==JSON.stringify(shape.outlines.case))throw Error("manual case not shown");
  results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline}))});
 }
+// Keep the original PCB while moving the D-pad across its sloping front edge.
+const pcb=results.find(r=>r.name==="manual PCB").shape.outlines.pcb;
+for(const y of [95.3,95.4]){
+ const shape=structuredClone(standard);
+ shape.candidate.parts.find(p=>p.kind==="dpad").y=y;
+ const model=S.previewModel(boot,shape.candidate,shape.dimensions,shape.electronics,{pcb});
+ if(model.warnings.some(w=>w.includes("接点支持面"))!==(y===95.4))throw Error("D-pad PCB landing at y="+y);
+}
 // Draft input and manufacturing gate are separate: overlaps may be saved,
 // but both languages must agree whether the layout can enter CAD generation.
 for (const [name, edit, draftValid, cadValid] of [

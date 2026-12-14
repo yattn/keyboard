@@ -43,7 +43,7 @@ function overlap(a,b) {
   return true;
 }
 function conflicts(parts, dpadSweep) {
-  // Keycaps share the top plane with the disk, not the smaller board window.
+  // Keycaps clear the swept disk, not just the footprint below the plate.
   if(dpadSweep)parts=parts.map(p=>p.kind==="dpad"?{...p,width:dpadSweep,height:dpadSweep}:p);
   const out=[];
   for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){

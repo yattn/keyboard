@@ -293,6 +293,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(dims.wall<boot.minimum_latch_wall-1e-6)warnings.push(`底板ラッチの受けには側壁厚 ${boot.minimum_latch_wall} mm 以上が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
   }
+  const dpad=candidate.parts.find(p=>p.kind==="dpad");
   let outlines=exact,innerOutlines,pcbOutlines,caseProfile;
   if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
@@ -323,11 +324,13 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       const width=boot.fit_board_switch_clearance+2*boot.min_web;
       const switchPoints=switches.flatMap(p=>designer.corners({...p,width,height:width}));
       const supports=points=>[...switchPoints,...pcbRegions.flat()].every(p=>inside(p,points));
-      const clears=(points,wallPoints)=>points.every(p=>wallPoints.every((a,i)=>{
+      const clears=(points,wallPoints,gap=pcbGap*Math.cos(Math.PI/20))=>points.every(p=>wallPoints.every((a,i)=>{
         const v=sub(wallPoints[(i+1)%wallPoints.length],a);
-        return cross(v,sub(p,a))/Math.hypot(...v)>=pcbGap*Math.cos(Math.PI/20)-1e-6;
+        return cross(v,sub(p,a))/Math.hypot(...v)>=gap-1e-6;
       }));
       if(manual.pcb&&!supports(pcb))warnings.push("手動PCB外形がスイッチ・マイコンの必要包絡を含みません");
+      if(manual.pcb&&dpad&&boot.dpad&&!clears([[axis-dpad.x,dpad.y]],pcb,boot.dpad.landing_radius_mm))
+        warnings.push("手動PCB外形が十字キーの接点支持面を含みません");
       if(manual.pcb&&!clears(pcb,profile))warnings.push("手動PCB外形と内壁の組立余裕が不足");
       const radius=manual.case?0:Math.max(0,(boot.outer_corner_radius??wall)-wall);
       const backsPockets=outer=>{
@@ -394,7 +397,6 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     }
   }
   model.dpad=boot.dpad;
-  const dpad=candidate.parts.find(p=>p.kind==="dpad");
   if(dpad&&boot.dpad&&e&&electronics&&electronicsBoxes(electronics,e,boot.electronics_floor,dims.height,boot.mirror_axis,"left").some(p=>p.name!=="hatch"&&designer.overlap(dpad,p)))warnings.push("十字キーと電子部品のXY包絡が重なります");
   model.warnings=warnings;model.electronicsFloor=boot.electronics_floor;
   model.plateThickness=boot.plate_thickness;

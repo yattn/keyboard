@@ -43,6 +43,11 @@ def number(value, name, positive=False):
     return float(value)
 
 
+def dpad_landing_radius(d, web):
+    """Continuous PCB support under all four contacts, including the minimum web."""
+    return d["contact_radius_mm"]+d["foot_diameter_mm"]/2+web
+
+
 def dpad_projection(d):
     """Total height above the bearing rim, including the separate face."""
     return d["cap_protrusion_mm"] + d["face_socket_depth_mm"] + d["face_thickness_mm"]
