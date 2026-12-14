@@ -114,10 +114,12 @@ def placement(data, path):
         fp.SetReference(ref)
         fp.SetValue(value)
         fp.SetPosition(point(x,y))
+        # KiCad 9 FOOTPRINT::Flip calls GetBoard()->FlipLayer().
+        # Register the footprint before invoking board-dependent methods.
+        board.Add(fp)
         if back:
             fp.Flip(fp.GetPosition(), False)
         fp.SetOrientationDegrees(-angle)
-        board.Add(fp)
         for num, net in pad_nets.items():
             pad, = [p for p in fp.Pads() if p.GetNumber()==num]
             pad.SetNet(nets[net])
@@ -135,7 +137,9 @@ def placement(data, path):
         add("Diode_SMD", DIODE, f"D{index}", "D_Small", x-5*math.sin(a), y+5*math.cos(a), angle,
             {"1":n["diode_cathode"],"2":n["diode_anode"]}, back=True)
         count += 1
+    print(f"{path.name}: save {count*2} footprints", flush=True)
     pcb.SaveBoard(str(path), board)
+    print(f"{path.name}: reload", flush=True)
     reloaded = pcb.LoadBoard(str(path))
     if len(list(reloaded.GetFootprints())) != 2*count:
         raise ValueError("footprint round-trip mismatch")
@@ -164,8 +168,11 @@ def main():
     report = {"status":"preliminary-matrix-only-not-for-manufacture", "sides":{}}
     for side, data in plan["sides"].items():
         path = out/f"matrix-{side}.kicad_sch"
+        print(f"{side}: generate schematic", flush=True)
         expected = schematic(side,data,path)
+        print(f"{side}: verify schematic netlist", flush=True)
         verify_schematic(path,expected)
+        print(f"{side}: place footprints", flush=True)
         count = placement(data,out/f"placement-{side}.kicad_pcb")
         report["sides"][side] = {"schematic_inputs":len(data["inputs"]),"mx_placements":count,
                                 "unplaced_inputs":len(data["inputs"])-count}
