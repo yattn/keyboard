@@ -24,7 +24,7 @@ config SHIELD_C4_PROBE_RIGHT
 """)
     write("Kconfig.defconfig", """if SHIELD_C4_PROBE_LEFT || SHIELD_C4_PROBE_RIGHT
 config ZMK_KEYBOARD_NAME
-    default "C4 compile probe"
+    default "C4-probe"
 config ZMK_SPLIT
     default y
 endif
@@ -42,7 +42,7 @@ endif
     };
     c4_layout: c4_layout {
         compatible = "zmk,physical-layout";
-        display-name = "C4 compile probe";
+        display-name = "C4-probe";
         transform = <&c4_transform>;
         kscan = <&c4_kscan>;
     };

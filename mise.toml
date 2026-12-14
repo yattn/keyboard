@@ -84,3 +84,7 @@ run = "sh scripts/run-container.sh python -m scripts.pcb_plan"
 [tasks."pcb:probe"]
 description = "KiCadの非製造用サンプル生成・DRC・出力を検証"
 run = "sh scripts/kicad-probe.sh"
+
+[tasks."pcb:draft"]
+description = "暫定マトリクス回路図・MX配置をKiCadで生成・照合（製造不可）"
+run = "sh scripts/run-container.sh python -m scripts.pcb_plan && sh scripts/kicad-probe.sh scripts.pcb_draft"
