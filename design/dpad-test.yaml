@@ -39,11 +39,3 @@ guide_clearance_mm: 0.3
 trial_tilt_deg: 7
 trial_offset_mm: 0.15
 trial_yaw_deg: 1
-
-# 横梁式の無通電試験片。標準機構への採用値ではない。
-bridge_width_mm: 2.2
-bridge_height_mm: 1.9
-bridge_channel_width_mm: 4.72
-bridge_slot_clearance_mm: 0.3
-bridge_slide_mm: 3.0
-bridge_release_drop_mm: 0.65

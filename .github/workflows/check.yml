@@ -65,7 +65,6 @@ jobs:
           test -s generated/orbit-support/orbit40-integrated.step
           sh scripts/run-container.sh python -m scripts.aa_contact_trial
           sh scripts/run-container.sh python -m scripts.dpad_common
-          sh scripts/run-container.sh python -m scripts.dpad_retention --output generated/dpad-bridge
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
@@ -110,16 +109,6 @@ jobs:
         with:
           name: prototype-cad
           path: generated/cad/
-          if-no-files-found: error
-
-      - name: Upload unpowered D-pad bridge coupon
-        uses: actions/upload-artifact@v4
-        with:
-          name: c4-dpad-bridge-test-only
-          path: |
-            generated/dpad-bridge/*.stl
-            generated/dpad-bridge/report.json
-            docs/dpad-bridge-v4.svg
           if-no-files-found: error
 
       - name: Upload trackball test parts

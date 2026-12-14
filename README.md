@@ -40,7 +40,7 @@ mise run pages
 - [keyboard-shape.json](design/keyboard-shape.json): [組立候補](docs/c4-dpad.md)の配置・寸法・電子部品位置。エディターとCADで共用
 - [case.yaml](design/case.yaml): 筐体・プレート・締結・造形条件
 - [electronics.yaml](design/electronics.yaml): 電子部品の収容寸法
-- [dpad-test.yaml](design/dpad-test.yaml): 共通PCB面の十字キーと横梁式試験片
+- [dpad-test.yaml](design/dpad-test.yaml): 共通PCB面の十字キー
 - [orbit40-test.yaml](design/orbit40-test.yaml): 球支持・センサー
 - [catalog.yaml](design/catalog.yaml): 部品カタログ・現行の保存形式ID
 
