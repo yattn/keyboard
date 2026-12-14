@@ -1,4 +1,4 @@
-"""Per-half C4 schematic and provisional MX placement; deliberately no production outputs."""
+"""Per-half C4 schematic and provisional placement; deliberately no production outputs."""
 import json
 import math
 import shutil
@@ -217,10 +217,16 @@ def point(x, y):
 def placement(data, path):
     board = pcb.BOARD()
     nets = {}
-    for name in sorted({n for item in data["inputs"] for n in item["nets"].values()}):
+    sensor_xy = data["fpc_connector_xy_mm"] if data["sensor"] else None
+    names = {n for item in data["inputs"] for n in item["nets"].values()}
+    if sensor_xy is not None:
+        names.update(PAW.values())
+    for name in sorted(names):
         net = pcb.NETINFO_ITEM(board, name)
         board.Add(net)
         nets[name] = net
+
+    expected = {}
 
     def add(lib, name, ref, value, x, y, angle, pad_nets, back=False):
         directory = C4_LIB if lib=="C4" else LIB/"footprints"/f"{lib}.pretty"
@@ -237,9 +243,12 @@ def placement(data, path):
         if back:
             fp.Flip(fp.GetPosition(), False)
         fp.SetOrientationDegrees(-angle)
-        for num, net in pad_nets.items():
-            pad, = [p for p in fp.Pads() if p.GetNumber()==num]
-            pad.SetNet(nets[net])
+        pads = [pad for pad in fp.Pads() if pad.GetNumber()]
+        if {pad.GetNumber() for pad in pads} != pad_nets.keys():
+            raise ValueError(f"{ref}: unexpected pad numbers")
+        for pad in pads:
+            pad.SetNet(nets[pad_nets[pad.GetNumber()]])
+        expected[ref] = sorted((pad.GetNumber(), pad_nets[pad.GetNumber()]) for pad in pads)
 
     count = 0
     for index, item in enumerate(data["inputs"],1):
@@ -254,21 +263,27 @@ def placement(data, path):
         add("Diode_SMD", DIODE, f"D{index}", "D_Small", x-5*math.sin(a), y+5*math.cos(a), angle,
             {"1":n["diode_cathode"],"2":n["diode_anode"]}, back=True)
         count += 1
-    print(f"{path.name}: save {count*2} footprints", flush=True)
+    if sensor_xy is not None:
+        # C4 top-side mount and +Y entry toward the sensor cutout, at the CAD datum.
+        add("C4", FPC, "J201", FPC, *sensor_xy, 0, PAW)
+    print(f"{path.name}: save {len(expected)} footprints", flush=True)
     pcb.SaveBoard(str(path), board)
     print(f"{path.name}: reload", flush=True)
     reloaded = pcb.LoadBoard(str(path))
-    if len(list(reloaded.GetFootprints())) != 2*count:
+    items = list(reloaded.GetFootprints())
+    footprints = {fp.GetReference(): fp for fp in items}
+    if len(items) != len(expected) or footprints.keys() != expected.keys():
         raise ValueError("footprint round-trip mismatch")
-    # Check all connected pad names after KiCad round-trip; no routing is claimed.
-    for fp in reloaded.GetFootprints():
-        index = int(fp.GetReference().removeprefix("SW").removeprefix("D"))
-        n = data["inputs"][index-1]["nets"]
-        expected = {"1":n["switch_a"],"2":n["switch_b"]} if fp.GetReference().startswith("SW") else {
-            "1":n["diode_cathode"],"2":n["diode_anode"]}
-        actual = {p.GetNumber():p.GetNetname() for p in fp.Pads() if p.GetNumber()}
-        if actual != expected:
-            raise ValueError(f"{fp.GetReference()}: unexpected pad nets")
+    # Retain duplicated pad numbers (two grounded J201 mounting tabs).
+    for ref, fp in footprints.items():
+        actual = sorted((p.GetNumber(), p.GetNetname()) for p in fp.Pads() if p.GetNumber())
+        if actual != expected[ref]:
+            raise ValueError(f"{ref}: unexpected pad nets")
+    if sensor_xy is not None:
+        fp = footprints["J201"]
+        if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() != 0
+                or fp.GetLayer() != pcb.F_Cu or any(p.GetLayer() != pcb.F_Cu for p in fp.Pads())):
+            raise ValueError("J201: placement no longer matches the CAD datum")
     return count
 
 
@@ -299,8 +314,10 @@ def main():
         count = placement(data, out/f"placement-{side}.kicad_pcb")
         report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
                                  "mx_placements": count, "unplaced_inputs": len(data["inputs"])-count}
+        if side == "right":
+            report["sides"][side]["fpc_connector_xy_mm"] = data["fpc_connector_xy_mm"]
     report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits",
-                             "D-pad electrodes", "non-MX placement", "board edges and cutouts",
+                             "D-pad electrodes", "BMP, battery contacts and switch placement", "board edges and cutouts",
                              "routing", "3D fit", "product ERC/DRC"]
     (out/"report.json").write_text(json.dumps(report, indent=2)+"\n")
     print(json.dumps(report,indent=2))

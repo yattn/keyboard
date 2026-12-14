@@ -13,9 +13,10 @@ class PCBPlanTests(unittest.TestCase):
     def setUp(self):
         self.shape = default_shape(ROOT/"design")
         self.electrical = read_yaml(ROOT/"design/electronics.yaml")
+        self.case = read_yaml(ROOT/"design/case.yaml")
 
     def test_matrix_and_gpio(self):
-        plan = make_plan(self.shape, self.electrical)
+        plan = make_plan(self.shape, self.electrical, self.case)
         left, right = (plan["sides"][s] for s in ("left", "right"))
         self.assertEqual([len(x["inputs"]) for x in (left, right)], [26, 21])
         self.assertEqual([len(x["rows"]) for x in (left, right)], [5, 4])
@@ -41,31 +42,39 @@ class PCBPlanTests(unittest.TestCase):
                                self.electrical["c4_placement"]["pcb_top_below_plate_mm"])
 
     def test_reordering_and_geometry(self):
-        original = make_plan(self.shape, self.electrical)
+        original = make_plan(self.shape, self.electrical, self.case)
         changed = copy.deepcopy(self.shape)
         changed["candidate"]["parts"].reverse()
-        self.assertEqual(make_plan(changed, self.electrical), original)
+        self.assertEqual(make_plan(changed, self.electrical, self.case), original)
         p = next(x for x in changed["candidate"]["parts"] if x["id"] == "L_T0")
         p["x"] += 0.5
         p["angle"] += 2
-        plan = make_plan(changed, self.electrical)
+        plan = make_plan(changed, self.electrical, self.case)
         self.assertEqual(plan["transform"], original["transform"])
         actual = next(x for x in plan["sides"]["left"]["inputs"] if x["id"] == "L_T0")
         self.assertEqual(actual["placement"], {k: p[k] for k in ("x", "y", "angle")})
+
+    def test_right_connector_follows_case_datum(self):
+        case = copy.deepcopy(self.case)
+        xy = case["mechanical_trial"]["fpc_connector_xy_mm"]
+        xy[0] += .25
+        sides = make_plan(self.shape, self.electrical, case)["sides"]
+        self.assertNotIn("fpc_connector_xy_mm", sides["left"])
+        self.assertEqual(sides["right"]["fpc_connector_xy_mm"], xy)
 
     def test_duplicate_cell_and_gpio(self):
         data = copy.deepcopy(self.shape)
         p = next(x for x in data["candidate"]["parts"] if x["id"] == "L_C0_R1")
         p["column"] = 1
         with self.assertRaises(ValueError):
-            make_plan(data, self.electrical)
+            make_plan(data, self.electrical, self.case)
         data = copy.deepcopy(self.electrical)
         data["matrix_candidate"]["right_sensor"]["motion"] = data["matrix_candidate"]["columns"][0]
         with self.assertRaises(ValueError):
-            make_plan(self.shape, data)
+            make_plan(self.shape, data, self.case)
 
     def test_output(self):
-        plan = make_plan(self.shape, self.electrical)
+        plan = make_plan(self.shape, self.electrical, self.case)
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             write_plan(plan, out)

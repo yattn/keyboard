@@ -42,7 +42,7 @@ def inputs(shape):
     return result
 
 
-def make_plan(shape, electrical):
+def make_plan(shape, electrical, case):
     spec = electrical["matrix_candidate"]
     result = inputs(shape)
     rows, cols = spec["rows"], spec["columns"]
@@ -83,6 +83,8 @@ def make_plan(shape, electrical):
         plan["sides"][side] = {"rows": rows[:nrows], "columns": cols, "sensor": sensor,
                               "column_offset": offset, "unused_bmp_pins": sorted(available-physical),
                               "inputs": entries}
+        if side == "right":
+            plan["sides"][side]["fpc_connector_xy_mm"] = case["mechanical_trial"]["fpc_connector_xy_mm"]
         for item in entries:
             plan["transform"]["map"].append({"id": item["id"], "row": item["row"],
                                              "column": item["column"]+offset})
@@ -139,7 +141,8 @@ def main():
     a = p.parse_args()
     shape = default_shape(a.design) if a.input is None else normalize_shape(
         json.loads(a.input.read_text(encoding="utf-8")), a.design)
-    write_plan(make_plan(shape, read_yaml(a.design/"electronics.yaml")), a.output)
+    write_plan(make_plan(shape, read_yaml(a.design/"electronics.yaml"),
+                         read_yaml(a.design/"case.yaml")), a.output)
     print(a.output)
 
 
