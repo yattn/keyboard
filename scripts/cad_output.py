@@ -1,8 +1,13 @@
 """Publish only complete, newly generated CAD directories."""
 from contextlib import contextmanager
 from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+
+def shape_digest(shape):
+    return sha256(json.dumps(shape, sort_keys=True).encode()).hexdigest()
 
 
 def design_hashes(design):

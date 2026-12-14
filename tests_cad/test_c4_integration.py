@@ -3,7 +3,7 @@ from math import cos, sin, radians, hypot, pi
 
 from build123d import Box, Cylinder, Plane, Pos, Rot
 
-from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
+from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at, pcb_edges
 from scripts.enclosure import cup_and_sensor
 from scripts.c4_latch import block, coupon, tools as latch_tools
 from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
@@ -16,6 +16,14 @@ from scripts.layout import ROOT, dpad_projection, read_yaml
 
 
 class C4IntegrationTests(unittest.TestCase):
+    def test_pcb_section_preserves_cutout_and_y_direction(self):
+        edges = pcb_edges(Box(20, 12, 1.6)-Pos(2, -1, 0)*Cylinder(2, 4))
+        self.assertEqual(sum(len(e) == 2 for e in edges), 4)
+        arcs = [e for e in edges if len(e) == 3]
+        self.assertEqual(len(arcs), 2)
+        self.assertEqual({tuple(p) for arc in arcs for p in arc},
+                         {(0, 1), (4, 1), (2, -1), (2, 3)})
+
     def test_intersection_volume(self):
         frame = Box(10, 10, 2) - Box(8, 8, 4)
         # The bounding boxes overlap, but the inner box is in the empty opening.

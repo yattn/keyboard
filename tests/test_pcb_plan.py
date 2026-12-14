@@ -62,6 +62,20 @@ class PCBPlanTests(unittest.TestCase):
         self.assertNotIn("fpc_connector_xy_mm", sides["left"])
         self.assertEqual(sides["right"]["fpc_connector_xy_mm"], xy)
 
+    def test_rear_controls_follow_common_placement(self):
+        shape = copy.deepcopy(self.shape)
+        c = shape["electronics"]["controller"]
+        c.update(x=12, y=18, angle=33)
+        case = copy.deepcopy(self.case)
+        case["mechanical_trial"].update(power_switch_body_y_mm=4, power_switch_x_mm=20,
+                                         power_switch_body_mm=[9, 6, 3])
+        plan = make_plan(shape, self.electrical, case)
+        axis = case["mirror_axis_mm"]
+        for side, x, angle, sw in (("right", 12, 33, 20), ("left", axis-12, -33, axis-20)):
+            data = plan["sides"][side]
+            self.assertEqual(data["controller"], {"x": x, "y": 18, "angle": angle})
+            self.assertEqual(data["power_switch_xy_mm"], [sw, 7])
+
     def test_duplicate_cell_and_gpio(self):
         data = copy.deepcopy(self.shape)
         p = next(x for x in data["candidate"]["parts"] if x["id"] == "L_C0_R1")

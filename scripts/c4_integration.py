@@ -7,7 +7,7 @@ from itertools import combinations
 from math import cos, hypot, pi, radians, sqrt
 from pathlib import Path
 
-from build123d import Box, Compound, Cylinder, Edge, Face, Pos, Rot, Sphere, Wire, export_step, extrude
+from build123d import Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude
 
 from scripts.enclosure import cup_and_sensor, cylinder, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
@@ -170,6 +170,27 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
         "usb_opening_volume_mm3": usb_cut_volume,
         "nominal_clearance_pass": True
     }
+
+
+def pcb_edges(board):
+    """Exact top face in KiCad's Y-down frame. The K3 footprint drills its own locators."""
+    face, = (f for f in board.faces() if f.normal_at().Z > 1-1e-7)
+    edges = []
+    for edge in face.edges():
+        def xy(t):
+            v = edge.position_at(t)
+            return [round(v.X, 6), round(-v.Y, 6)]
+
+        if edge.geom_type == GeomType.LINE:
+            edges.append([xy(0), xy(1)])
+        elif edge.geom_type == GeomType.CIRCLE:
+            if edge.is_closed:
+                edges.extend([[xy(0), xy(.25), xy(.5)], [xy(.5), xy(.75), xy(1)]])
+            else:
+                edges.append([xy(0), xy(.5), xy(1)])
+        else:
+            raise ValueError("PCB outline requires lines or circular arcs")
+    return edges
 
 
 def fit_board(pcb, keys, pins, notch, trial, pcb_bottom, pcb_top, s):
@@ -393,6 +414,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             pad = MountedDpad(dp, read_yaml(design/"dpad-test.yaml"), h, floor, s)
             pcb -= pad.window
         check_solid(pcb, None, s)
+        edges = pcb_edges(pcb)
         wall_shape = outside-cavity-floor_shape
         empty(pcb, wall_shape, "PCB meets case wall")
         lower = outside - cavity
@@ -546,7 +568,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
                         "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
                         "exact_cad_outer_area_mm2": outer_face.area,
-                        "placement": placement}
+                        "placement": placement, "pcb_edges_xy_mm": edges}
     return result, report
 
 

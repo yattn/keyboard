@@ -192,6 +192,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   pcb-probe:
+    needs: check
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -199,7 +200,11 @@ jobs:
       - uses: actions/checkout@v6
       - name: Verify synthetic KiCad generation and CLI
         run: sh scripts/kicad-probe.sh
-      - name: Generate and verify preliminary matrix schematic and placement
+      - uses: actions/download-artifact@v4
+        with:
+          name: c4-integration-cad
+          path: generated/c4-dpad/
+      - name: Verify draft schematics, CAD placement and routed carriers
         run: |
           podman build -t localhost/keyboard-dev:phase0 -f Containerfile .
           sh scripts/run-container.sh python -m scripts.pcb_plan
