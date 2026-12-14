@@ -148,16 +148,20 @@ def models(d, s):
     return parts, report
 
 
-def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=None):
+def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=None, capture=None):
     """Use the same pivot, eight directions and eccentricity samples in both assemblies."""
     moving = [parts["cap"], parts["face"]]
     if "actuator" in parts:
         moving.append(parts["actuator"])
+    if "retainer" in parts:
+        moving.append(parts["retainer"])
     rocker = Compound(children=moving)
     bore, offset = d["opening_diameter_mm"]/2, d["trial_offset_mm"]
     rise = d["cap_protrusion_mm"] - d["cap_thickness_mm"]
     # Off-centre, a rigid sphere climbs onto the nearest point of the rim.
     lift = sqrt(rise**2 + offset*(2*bore-offset))-rise
+
+    capture_blocks = []
 
     def sample(angle, azimuth, shift=None, yaw=0):
         dx, dy, dz = (0, 0, 0) if shift is None else (
@@ -170,6 +174,12 @@ def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=
         conflict = max(volume_intersection(tilted, obstacle) for obstacle in obstacles)
         if conflict > 1e-6:
             raise ValueError(f"D-pad collision at {angle}°, {azimuth}°, offset {shift}°, yaw {yaw}°")
+        if capture is not None:
+            head, roof, withdrawal = capture
+            blocked = volume_intersection(Pos(0, 0, withdrawal)*seat*pose*head, roof)
+            if blocked <= 1e-6:
+                raise ValueError("D-pad retainer does not block upward withdrawal")
+            capture_blocks.append(blocked)
         points = [(pose*Pos(x, y, feet_z)).position for x, y in feet]
         shift_xy = max(hypot(p.X-x, p.Y-y) for p, (x, y) in zip(points, feet))
         return {"tilt_deg": angle, "azimuth_deg": azimuth,
@@ -194,7 +204,8 @@ def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=
             "min_selected_drop_mm": min(selected), "max_idle_drop_mm": max(idle),
             "max_foot_center_shift_mm": max(p["max_foot_center_shift_mm"] for p in samples+edge),
             "membrane_verified": False, "electrical_verified": False,
-            "print_verified": False}
+            "print_verified": False,
+            **({"min_capture_intersection_mm3": min(capture_blocks)} if capture_blocks else {})}
 
 
 def print_pose(name, part):

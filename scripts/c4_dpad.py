@@ -98,8 +98,9 @@ class MountedDpad:
                 "contact_plane_z_mm": self.z, "pivot_z_mm": self.z+self.pivot,
                 "foot_extension_mm": d["common_foot_extension_mm"],
                 "nominal_membrane_roof_mm": self.h-self.z-d["trial_membrane_height_mm"],
-                "contact_centers_xy_mm": [[p.X,-p.Y] for p in
-                    ((self.seat*Pos(x,y,0)).position for x,y in self.feet)],
+                "contact_centers_xy_mm": {direction: [p.X, -p.Y] for direction, p in
+                    zip(("right", "left", "up", "down"),
+                        ((self.seat*Pos(x,y,0)).position for x,y in self.feet))},
                 "sample_tilt_deg": d["trial_tilt_deg"], "sample_yaw_deg": d["trial_yaw_deg"],
                 "sample_offset_mm": d["trial_offset_mm"], "full_yaw_range_verified": False,
                 "retention_verified": False, "physical_fit_verified": False,
