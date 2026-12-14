@@ -8,8 +8,9 @@ from math import hypot
 from pathlib import Path
 import re
 
-from scripts.layout import (ROOT, Part, aa_pcb_notch, dpad_face_outline, dpad_projection,
-                            number, overlaps, power_switch_support, read_yaml)
+from scripts.layout import (ROOT, Part, aa_pcb_notch, aa_terminal_heights, dpad_face_outline,
+                            dpad_landing_radius, dpad_projection, number, overlaps,
+                            power_switch_support, read_yaml)
 
 PREVIOUS_REVISION = "req-038-dpad-placement-v1"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -121,7 +122,7 @@ def validate_candidate(data, design):
             sum(p["pair"] == pair and p["side"] == side for p in raw) != 1
             for pair in set(pairs) for side in ("left", "right")):
         raise ValueError("invalid fixed mirror pairs")
-    # The PCB window stays smaller than the swept disk above the plate.
+    # Keycaps clear the swept disk, not just the footprint below the plate.
     size = dpad["surface_envelope_mm"]
     top = [replace(p, width=size, height=size) if p.kind == "dpad" else p for p in parts]
     for a, b in combinations(top, 2):
@@ -279,8 +280,9 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     web = case["prototype_plate"]["min_web_mm"]
     recess = trial["lid_recess_margin_mm"]
     dpad = read_yaml(design / "dpad-test.yaml")
-    panel = read_yaml(design / "aa-contact-test.yaml")["panel_mm"]
-    notch = aa_pcb_notch(e, trial, number(panel, "panel_mm", True))
+    contacts = read_yaml(design / "aa-contact-test.yaml")
+    notch = aa_pcb_notch(e, trial, number(contacts["panel_mm"], "panel_mm", True))
+    seats = aa_terminal_heights(e, trial, orbit["sensor_case_floor_mm"], contacts)
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "previous_revision": PREVIOUS_REVISION,
                        "build_volume": case["printer_build_volume_mm"],
@@ -296,9 +298,11 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "fit_board_switch_clearance": trial["fit_board_switch_clearance_mm"],
                        "min_web": web,
                        "battery_pcb_notch": notch,
+                       "battery_terminal_top": max(z for _, z in seats.values()),
                        "battery_lid_web": recess+web,
                        "orbit": orbit, "dpad": {"cap_diameter_mm": dpad["cap_diameter_mm"],
                                                 "surface_envelope_mm": dpad["surface_envelope_mm"],
+                                                "landing_radius_mm": dpad_landing_radius(dpad, web),
                                                 "cap_protrusion_mm": dpad_projection(dpad),
                                                 "face_thickness_mm": dpad["face_thickness_mm"],
                                                 "face_outline": dpad_face_outline(dpad)},

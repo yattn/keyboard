@@ -3,7 +3,8 @@ import argparse
 import json
 from pathlib import Path
 
-from scripts.candidate import default_shape, normalize_shape
+from scripts.cad_output import design_hashes, shape_digest
+from scripts.candidate import default_shape, normalize_shape, read_shape
 from scripts.layout import ROOT, read_yaml
 
 DIRECTIONS = ("UP", "DOWN", "LEFT", "RIGHT")
@@ -83,6 +84,17 @@ def make_plan(shape, electrical, case):
         plan["sides"][side] = {"rows": rows[:nrows], "columns": cols, "sensor": sensor,
                               "column_offset": offset, "unused_bmp_pins": sorted(available-physical),
                               "inputs": entries}
+        controller = shape["electronics"]["controller"]
+        t = case["mechanical_trial"]
+
+        def x_coord(x):
+            return case["mirror_axis_mm"]-x if side == "left" else x
+
+        plan["sides"][side]["controller"] = {
+            "x": x_coord(controller["x"]), "y": controller["y"],
+            "angle": -controller["angle"] if side == "left" else controller["angle"]}
+        plan["sides"][side]["power_switch_xy_mm"] = [
+            x_coord(t["power_switch_x_mm"]), t["power_switch_body_y_mm"]+t["power_switch_body_mm"][1]/2]
         if side == "right":
             plan["sides"][side]["fpc_connector_xy_mm"] = case["mechanical_trial"]["fpc_connector_xy_mm"]
         for item in entries:
@@ -139,10 +151,12 @@ def main():
     p.add_argument("--input", type=Path)
     p.add_argument("--output", type=Path, default=ROOT/"generated/pcb-plan")
     a = p.parse_args()
-    shape = default_shape(a.design) if a.input is None else normalize_shape(
-        json.loads(a.input.read_text(encoding="utf-8")), a.design)
-    write_plan(make_plan(shape, read_yaml(a.design/"electronics.yaml"),
-                         read_yaml(a.design/"case.yaml")), a.output)
+    raw = default_shape(a.design) if a.input is None else read_shape(a.input, a.design)
+    shape = normalize_shape(raw, a.design)
+    plan = make_plan(shape, read_yaml(a.design/"electronics.yaml"), read_yaml(a.design/"case.yaml"))
+    plan["shape_sha256"] = shape_digest(shape)
+    plan["design_sha256"] = design_hashes(a.design)
+    write_plan(plan, a.output)
     print(a.output)
 
 

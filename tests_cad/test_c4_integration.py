@@ -3,7 +3,7 @@ from math import cos, sin, radians, hypot, pi
 
 from build123d import Box, Cylinder, Plane, Pos, Rot
 
-from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at
+from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at, pcb_edges
 from scripts.enclosure import cup_and_sensor
 from scripts.c4_latch import block, coupon, tools as latch_tools
 from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
@@ -16,6 +16,14 @@ from scripts.layout import ROOT, dpad_projection, read_yaml
 
 
 class C4IntegrationTests(unittest.TestCase):
+    def test_pcb_section_preserves_cutout_and_y_direction(self):
+        edges = pcb_edges(Box(20, 12, 1.6)-Pos(2, -1, 0)*Cylinder(2, 4))
+        self.assertEqual(sum(len(e) == 2 for e in edges), 4)
+        arcs = [e for e in edges if len(e) == 3]
+        self.assertEqual(len(arcs), 2)
+        self.assertEqual({tuple(p) for arc in arcs for p in arc},
+                         {(0, 1), (4, 1), (2, -1), (2, 3)})
+
     def test_intersection_volume(self):
         frame = Box(10, 10, 2) - Box(8, 8, 4)
         # The bounding boxes overlap, but the inner box is in the empty opening.
@@ -30,7 +38,7 @@ class C4IntegrationTests(unittest.TestCase):
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins", "power-switch")}
-        parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face", "actuator"))
+        parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face"))
         refs.update(("c4-left-ref-membrane", "c4-right-ref-ball", "c4-right-ref-fpc-entry"))
         self.assertEqual(set(shapes), parts | refs)
         self.assertEqual(report["left"]["switch_count"], 22)
@@ -75,6 +83,7 @@ class C4IntegrationTests(unittest.TestCase):
             aa = place["integrated_aa_trial"]
             self.assertEqual(aa["pcb_notch_mm"], [63, 19.7])
             self.assertEqual(aa["removal_poses"], 16)
+            self.assertEqual(aa["terminal_fold_headroom_upper_mm"], {"spring": .35, "button": .74})
             self.assertTrue(place["dummy_exchange_sweep_clear"])
             for check in ("terminal_fit_verified", "insulation_verified", "release_force_verified", "print_verified"):
                 self.assertFalse(aa[check])
@@ -217,11 +226,19 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
         self.assertAlmostEqual(face.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
-        self.assertTrue(report["dpad"]["nominal_service_path_clear"])
+        self.assertFalse(report["dpad"]["retention_verified"])
+        self.assertAlmostEqual(report["dpad"]["contact_plane_z_mm"], pcb_top)
+        self.assertAlmostEqual(report["dpad"]["foot_extension_mm"], dd["common_foot_extension_mm"])
         self.assertFalse(report["dpad"]["physical_fit_verified"])
         bore = Pos(dp["x"], -dp["y"], h/2)*Cylinder(1, h)
-        for part in ("upper", "fit-board"):
-            self.assertAlmostEqual(volume_intersection(bore, shapes[f"c4-left-{part}"]), 0)
+        self.assertAlmostEqual(volume_intersection(bore, shapes["c4-left-upper"]), 0)
+        self.assertGreater(volume_intersection(bore, shapes["c4-left-fit-board"]), 0)
+        self.assertGreater(volume_intersection(bore, shapes["c4-left-ref-pcb"]), 0)
+        centers = report["dpad"]["contact_centers_xy_mm"]
+        self.assertEqual(set(centers), {"up", "down", "left", "right"})
+        for x, y in centers.values():
+            land = Pos(x, -y, (pcb_top+pcb_bottom)/2)*Cylinder(dd["foot_diameter_mm"]/2, pcb_top-pcb_bottom)
+            self.assertAlmostEqual(volume_intersection(land, shapes["c4-left-ref-pcb"]), land.volume)
         # HW-004: verify the separate PALM envelopes at the common key height.
         for side, width in (("left", 27.525), ("right", 41.8125)):
             p = next(p for p in data["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")

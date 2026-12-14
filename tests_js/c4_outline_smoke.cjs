@@ -112,6 +112,10 @@ cases.push(["controller -80 degrees", {angle:-80}, {}, true],
            ["wall change", {}, {}, true, null, null, 2.1]);
 const low=S.previewModel(boot,standard.candidate,{...standard.dimensions,height:18},standard.electronics,{});
 if(!low.warnings.some(w=>w.includes("センサー保持部")))throw Error("sensor height warning missing");
+for(const height of [18.05,18.06]){
+ const preview=S.previewModel(boot,standard.candidate,{...standard.dimensions,height},standard.electronics,{});
+ if(preview.warnings.some(w=>w.includes("単3端子"))!==(height===18.05))throw Error("AA fold clearance boundary");
+}
 const conflict=(controller,battery)=>S.previewModel(boot,standard.candidate,standard.dimensions,{
  ...standard.electronics,controller:{...standard.electronics.controller,...controller},
  battery:{...standard.electronics.battery,...battery}},{}).warnings;
@@ -159,6 +163,14 @@ for(const [name,valid] of [["manual case",true],["manual tilted hook",false],["m
  if(name==="manual tilted hook"&&!model.warnings.some(w=>w.includes("受けを覆う外壁")))throw Error("manual hook web warning missing");
  if(key==="case"&&JSON.stringify(model.halves.find(h=>h.side==="right").innerOutline)!==JSON.stringify(shape.outlines.case))throw Error("manual case not shown");
  results.push({name,valid,shape,warnings:model.warnings,halves:model.halves.map(h=>({side:h.side,outer:h.outline,inner:h.innerOutline,pcb:h.pcbOutline}))});
+}
+// Keep the original PCB while moving the D-pad across its sloping front edge.
+const pcb=results.find(r=>r.name==="manual PCB").shape.outlines.pcb;
+for(const y of [95.3,95.4]){
+ const shape=structuredClone(standard);
+ shape.candidate.parts.find(p=>p.kind==="dpad").y=y;
+ const model=S.previewModel(boot,shape.candidate,shape.dimensions,shape.electronics,{pcb});
+ if(model.warnings.some(w=>w.includes("接点支持面"))!==(y===95.4))throw Error("D-pad PCB landing at y="+y);
 }
 // Draft input and manufacturing gate are separate: overlaps may be saved,
 // but both languages must agree whether the layout can enter CAD generation.

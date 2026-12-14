@@ -63,10 +63,10 @@ jobs:
           done
           test -s generated/orbit-support/orbit40-integrated.stl
           test -s generated/orbit-support/orbit40-integrated.step
-          sh scripts/run-container.sh python -m scripts.dpad_trial
           sh scripts/run-container.sh python -m scripts.aa_hatch_trial
           sh scripts/run-container.sh python -m scripts.aa_contact_trial
           sh scripts/run-container.sh python -m scripts.dpad_common
+          sh scripts/run-container.sh python -m scripts.dpad_retention
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
@@ -74,12 +74,12 @@ jobs:
           common, = root.glob("dpad-common-*")
           label = common.name.removeprefix("dpad-common-")
           for stem in (
-              "dpad-trial/dpad-upper", "dpad-trial/dpad-base", "dpad-trial/dpad-cap",
-              "dpad-trial/dpad-face", "dpad-trial/dpad-actuator",
               "aa-hatch-trial/aa-hatch-frame", "aa-hatch-trial/aa-hatch-lid",
               "aa-contact-trial/aa-contact-frame", "aa-contact-trial/aa-contact-dummy",
               f"dpad-common-{label}/dpad-common-upper", f"dpad-common-{label}/dpad-common-cap-lift-{label}mm",
               f"dpad-common-{label}/dpad-face", f"dpad-common-{label}/dpad-base",
+              "dpad-retention/dpad-upper", "dpad-retention/dpad-base",
+              "dpad-retention/dpad-cap", "dpad-retention/dpad-face", "dpad-retention/dpad-retainer",
           ):
               check(root/f"{stem}.stl")
               assert (root/f"{stem}.step").stat().st_size
@@ -92,7 +92,7 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,dpad-actuator,ref-membrane}; do
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,ref-membrane}; do
             test -s "generated/c4-dpad/$part.stl"
             test -s "generated/c4-dpad/$part.step"
           done
@@ -192,6 +192,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   pcb-probe:
+    needs: check
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -199,11 +200,16 @@ jobs:
       - uses: actions/checkout@v6
       - name: Verify synthetic KiCad generation and CLI
         run: sh scripts/kicad-probe.sh
-      - name: Generate and verify preliminary matrix schematic and placement
+      - uses: actions/download-artifact@v4
+        with:
+          name: c4-integration-cad
+          path: generated/c4-dpad/
+      - name: Verify draft schematics, CAD placement and routed carriers
         run: |
           podman build -t localhost/keyboard-dev:phase0 -f Containerfile .
-          sh scripts/run-container.sh python -m scripts.pcb_plan
+          sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/c4-dpad/keyboard-shape.json
           sh scripts/kicad-probe.sh scripts.pcb_draft
+          for side in left right; do test -s "generated/pcb-draft/matrix-$side.drc.json"; done
       - uses: actions/upload-artifact@v4
         with:
           name: pcb-draft-not-for-manufacture
@@ -223,7 +229,8 @@ jobs:
           sh scripts/run-container.sh python -m scripts.zmk_probe
       - name: Compile both halves without publishing binaries
         run: |
-          image=docker.io/zmkfirmware/zmk-build-arm:3.5-branch
+          # zmk-build-arm:3.5-branch, matching the pinned ZMK toolchain.
+          image=docker.io/zmkfirmware/zmk-build-arm@sha256:840526f03c19c286b614d5cb97b11242ae19e468fc2ef2f095f6cf0465fa1c5b
           podman pull "$image"
           podman image inspect "$image" --format '{{.Digest}}'
           podman run --rm -v "$PWD/generated/zmk-probe:/workspace:Z" -w /workspace "$image" sh -eu -c '
@@ -235,5 +242,13 @@ jobs:
             for side in left right; do
               west build -s zmk/app -d "build-$side" -b bmp_boost -- -DSHIELD="c4_probe_$side" -DZMK_CONFIG=/workspace/config
               test -s "build-$side/zephyr/zmk.elf"
+              for feature in ZMK_SPLIT_BLE BT_SETTINGS USB_DEVICE_STACK ZMK_NON_LIPO_BATTERY_MANAGEMENT ZMK_BATTERY_REPORTING; do
+                grep -Fx "CONFIG_$feature=y" "build-$side/zephyr/.config"
+              done
+            done
+            # HW-008/009: the left side senses USB power but is not a USB HID.
+            for feature in ZMK_SPLIT_ROLE_CENTRAL ZMK_USB PAW3222 ZMK_POINTING ZMK_INPUT_LISTENER ZMK_BEHAVIOR_MOUSE_KEY_PRESS ZMK_BEHAVIOR_INPUT_TWO_AXIS; do
+              grep -Fx "CONFIG_$feature=y" build-right/zephyr/.config
+              if grep -Fx "CONFIG_$feature=y" build-left/zephyr/.config; then exit 1; fi
             done
           '

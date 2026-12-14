@@ -43,6 +43,11 @@ def number(value, name, positive=False):
     return float(value)
 
 
+def dpad_landing_radius(d, web):
+    """Continuous PCB support under all four contacts, including the minimum web."""
+    return d["contact_radius_mm"]+d["foot_diameter_mm"]/2+web
+
+
 def dpad_projection(d):
     """Total height above the bearing rim, including the separate face."""
     return d["cap_protrusion_mm"] + d["face_socket_depth_mm"] + d["face_thickness_mm"]
@@ -77,6 +82,18 @@ class Part:
             raise ValueError("part ID must be nonempty text")
         for field in ("x", "y", "width", "height", "angle"):
             number(getattr(self, field), f"{self.id}.{field}", field in ("width", "height"))
+
+
+def aa_terminal_heights(e, trial, floor, contacts):
+    """Integrated panel top and minimum space for one nominal layer over it."""
+    gap = e["battery_insulation_space_mm"]
+    axis = floor + gap + e["battery_cell_mm"][1]/2
+    above_lid = 3*trial["lid_thickness_mm"] + gap
+    heights = {}
+    for kind in ("spring", "button"):
+        panel = max(axis+contacts[kind+"_drop_mm"], above_lid+contacts[kind+"_depth_mm"])
+        heights[kind] = panel, panel+contacts[kind+"_sheet_mm"]
+    return heights
 
 
 def aa_pcb_notch(e, trial, panel):

@@ -1,8 +1,21 @@
 """Publish only complete, newly generated CAD directories."""
 from contextlib import contextmanager
 from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+
+def shape_digest(shape):
+    return sha256(json.dumps(shape, sort_keys=True).encode()).hexdigest()
+
+
+def pcb_geometry(shape):
+    """DEV-016: ignore only the desk pose and editor metadata, never the physical design."""
+    candidate = {k: v for k, v in shape["candidate"].items() if k not in ("name", "view")}
+    dimensions = {k: v for k, v in shape["dimensions"].items()
+                  if k not in ("gap", "left_rotation", "right_rotation")}
+    return {**shape, "candidate": candidate, "dimensions": dimensions}
 
 
 def design_hashes(design):

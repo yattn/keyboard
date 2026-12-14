@@ -14,18 +14,11 @@ face_arm_width_mm: 10.0
 face_corner_radius_mm: 2.0
 face_edge_margin_mm: 0.4
 
-# 円盤の下半球を天板の開口縁で支え、首の下端に十字を突き当てる。
-opening_diameter_mm: 7.8
-neck_diameter_mm: 4.8
+# 表側の十字を2本の角軸で円盤へ圧入する。
 peg_width_mm: 3.2
-socket_width_mm: 3.2  # 3.3 mmでは実物の押圧部が脱落した。保持の再試験用。
-peg_recess_mm: 0.4
-arm_clearance_mm: 2.4
-arm_width_mm: 7.2
-arm_thickness_mm: 3.2
-stop_gap_mm: 1.6
+socket_width_mm: 3.2
+
 foot_diameter_mm: 5.6
-foot_height_mm: 1.2
 contact_radius_mm: 8.8  # 写真等からの推定。接点実測値ではない。
 
 # 共通PCB面の単体試験。支点を浅くし、4個の丸い足先を天板に通す。
@@ -46,3 +39,10 @@ guide_clearance_mm: 0.3
 trial_tilt_deg: 7
 trial_offset_mm: 0.15
 trial_yaw_deg: 1
+
+# 中央保持軸の無通電候補。本体採用値ではない。ラバー中央の実測が必要。
+retention_head_diameter_mm: 6.0
+retention_head_thickness_mm: 1.2
+retention_head_gap_mm: 0.6
+retention_stem_diameter_mm: 2.4
+retention_socket_end_gap_mm: 0.2
