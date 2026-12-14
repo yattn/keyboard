@@ -362,7 +362,7 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertGreater(expanded.area, baseline.area)
         self.assertLess(expanded.bounds[0], baseline.bounds[0])
         # A larger planar outline does not guarantee the integral AA walls fit.
-        with self.assertRaisesRegex(ValueError, "trial AA tray meets component"):
+        with self.assertRaisesRegex(ValueError, "AA tray meets component"):
             models(shape=data)
         data["electronics"]["controller"]["x"] -= 100
         with self.assertRaisesRegex(ValueError, "printer build volume|latch pocket"):
