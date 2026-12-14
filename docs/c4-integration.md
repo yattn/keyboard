@@ -49,7 +49,7 @@
 - [BMP Boost](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/tree/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost): 下面実装、2.5mmコンスルー。PCB上面はプレート上面から5mm、基板厚1.6mmを試作値とする。USB挿入包絡13×35×8mm。参考寸法: [Kailhソケット](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)、[KiSwitchフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)。
 - [統合案の電池ケース](c4-dpad.md)は蓋の受けと端子の支持壁を底板に一体化する。底板を外さずに蓋を着脱できるか、保持力・繰り返し耐久性・絶縁は現物で評価する。
 - [K3-1280S-F1](https://img.iceasy.com/product/product/files/202108/123CC646CF72A23B462032535BCF4159.pdf): 本体9.1×3.5×3.5mm（±0.2）、突出・移動量各2±0.2mm。仮包絡9.5×3.9×3.7mm、操作開口幅7mm、底面境界まで開放。奥側の位置決めは部品図の穴径0.9mm・ピッチ6.8mmを使用。突起中心線を基準に手前1.85〜4.30mmの3ランドと、穴の周囲1mmの支持を位置確認板にも残す。穴と端子の対応・無調整での操作は実物で確認する。
-- [GT-F0501SR10-06S1101](https://www.dg-switch.com/uploads/soft/231226/GT-F0501SR10-XXXXX01.pdf): 6P・0.5mmピッチ、幅4.77mm、高さ1mm。開閉包絡5.2×3.8×3mmと直線入口4.1×4mmを確保する。ケーブル全経路ではない。
+- [GT-F0501SR10-06S1101](https://www.dg-switch.com/uploads/soft/231226/GT-F0501SR10-XXXXX01.pdf): 6極・0.5mmピッチ、閉じた幅4.77±0.20mm、高さ1.00±0.15mm。位置確認板には後方ランドを含む幅5.2mm、奥行4.4mmの支持を残す。CADは基板上の仮空間3mmと直線入口4.1×4mmを確認する。蓋を開く高さや交換時のケーブル全経路は[右FPC接続案](../pcb/paw-right.md)の現物確認に残す。
 
 CAD寸法は試作値。物理的な評価項目と結果は [Issue #52](https://github.com/yattn/keyboard/issues/52) に記録する。
 

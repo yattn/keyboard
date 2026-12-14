@@ -1,4 +1,4 @@
-"""Preliminary matrix schematic and MX placement; deliberately no production outputs."""
+"""Per-half C4 schematic and provisional placement; deliberately no production outputs."""
 import json
 import math
 import shutil
@@ -9,11 +9,17 @@ import xml.etree.ElementTree as ET
 
 import pcbnew as pcb
 
+from scripts import pcb_bmp, pcb_power
+
 ROOT = Path(__file__).resolve().parents[1]
 LIB = Path("/usr/share/kicad")
-MX_LIB = ROOT/"pcb/C4.pretty"
+C4_LIB = ROOT/"pcb/C4.pretty"
 MX = "SW_Hotswap_Kailh_MX_1.00u"
 DIODE = "D_SOD-123"
+FPC = "GT-F0501SR10-06S1101"
+# J201 on the right carrier, not the opposite end of the same-side FPC.
+PAW = {"1": "GND", "2": "PAW_SCLK", "3": "PAW_SDIO", "4": "PAW_MOTION",
+       "5": "PAW_CS", "6": "PAW_POWER", "MP": "GND"}
 
 
 def uid(side, name):
@@ -24,11 +30,13 @@ def quote(value):
     return json.dumps(value, ensure_ascii=False)
 
 
-def stock_symbol(library, name):
-    # KiCad 9 stock libraries use one tab for each top-level symbol.
-    lines = (LIB/"symbols"/f"{library}.kicad_sym").read_text().splitlines()
-    first = next(i for i, line in enumerate(lines) if line == f'\t(symbol "{name}"')
-    last = next(i for i in range(first+1, len(lines)) if lines[i] == "\t)")
+def library_symbol(library, name):
+    # Embed the project and stock library definitions; no duplicate symbol source.
+    directory = ROOT/"pcb" if library == "C4" else LIB/"symbols"
+    lines = (directory/f"{library}.kicad_sym").read_text().splitlines()
+    first = next(i for i, line in enumerate(lines) if line.lstrip() == f'(symbol "{name}"')
+    indent = lines[first].split("(", 1)[0]
+    last = next(i for i in range(first+1, len(lines)) if lines[i] == indent+")")
     block = "\n".join(lines[first:last+1])
     return block.replace(f'(symbol "{name}"', f'(symbol "{library}:{name}"', 1)
 
@@ -36,45 +44,117 @@ def stock_symbol(library, name):
 def schematic(side, data, path):
     root = uid(side, "root")
     project = path.stem
-    entries = [f'(kicad_sch (version 20250114) (generator "c4_matrix") (uuid "{root}") (paper "A3")',
-               '(title_block (title "C4 preliminary matrix - not for manufacture"))',
-               '(lib_symbols '+stock_symbol("Device", "D_Small")+" "+stock_symbol("Switch", "SW_Push")+")"]
+    entries = [f'(kicad_sch (version 20250114) (generator "c4") (uuid "{root}") (paper "A3")',
+               f'(title_block (title "C4 {side} / circuit draft - do not fabricate or power"))',
+               '(lib_symbols', library_symbol("C4", "BMP_Boost"),
+               library_symbol("Device", "D_Small"), library_symbol("Switch", "SW_Push"),
+               library_symbol("Device", "Battery_Cell"), library_symbol("Switch", "SW_SPDT"),
+               library_symbol("power", "PWR_FLAG")]
+    if side == "right":
+        entries.append(library_symbol("C4", "PAW_FPC"))
+    entries.append(")")
     expected = {}
-    def wire(x1, x2, y, key):
-        entries.append(f'(wire (pts (xy {x1:.2f} {y:.2f}) (xy {x2:.2f} {y:.2f})) '
+
+    def wire(x1, x2, y, key, y2=None):
+        end = y if y2 is None else y2
+        entries.append(f'(wire (pts (xy {x1:.2f} {y:.2f}) (xy {x2:.2f} {end:.2f})) '
                        f'(stroke (width 0) (type default)) (uuid "{uid(side,key)}"))')
-    def label(net, x, y, key):
-        entries.append(f'(label {quote(net)} (at {x:.2f} {y:.2f} 0) '
-                       f'(effects (font (size 1.00 1.00)) (justify left bottom)) (uuid "{uid(side,key)}"))')
-    def symbol(lib, ref, value, footprint, x, y, angle, pins):
+
+    def port(net, x1, x2, y, key):
+        # Label at x1, the free end of the wire. Point text towards the pin.
+        wire(x1, x2, y, key)
+        angle, align = (0, "left") if x1 < x2 else (180, "right")
+        entries.append(f'(label {quote(net)} (at {x1:.2f} {y:.2f} {angle}) '
+                       f'(effects (font (size 1.27 1.27)) (justify {align} bottom)) (uuid "{uid(side,key+"label")}"))')
+
+    def note(x, y, text, size=1.52):
+        entries.append(f'(text {quote(text)} (at {x} {y} 0) (effects (font (size {size} {size})) '
+                       f'(justify left)) (uuid "{uid(side, (x, y))}"))')
+
+    def symbol(lib, ref, value, footprint, x, y, angle, pins, at=None):
         entries.append(f'(symbol (lib_id "{lib}") (at {x:.2f} {y:.2f} {angle}) '
                        f'(unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) '
                        f'(uuid "{uid(side,ref)}")')
+        tx, ty = at or (x, y-5.08)
         for i, (name, val) in enumerate((("Reference", ref), ("Value", value), ("Footprint", footprint))):
             hide = "(hide yes)" if name == "Footprint" else ""
-            entries.append(f'(property "{name}" {quote(val)} (at {x:.2f} {y-5.08+i*2.54:.2f} 0) '
+            entries.append(f'(property "{name}" {quote(val)} (at {tx:.2f} {ty+i*2.54:.2f} 0) '
                            f'(effects (font (size 1.00 1.00)) {hide}))')
         for pin, net in pins.items():
-            entries.append(f'(pin "{pin}" (uuid "{uid(side,ref+pin)}"))')
+            entries.append(f'(pin "{pin}" (uuid "{uid(side,ref+":"+pin)}"))')
             expected[(ref,pin)] = net
         entries.append(f'(instances (project "{project}" (path "/{root}" (reference "{ref}") (unit 1)))))')
+
+    note(25.4, 17.78, f"C4   /   {side.upper()}   /   {len(data['inputs'])} INPUTS", 2.54)
     for index, item in enumerate(data["inputs"], 1):
         # Each cell is shown as ROW -> diode A/K -> switch -> COL.
         # Common labels preserve the actual sparse matrix, not visual grid wiring.
-        x = 38.10+190.50*((index-1)//13)
-        y = 25.40+17.78*((index-1)%13)
+        x = 38.10+83.82*((index-1)//13)
+        y = 30.48+17.78*((index-1)%13)
         n = item["nets"]
         d, sw = f"D{index}", f"SW{index}"
         symbol("Device:D_Small", d, "D_Small", f"Diode_SMD:{DIODE}", x, y, 180,
                {"1": n["diode_cathode"], "2": n["diode_anode"]})
         symbol("Switch:SW_Push", sw, item["id"], f"C4:{MX}" if item["switch"]=="mx" else "",
                x+22.86, y, 0, {"1": n["switch_a"], "2": n["switch_b"]})
-        wire(x-12.70, x-2.54, y, d+"row")
-        label(n["diode_anode"], x-12.70, y, d+"rowlabel")
-        wire(x+2.54, x+17.78, y, d+"junction")
-        label(n["diode_cathode"], x+2.54, y, d+"jlabel")
-        wire(x+27.94, x+38.10, y, sw+"col")
-        label(n["switch_b"], x+27.94, y, sw+"label")
+        port(n["diode_anode"], x-12.70, x-2.54, y, d+"row")
+        port(n["diode_cathode"], x+2.54, x+17.78, y, d+"junction")
+        port(n["switch_b"], x+38.10, x+27.94, y, sw+"col")
+
+    note(200.66, 17.78, "BMP BOOST   /   2 x 13", 2.54)
+    note(200.66, 25.4, "USB-C on module only. 5V and VCC not routed.")
+    bmp = pcb_bmp.connections(data)
+    symbol("C4:BMP_Boost", "U1", "BMP_Boost", "C4:BMP_Boost", 246.38, 76.2, 0,
+           {str(pin): bmp.get(pin) for pin in range(1, 27)}, (246.38, 38.1))
+    for direction, pins in zip((-1, 1), pcb_bmp.ROWS):
+        x, end = 246.38+direction*22.86, 246.38+direction*45.72
+        for row, pin in enumerate(pins):
+            y = 45.72+5.08*row
+            if pin in bmp:
+                port(bmp[pin], end, x, y, f"U1port{pin}")
+            else:
+                entries.append(f'(no_connect (at {x:.2f} {y:.2f}) (uuid "{uid(side,f"nc{pin}")}"))')
+
+    if side == "right":
+        note(312.42, 17.78, "PAW3222   /   MODULE FPC", 2.54)
+        note(312.42, 25.4, "6 pins, same-side contacts. Check continuity first.")
+        note(312.42, 31.75, "J201.1 to module 6, J201.6 to module 1.")
+        symbol("C4:PAW_FPC", "J201", FPC, f"C4:{FPC}", 365.76, 76.2, 0, PAW, (365.76, 50.8))
+        for i, (pin, net) in enumerate(PAW.items()):
+            port(net, 322.58, 350.52, 60.96+5.08*i, f"J201pin{pin}")
+        note(312.42, 106.68, "P0.08 supply candidate only, NOT guaranteed 3.3 V.")
+        note(312.42, 113.03, "Verify voltage levels, inrush and backfeed.")
+
+    note(200.66, 130.81, "AA POWER   /   USB STARTUP", 2.54)
+    power = pcb_power.connections(side)
+    sw, on, off = pcb_power.SWITCH[side]
+    symbol("Device:Battery_Cell", "BT1", "1 x AA", "", 266.70, 160.02, 0,
+           {p: power["BT1", p] for p in ("1", "2")}, (278.13, 156.21))
+    symbol("Switch:SW_SPDT", sw, "K3-1280S-F1", "C4:SW_K3-1280S-F1", 232.41, 185.42, 0,
+           {p: power[sw, p] for p in ("1", "2", "3")}, (232.41, 173.99))
+    ret_y, boot_y = (182.88, 187.96) if on == "1" else (187.96, 182.88)
+    wire(266.70, 266.70, 154.94, "cellpos", 147.32)
+    port("BAT+", 288.29, 266.70, 147.32, "bat")
+    wire(266.70, 266.70, 162.56, "cellneg", ret_y)
+    port("BAT_NEG", 237.49, 266.70, ret_y, "return")
+    port("BOOT", 254.00, 237.49, boot_y, "boot")
+    port("GND", 208.28, 227.33, 185.42, "gnd")
+    # The cell and switch have passive pins. Identify the AA source and switched
+    # return for ERC only; these flags do not supply or qualify the sensor rail.
+    for ref, x, y in (("#FLG01", 266.70, 147.32), ("#FLG02", 208.28, 185.42)):
+        entries.append(f'(symbol (lib_id "power:PWR_FLAG") (at {x} {y} 0) (unit 1) '
+                       f'(in_bom no) (on_board no) (uuid "{uid(side,ref)}") '
+                       f'(property "Reference" "{ref}" (at {x} {y} 0) (effects (font (size 1 1)) (hide yes))) '
+                       f'(property "Value" "PWR_FLAG" (at {x} {y-3.81:.2f} 0) (effects (font (size 1 1)))) '
+                       f'(pin "1" (uuid "{uid(side,ref+":1")}")) '
+                       f'(instances (project "{project}" (path "/{root}" (reference "{ref}") (unit 1)))))')
+    note(304.8, 147.32, f"ON   2-{on}   AA return closed; BOOT open.")
+    note(304.8, 154.94, f"OFF   2-{off}   Battery disconnected; BOOT low.")
+    note(304.8, 162.56, "Cold USB startup in OFF selects bootloader.")
+    note(304.8, 170.18, "OFF does not disconnect USB power.")
+    note(200.66, 213.36, "DRAFT ONLY   /   DO NOT FABRICATE OR APPLY POWER", 2.03)
+    note(200.66, 220.98, "Verify AA polarity, insulation, switch orientation and USB priority / reverse current.")
+    note(200.66, 228.60, "Independent supply on each half. Host USB HID on the right; USB service on either half.")
     path.write_text("\n".join(entries)+")\n", encoding="utf-8")
     return expected
 
@@ -84,13 +164,50 @@ def verify_schematic(path, expected):
     subprocess.run(["kicad-cli","sch","export","netlist","--format","kicadxml",
                     "--output",str(netlist),str(path)], check=True)
     actual = {}
-    for net in ET.parse(netlist).getroot().find("nets"):
-        for node in net.findall("node"):
-            actual[(node.attrib["ref"],node.attrib["pin"])] = net.attrib["name"].lstrip("/")
+    xml = ET.parse(netlist)
+    for net in xml.getroot().find("nets"):
+        nodes = net.findall("node")
+        name = net.attrib["name"].lstrip("/")
+        if len(nodes) == 1:
+            if not nodes[0].attrib.get("pintype", "").endswith("+no_connect"):
+                raise ValueError(f"{path.name}: open net {name}")
+            name = None
+        for node in nodes:
+            actual[(node.attrib["ref"], node.attrib["pin"])] = name
     if actual != expected:
-        raise ValueError(f"{path.name}: KiCad netlist differs from matrix plan: "
-                         f"{set(expected.items())-set(actual.items())}")
-    print(f"{path.name}: {len(actual)} symbol pins match matrix plan")
+        raise ValueError(f"{path.name}: wrong KiCad netlist; missing={set(expected.items())-set(actual.items())}, "
+                         f"extra={set(actual.items())-set(expected.items())}")
+    print(f"{path.name}: {len(actual)} symbol pins match the draft")
+    return xml
+
+
+def verify_carrier(side, data, xml):
+    """Check the actual connector-to-connector paths and the two MP solder tabs."""
+    pcb_bmp.verify(xml, data)
+    pins = {}
+    for net in xml.getroot().find("nets"):
+        for n in net.findall("node"):
+            pins[n.get("ref"), n.get("pin")] = net.attrib["code"]
+    sw, on, off = pcb_power.SWITCH[side]
+    common = [("U1", p) for p in ("3", "4", "23", "26")] + [(sw, "2")]
+    pairs = [(("U1", "25"), ("BT1", "1")), (("U1", "22"), (sw, off)), (("BT1", "2"), (sw, on))]
+    footprints = [(sw, "SW_K3-1280S-F1", ["1", "2", "3"])]
+    if side == "right":
+        common += [("J201", "1"), ("J201", "MP")]
+        # Sensor data order on the carrier: SCLK, SDIO, MOTION, CS, POWER.
+        for pin, header in enumerate((5, 6, 7, 8, 1), 2):
+            pairs.append((("J201", str(pin)), ("U1", str(header))))
+        footprints.append(("J201", FPC, ["1", "2", "3", "4", "5", "6", "MP", "MP"]))
+    for i, item in enumerate(data["inputs"], 1):
+        row, col = data["rows"][item["row"]][0], data["columns"][item["column"]][0]
+        pairs.extend([(("U1", str(row)), (f"D{i}", "2")), (("U1", str(col)), (f"SW{i}", "2"))])
+    if len({pins[pin] for pin in common}) != 1 or any(pins[a] != pins[b] for a, b in pairs):
+        raise ValueError(f"{side}: broken carrier connection")
+    for ref, part, expected in footprints:
+        fp = pcb.FootprintLoad(str(C4_LIB), part)
+        if (fp is None or xml.findtext(f"./components/comp[@ref='{ref}']/footprint") != f"C4:{part}"
+                or sorted(p.GetNumber() for p in fp.Pads() if p.GetNumber()) != expected):
+            raise ValueError(f"{side}: wrong pads or footprint for {ref}")
 
 
 def point(x, y):
@@ -100,13 +217,19 @@ def point(x, y):
 def placement(data, path):
     board = pcb.BOARD()
     nets = {}
-    for name in sorted({n for item in data["inputs"] for n in item["nets"].values()}):
+    sensor_xy = data["fpc_connector_xy_mm"] if data["sensor"] else None
+    names = {n for item in data["inputs"] for n in item["nets"].values()}
+    if sensor_xy is not None:
+        names.update(PAW.values())
+    for name in sorted(names):
         net = pcb.NETINFO_ITEM(board, name)
         board.Add(net)
         nets[name] = net
 
+    expected = {}
+
     def add(lib, name, ref, value, x, y, angle, pad_nets, back=False):
-        directory = MX_LIB if lib=="C4" else LIB/"footprints"/f"{lib}.pretty"
+        directory = C4_LIB if lib=="C4" else LIB/"footprints"/f"{lib}.pretty"
         fp = pcb.FootprintLoad(str(directory), name)
         if fp is None:
             raise ValueError(f"missing footprint {lib}:{name}")
@@ -120,9 +243,12 @@ def placement(data, path):
         if back:
             fp.Flip(fp.GetPosition(), False)
         fp.SetOrientationDegrees(-angle)
-        for num, net in pad_nets.items():
-            pad, = [p for p in fp.Pads() if p.GetNumber()==num]
-            pad.SetNet(nets[net])
+        pads = [pad for pad in fp.Pads() if pad.GetNumber()]
+        if {pad.GetNumber() for pad in pads} != pad_nets.keys():
+            raise ValueError(f"{ref}: unexpected pad numbers")
+        for pad in pads:
+            pad.SetNet(nets[pad_nets[pad.GetNumber()]])
+        expected[ref] = sorted((pad.GetNumber(), pad_nets[pad.GetNumber()]) for pad in pads)
 
     count = 0
     for index, item in enumerate(data["inputs"],1):
@@ -137,21 +263,27 @@ def placement(data, path):
         add("Diode_SMD", DIODE, f"D{index}", "D_Small", x-5*math.sin(a), y+5*math.cos(a), angle,
             {"1":n["diode_cathode"],"2":n["diode_anode"]}, back=True)
         count += 1
-    print(f"{path.name}: save {count*2} footprints", flush=True)
+    if sensor_xy is not None:
+        # C4 top-side mount and +Y entry toward the sensor cutout, at the CAD datum.
+        add("C4", FPC, "J201", FPC, *sensor_xy, 0, PAW)
+    print(f"{path.name}: save {len(expected)} footprints", flush=True)
     pcb.SaveBoard(str(path), board)
     print(f"{path.name}: reload", flush=True)
     reloaded = pcb.LoadBoard(str(path))
-    if len(list(reloaded.GetFootprints())) != 2*count:
+    items = list(reloaded.GetFootprints())
+    footprints = {fp.GetReference(): fp for fp in items}
+    if len(items) != len(expected) or footprints.keys() != expected.keys():
         raise ValueError("footprint round-trip mismatch")
-    # Check all connected pad names after KiCad round-trip; no routing is claimed.
-    for fp in reloaded.GetFootprints():
-        index = int(fp.GetReference().removeprefix("SW").removeprefix("D"))
-        n = data["inputs"][index-1]["nets"]
-        expected = {"1":n["switch_a"],"2":n["switch_b"]} if fp.GetReference().startswith("SW") else {
-            "1":n["diode_cathode"],"2":n["diode_anode"]}
-        actual = {p.GetNumber():p.GetNetname() for p in fp.Pads() if p.GetNumber()}
-        if actual != expected:
-            raise ValueError(f"{fp.GetReference()}: unexpected pad nets")
+    # Retain duplicated pad numbers (two grounded J201 mounting tabs).
+    for ref, fp in footprints.items():
+        actual = sorted((p.GetNumber(), p.GetNetname()) for p in fp.Pads() if p.GetNumber())
+        if actual != expected[ref]:
+            raise ValueError(f"{ref}: unexpected pad nets")
+    if sensor_xy is not None:
+        fp = footprints["J201"]
+        if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() != 0
+                or fp.GetLayer() != pcb.F_Cu or any(p.GetLayer() != pcb.F_Cu for p in fp.Pads())):
+            raise ValueError("J201: placement no longer matches the CAD datum")
     return count
 
 
@@ -160,25 +292,34 @@ def main():
     out = ROOT/"generated/pcb-draft"
     out.mkdir(parents=True, exist_ok=True)
     # Include the attributed footprint for standalone artifact inspection.
-    shutil.copytree(MX_LIB, out/"C4.pretty", dirs_exist_ok=True)
-    for name in ("LICENSE-KiSwitch-MIT", "README.md"):
+    shutil.copytree(C4_LIB, out/"C4.pretty", dirs_exist_ok=True)
+    for name in ("LICENSE-KiSwitch-MIT", "LICENSE-BMP-MIT", "C4.kicad_sym", "README.md",
+                 "paw-right.md"):
         shutil.copyfile(ROOT/"pcb"/name, out/name)
-    (out/"fp-lib-table").write_text('(fp_lib_table (version 7) (lib (name "C4") (type "KiCad") '
-                                    '(uri "${KIPRJMOD}/C4.pretty") (options "") (descr "")))\n')
-    report = {"status":"preliminary-matrix-only-not-for-manufacture", "sides":{}}
+    for file, directory in (("fp", "C4.pretty"), ("sym", "C4.kicad_sym")):
+        (out/f"{file}-lib-table").write_text(
+            f'({file}_lib_table (version 7) (lib (name "C4") (type "KiCad") '
+            f'(uri "${{KIPRJMOD}}/{directory}") (options "") (descr "")))\n')
+    report = {"status": "preliminary-not-for-manufacture", "sides": {}}
     for side, data in plan["sides"].items():
         path = out/f"matrix-{side}.kicad_sch"
-        print(f"{side}: generate schematic", flush=True)
-        expected = schematic(side,data,path)
-        print(f"{side}: verify schematic netlist", flush=True)
-        verify_schematic(path,expected)
-        print(f"{side}: place footprints", flush=True)
-        count = placement(data,out/f"placement-{side}.kicad_pcb")
-        report["sides"][side] = {"schematic_inputs":len(data["inputs"]),"mx_placements":count,
-                                "unplaced_inputs":len(data["inputs"])-count}
-    report["unresolved"] = ["BMP, power and PAW schematic", "D-pad electrodes", "board edges and cutouts",
+        # A matching project file lets KiCad resolve the project library tables.
+        path.with_suffix(".kicad_pro").write_text("{}\n")
+        expected = schematic(side, data, path)
+        xml = verify_schematic(path, expected)
+        verify_carrier(side, data, xml)
+        subprocess.run(["kicad-cli", "sch", "erc", "--severity-error", "--exit-code-violations",
+                        "-o", str(path.with_suffix(".rpt")), str(path)], check=True)
+        path.with_suffix(".kicad_prl").unlink(missing_ok=True)  # KiCad local UI state, not design data.
+        count = placement(data, out/f"placement-{side}.kicad_pcb")
+        report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
+                                 "mx_placements": count, "unplaced_inputs": len(data["inputs"])-count}
+        if side == "right":
+            report["sides"][side]["fpc_connector_xy_mm"] = data["fpc_connector_xy_mm"]
+    report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits",
+                             "D-pad electrodes", "BMP, battery contacts and switch placement", "board edges and cutouts",
                              "routing", "3D fit", "product ERC/DRC"]
-    (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    (out/"report.json").write_text(json.dumps(report, indent=2)+"\n")
     print(json.dumps(report,indent=2))
 
 
