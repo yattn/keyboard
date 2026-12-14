@@ -240,14 +240,15 @@ def trial_controls(side, axis, trial, bottom, deck, board, refs, outside, cavity
     refs["power-switch"] = Compound(children=[body, leads, actuator, *locators])
     if side == "right":
         x, y = trial["fpc_connector_xy_mm"]
-        w, depth, height = trial["fpc_connector_service_mm"]
-        service = box_at(x, y, w, depth, pcb_top, pcb_top+height)
-        mount = box_at(x, y, w, depth, pcb_bottom, pcb_top)
-        if (mount-refs["pcb"]).volume > 1e-6:
-            raise ValueError("FPC connector outside PCB envelope")
-        # Only the straight entry to the existing sensor-side window is reserved.
+        w, rear, front, height = trial["fpc_connector_service_mm"]
+        centre, depth = y+(rear+front)/2, front-rear
+        service = box_at(x, centre, w, depth, pcb_top, pcb_top+height)
+        mount = box_at(x, centre, w, depth, pcb_bottom, pcb_top)
+        if (mount-board).volume > 1e-6:
+            raise ValueError("FPC connector lacks support on the fit board")
+        # Check the straight entry to the window, not the full cable route.
         width, length = trial["fpc_entry_mm"]
-        start = y+depth/2
+        start = y+front
         end = start+length
         entry = box_at(x, start+length/2, width, length, pcb_top, pcb_top+height)
         # The full tip, not only its centre, must meet the actual board cutout.
