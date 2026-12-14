@@ -1,4 +1,5 @@
 """Per-half C4 schematics and provisional routing; deliberately no production outputs."""
+import argparse
 from hashlib import sha256
 import json
 import math
@@ -10,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 import pcbnew as pcb
 
-from scripts import pcb_bmp, pcb_power, pcb_routes
+from scripts import pcb_bmp, pcb_power, pcb_routes, pcb_view
 from scripts.cad_output import design_hashes, pcb_geometry, shape_digest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -322,6 +323,7 @@ def placement(side, data, xml, edges, thickness, path, routed):
                 or fp.GetLayer() != pcb.F_Cu or any(p.GetLayer() != pcb.F_Cu for p in fp.Pads())):
             raise ValueError("J201: placement no longer matches the CAD datum")
     drc_path = path.with_suffix(".drc.json")
+    check = None
     if routed:
         subprocess.run(["kicad-cli", "pcb", "drc", "--all-track-errors", "--severity-all",
                         "--schematic-parity", "--format", "json", "-o", str(drc_path), str(path)], check=True)
@@ -331,15 +333,23 @@ def placement(side, data, xml, edges, thickness, path, routed):
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
+        check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.
-    return count, unplaced
+    return count, unplaced, {**pcb_view.board_view(reloaded), "drc": check,
+                            "unplaced": unplaced}
 
 
 def main():
-    plan = json.loads((ROOT/"generated/pcb-plan/matrix.json").read_text())
-    cad = ROOT/"generated/c4-dpad"
-    geometry = json.loads((cad/"integration-report.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--integration", type=Path, default=ROOT/"generated/c4-dpad")
+    parser.add_argument("--plan", type=Path, default=ROOT/"generated/pcb-plan")
+    parser.add_argument("--output", type=Path, default=ROOT/"generated/pcb-draft")
+    args = parser.parse_args()
+    plan = json.loads((args.plan/"matrix.json").read_text())
+    cad = args.integration
+    cad_report = (cad/"integration-report.json").read_bytes()
+    geometry = json.loads(cad_report)
     source = (cad/"keyboard-shape.json").read_bytes()
     shape = json.loads(source)
     if (geometry["asset_sha256"]["keyboard-shape.json"] != sha256(source).hexdigest()
@@ -350,8 +360,10 @@ def main():
     # Require the same CAD input above even if only the display settings differ.
     registered = json.loads((ROOT/"design/keyboard-shape.json").read_text())
     routed = pcb_geometry(shape) == pcb_geometry(registered)
-    out = ROOT/"generated/pcb-draft"
+    out = args.output
     out.mkdir(parents=True, exist_ok=True)
+    # Never publish a previous successful pair after a failed rebuild.
+    (out/"pcb-view.json").unlink(missing_ok=True)
     # Include the attributed footprint for standalone artifact inspection.
     shutil.copytree(C4_LIB, out/"C4.pretty", dirs_exist_ok=True)
     for name in ("LICENSE-KiSwitch-MIT", "LICENSE-BMP-MIT", "C4.kicad_sym", "README.md",
@@ -366,7 +378,9 @@ def main():
         entries = [f'(lib (name "{lib}") (type "KiCad") (uri "{uri}") (options "") (descr ""))'
                    for lib, uri in paths.items()]
         (out/f"{kind}-lib-table").write_text(f'({kind}_lib_table (version 7) {" ".join(entries)})\n')
-    report = {"status": "preliminary-not-for-manufacture", "routed": routed, "sides": {}}
+    report = {"status": "preliminary-not-for-manufacture", "routed": routed, "sides": {},
+              "cad_report_sha256": sha256(cad_report).hexdigest()}
+    boards = {}
     for side, data in plan["sides"].items():
         path = out/f"matrix-{side}.kicad_sch"
         # A matching project file lets KiCad resolve the project library tables.
@@ -376,12 +390,15 @@ def main():
         verify_carrier(side, data, xml)
         subprocess.run(["kicad-cli", "sch", "erc", "--severity-all", "--exit-code-violations",
                         "-o", str(path.with_suffix(".rpt")), str(path)], check=True)
-        count, absent = placement(side, data, xml, geometry[side]["pcb_edges_xy_mm"],
-                                  plan["pcb_thickness_mm"], path.with_suffix(".kicad_pcb"), routed)
+        pcb_path = path.with_suffix(".kicad_pcb")
+        count, absent, boards[side] = placement(
+            side, data, xml, geometry[side]["pcb_edges_xy_mm"], plan["pcb_thickness_mm"],
+            pcb_path, routed)
         path.with_suffix(".kicad_prl").unlink(missing_ok=True)
         report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
                                  "mx_placements": count, "unplaced_inputs": len(data["inputs"])-count,
-                                 "unplaced_symbols": absent}
+                                 "unplaced_symbols": absent,
+                                 "board_sha256": sha256(pcb_path.read_bytes()).hexdigest()}
         if side == "right":
             report["sides"][side]["fpc_connector_xy_mm"] = data["fpc_connector_xy_mm"]
         else:
@@ -404,6 +421,9 @@ def main():
                              "physical fit", "product ERC/DRC"]
     if not routed:
         report["unresolved"].append("custom shape: placement only; reroute and run DRC")
+    view = json.dumps({"routed": routed, "sides": boards}, separators=(",", ":")).encode()
+    report["pcb_view_sha256"] = sha256(view).hexdigest()
+    (out/"pcb-view.json").write_bytes(view)
     (out/"report.json").write_text(json.dumps(report, indent=2)+"\n")
     print(json.dumps(report,indent=2))
 

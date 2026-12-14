@@ -12,6 +12,8 @@ let dimensions=loaded.draft.dimensions,electronics=loaded.draft.electronics,manu
 const svg=$("scene"),drawing=$("drawing"),canvas=$("canvas");
 let data=loaded.draft.candidate,selected=new Set(),active=null,drag=null,undo=[],redo=[],dirty=new Set(),world={x:-35,y:-35,w:350,h:180};
 let studio;
+const pcbMode=()=>studio?.mode==="pcb";
+let pcbLayer="both", pcbCase=true;
 const narrow=matchMedia("(max-width:800px)");
 let touchMode="pan",touchMulti=false;
 const touches=new Map();
@@ -163,9 +165,58 @@ function drawCaseOutline(root,side,points){
  element("polygon",{points:points.map(([x,y])=>worldPoint(side,x,y).join(",")).join(" "),
   "data-case-side":side,fill:"none",stroke:"#797979","stroke-width":.5,"pointer-events":"none"},root);
 }
+function drawPCB(model){
+ const current=boot.pcb&&ShapeModel.cadOutlines(boot,data,dimensions,electronics,manual);
+ const panel=$("pcb-checks");
+ panel.replaceChildren();
+ for(const button of $("pcb-controls").querySelectorAll("[data-pcb-layer]"))button.disabled=!current;
+ for(const {side,outline,pcbOutline} of model.halves){
+  if(pcbCase)drawCaseOutline(drawing,side,outline);
+  const board=current&&boot.pcb.sides[side];
+  const {dx,dy,rotation}=frames[side];
+  const root=element("g",{"data-pcb-side":side,transform:"translate("+dx+" "+dy+") rotate("+rotation+")"},drawing);
+  if(!board){
+   if(pcbOutline)element("polygon",{points:pcbOutline.map(p=>p.join(",")).join(" "),
+    "data-pcb-approximate":"",fill:"none",stroke:"#63b593","stroke-width":.45,"stroke-dasharray":"2 1"},root);
+   continue;
+  }
+  element("path",{d:board.outline,"data-pcb-outline":"",fill:"#162b25","fill-rule":"evenodd",stroke:"#9fd2bc","stroke-width":.35},root);
+  const visible=layer=>pcbLayer==="both"||layer===pcbLayer;
+  for(const layer of ["back","front"].filter(visible)){
+   const tracks=element("g",{"data-pcb-copper":layer,class:"pcb-"+layer,fill:"currentColor"},root);
+   for(const kind of ["traces","lands"])for(const [net,d] of Object.entries(board.layers[layer][kind])){
+    const p=element("path",{d,"data-net":net,"data-pcb-kind":kind,opacity:kind==="traces"?.8:1},tracks);
+    if(net)element("title",{},p).textContent=net.replace(/^\//,"");
+   }
+  }
+  for(const hole of board.holes){
+   if(Array.isArray(hole))element("circle",{cx:hole[0],cy:hole[1],r:hole[2],fill:"#101414","data-pcb-hole":""},root);
+   else element("path",{d:hole,fill:"#101414","data-pcb-hole":""},root);
+  }
+  for(const [layer,ref,value,x,y,d] of board.parts.filter(p=>visible(p[0]))){
+   const g=element("g",{"data-pcb-part":ref,"data-pcb-face":layer},root);
+   if(d)element("path",{d,fill:layer==="front"?"#ddd":"#a9bdc9",opacity:.5},g);
+   element("title",{},g).textContent=ref+" · "+value;
+   element("text",{x,y,class:"pcb-label",fill:"#fff","font-size":1.6,"text-anchor":"middle"},g).textContent=ref;
+  }
+  const drc=board.drc;
+  const line=document.createElement("div");
+  line.textContent=(side==="left"?"左":"右")+"：ERC 通過 ／ "+(drc
+   ? "DRC "+drc.violations+"件・未配線 "+drc.unconnected+"件（配置済み分）"
+   : "配置のみ・未配線・DRC未実施")+" ／ 未配置 "+ board.unplaced.join("、");
+  panel.append(line);
+ }
+ const status=$("status");
+ status.classList.toggle("bad",!current);
+ status.textContent=current ? "暫定PCB · 発注・製造・通電不可" : (boot.pcb
+  ? "編集中の外形概略のみ · 現在案のPCBは未生成"
+  : "PCB生成結果なし · 外形概略のみ");
+ return new Set();
+}
 function draw(){
  const model=preview();updateOffsets(model);
  drawing.replaceChildren();
+ if(pcbMode())return drawPCB(model);
  const show=name=>!studio||studio.visibleLayer(name);
  const showElectronics=studio&&["ref-battery","ref-bmp","ref-usb-access","ref-hatch"].some(show);
  const visibleOutline=Object.fromEntries(model.halves.map(h=>[h.side,h.outline]));
@@ -250,7 +301,8 @@ function snap(v){const s=Number($("snap").value);return M.round(s?Math.round(v/s
 function selectedPivot(side){const ps=data.parts.filter(p=>selected.has(p.id)&&p.side===side);const [x,y]=worldPoint(side,ps.reduce((n,p)=>n+p.x,0)/ps.length,ps.reduce((n,p)=>n+p.y,0)/ps.length);return {x,y}}
 function beginPointer(e,additive=e.shiftKey){
  if(drag)return;
- if(e.button===1){e.preventDefault();drag={kind:"pan",id:e.pointerId,x:e.clientX,y:e.clientY,left:canvas.scrollLeft,top:canvas.scrollTop};svg.setPointerCapture(e.pointerId);return}
+ if(e.button===1||pcbMode()&&e.button===0&&e.pointerType!=="touch"){e.preventDefault();drag={kind:"pan",id:e.pointerId,x:e.clientX,y:e.clientY,left:canvas.scrollLeft,top:canvas.scrollTop};svg.setPointerCapture(e.pointerId);return}
+ if(pcbMode())return;
  if(e.button!==0)return;e.preventDefault();const at=coordinate(e),node=e.target.closest("[data-id]"),handle=e.target.closest("[data-rotate]");
  const electronic=e.target.closest("[data-electronic]");
  if(electronic&&studio?.electronicsVisible()){
@@ -333,11 +385,11 @@ function touchMove(e){
  if(!s.moved&&Math.hypot(dx,dy)<6)return;
  if(!s.moved){
   s.moved=true;
-  if(touchMode==="box"){
+  if(touchMode==="box"&&!pcbMode()){
    const at=coordinate(s.event);if(!touchMulti)selected.clear();
    active=[...selected][0]||null;
    drag={kind:"box",id:e.pointerId,start:at,end:at,prior:new Set(selected)};
-  }else if(touchMode==="edit"&&s.event.target.closest("[data-id],[data-electronic]")){
+  }else if(touchMode==="edit"&&!pcbMode()&&s.event.target.closest("[data-id],[data-electronic]")){
    const node=s.event.target.closest("[data-id]");
    beginPointer(s.event,touchMulti&&(!node||!selected.has(node.dataset.id)));
   }else s.pan=true;
@@ -464,6 +516,12 @@ for(const [id,mode] of touchModes)on(id,()=>{
  for(const [button,value] of touchModes)$(button).setAttribute("aria-pressed",String(value===mode));
 });
 on("touchMulti",()=>{touchMulti=!touchMulti;$("touchMulti").setAttribute("aria-pressed",String(touchMulti))});
+for(const b of $("pcb-controls").querySelectorAll("[data-pcb-layer]"))b.onclick=()=>{
+ pcbLayer=b.dataset.pcbLayer;
+ for(const other of $("pcb-controls").querySelectorAll("[data-pcb-layer]"))other.setAttribute("aria-pressed",String(other===b));
+ draw();
+};
+on("pcb-case",()=>{pcbCase=!pcbCase;$("pcb-case").setAttribute("aria-pressed",String(pcbCase));draw()});
 world=bounds();updateSize();render();
 if(narrow.matches||data.view.zoom===base.view.zoom)fitView(null,false);
 new ResizeObserver(sizeScene).observe(canvas);
@@ -485,4 +543,4 @@ studio=createStudioView(boot,{
    resize2D:()=>{updateSize();render()},
  });
 const initialView=new URLSearchParams(location.search).get("view");
-if(initialView==="3d"||initialView==="cad"&&boot.cad_meshes)studio.select(initialView);
+if(initialView==="3d"||initialView==="pcb"||initialView==="cad"&&boot.cad_meshes)studio.select(initialView);

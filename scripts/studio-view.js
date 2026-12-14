@@ -220,7 +220,7 @@ function createStudioView(boot, edit) {
     if(sectionInput.disabled)sectionInput.checked=false;
     $("studio-download-panel").hidden=!cadMatches||cadError;
     updateMetrics(draft,boxes);
-    if (mode === "2d") return;
+    if (mode === "2d" || mode === "pcb") return;
 
     $("studio-info").textContent = draft.electronics?.left_controller ? "" : mode === "cad"
       ? "登録CADは読取専用。設計変更後は再生成が必要です。"
@@ -326,13 +326,17 @@ function createStudioView(boot, edit) {
     mode = next;
     for (const button of tabs.querySelectorAll("[data-studio-view]"))
       button.setAttribute("aria-pressed", String(button.dataset.studioView === mode));
-    $("stage").hidden = mode !== "2d";
-    stage.hidden = mode === "2d";
+    const pcb=mode==="pcb", flat=mode==="2d"||pcb;
+    $("stage").hidden = !flat;
+    stage.hidden = flat;
+    $("pcb-controls").hidden=$("pcb-checks").hidden=!pcb;
+    $("editor-touch-tools").hidden=$("editor-legend").hidden=pcb;
     $("edit-hints").hidden = mode !== "2d";
     $("view-hint").hidden = mode === "2d";
-    $("view-hint").textContent = mode === "cad" ? "ドラッグで回転 · 登録CADは読取専用" : "近似表示 · 上縁の丸みは生成CADで確認";
+    $("view-hint").textContent = mode === "pcb" ? "表側からの透視 · 橙: 表面銅箔、青: 裏面銅箔 · 読取専用" :
+      mode === "cad" ? "ドラッグで回転 · 登録CADは読取専用" : "近似表示 · 上縁の丸みは生成CADで確認";
     edit.viewChanged(mode!=="2d");
-    if (mode === "2d") {
+    if (flat) {
       canvas.hidden = true;
       edit.resize2D();
     } else refresh(true);
@@ -365,5 +369,5 @@ function createStudioView(boot, edit) {
   tabs.querySelector('[data-studio-view="cad"]').disabled = !boot.cad_meshes;
   refresh();
   return { refresh, select, electronicsVisible, electronicKind, selectElectronic, visibleLayer, boxLayer,
-    get model(){return model}, get viewer(){return viewer} };
+    get model(){return model}, get viewer(){return viewer}, get mode(){return mode} };
 }

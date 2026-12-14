@@ -31,6 +31,50 @@ assert aa == report["right"]["placement"]["integrated_aa_trial"]
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
+{
+ const root=document.querySelector('[data-studio-view="pcb"]');
+ const drawCount=selector=>drawing.querySelectorAll(selector).length;
+ const copper=face=>drawCount('[data-pcb-copper="'+face+'"]');
+ root.click();
+ check(!$("stage").hidden&&$("studio-stage").hidden&&$("editPanel").hidden,"integrated read-only PCB");
+ if(boot.pcb){
+  const drills=Object.values(boot.pcb.sides).reduce((n,half)=>n+half.holes.length,0);
+  check(drawCount("[data-pcb-outline]")===2&&drills>260&&drawCount("[data-pcb-hole]")===drills,"KiCad boards and drills");
+  check(copper("front")===2&&copper("back")===2&&drawCount('[data-pcb-part="U1"]')===2,"both faces and actual BMP placements");
+  check(drawing.querySelector('[data-pcb-part="J201"]')&&$("status").textContent.includes("通電不可"),"right FPC and non-production status");
+  check($("pcb-checks").textContent.includes("BT1")&&$("pcb-checks").textContent.includes("SW23"),"do not count unplaced as wired");
+  check(Boolean(drawCount('[data-pcb-kind="traces"]'))===boot.pcb.routed,"only routed board has copper traces");
+  check($("pcb-checks").textContent.includes(boot.pcb.routed?"DRC 0件":"DRC未実施"),"real routed versus placement-only verification");
+  document.querySelector('[data-pcb-layer="back"]').click();
+  check(copper("front")===0&&copper("back")===2,"back copper from the same side of the board");
+  document.querySelector('[data-pcb-layer="front"]').click();
+  check(copper("back")===0&&copper("front")===2,"front copper only");
+  document.querySelector('[data-pcb-layer="both"]').click();
+  $("pcb-case").click();
+  check(!drawCount("[data-case-side]"),"case overlay off without hiding the boards");
+  $("pcb-case").click();
+  const before=JSON.stringify(snapshot());
+  const pcbTransform=()=>drawing.querySelector('[data-pcb-side="right"]').getAttribute("transform");
+  const flat=pcbTransform();
+  change(()=>{dimensions.right_rotation+=7;dimensions.gap+=3});
+  check(copper("front")===2&&pcbTransform()!==flat,"desk posture preserves and transforms the PCB");
+  const [wx,wy]=ShapeModel.worldPoint(frames.right,42,53);
+  const testPoint=svg.createSVGPoint();testPoint.x=42;testPoint.y=53;
+  const rendered=testPoint.matrixTransform(drawing.querySelector('[data-pcb-side="right"]').transform.baseVal.consolidate().matrix);
+  // SVGPoint's native float coordinates round a second time after the transform.
+  const alignmentError=Math.hypot(wx-rendered.x,wy-rendered.y);
+  check(alignmentError<.0001,"PCB transform uses the common enclosure coordinates: "+alignmentError);
+  $("undo").click();
+  check(JSON.stringify(snapshot())===before,"undo view posture");
+  change(()=>{dimensions.height+=.1});
+  check(!copper("front")&&!drawCount("[data-pcb-part]")&&!drawCount("[data-pcb-outline]")&&
+    drawCount("[data-pcb-approximate]")===2&&$("pcb-checks").textContent==="","edited geometry cannot display stale board or DRC");
+  $("undo").click();
+  check(copper("front")===2&&JSON.stringify(snapshot())===before,"undo restores matching generated PCB");
+ }else check(!drawCount("[data-pcb-outline]")&&$("status").textContent.includes("生成結果なし"),"no fabricated PCB when missing");
+ document.querySelector('[data-studio-view="2d"]').click();
+ check(!$("editPanel").hidden&&$("pcb-controls").hidden&&$("pcb-checks").hidden,"return to editor");
+}
 const hole=()=>document.querySelector("#drawing [data-id^='R_C'] rect:nth-of-type(2)");
 const originalCut=boot.switch_cutout;boot.switch_cutout=originalCut+.2;draw();
 check(Number(hole().getAttribute("width"))===originalCut+.2,"2D MX cutout follows changed CAD setting");

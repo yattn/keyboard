@@ -270,7 +270,7 @@ def engine_bundle():
     return path
 
 
-def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None):
+def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, cad_downloads=None, pcb=None):
     default = default_shape(design) if shape is None else normalize_shape(shape, design)
     cat = catalog(design)
     case = read_yaml(design / "case.yaml")
@@ -311,7 +311,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "electronics_spec": e,
                        "electronics_floor": orbit["sensor_case_floor_mm"],
                        "default_outlines": manual_outlines(default), "cad_outlines": outlines, "cad_meshes": meshes,
-                       "cad_downloads": cad_downloads,
+                       "cad_downloads": cad_downloads, "pcb": pcb,
                        "switch_cutout": case["prototype_plate"]["switch_cutout_mm"]},
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
