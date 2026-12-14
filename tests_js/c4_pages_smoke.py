@@ -181,8 +181,8 @@ await new Promise((resolve,reject)=>{
 check(!document.querySelector('[data-layer="plate"]') &&
       document.querySelector('[data-layer="upper"]') &&
       !document.querySelector('[data-layer="cup"]'), "no detachable bowl layer");
-check([...$("studio-downloads").querySelectorAll("a")].filter(a=>a.href.includes("c4-latch-coupon-b2-")).length===2,
-      "two matching latch coupon downloads");
+check(![...$("studio-downloads").querySelectorAll("a")].some(a=>a.href.includes("c4-latch-coupon-b2-")),
+      "failed B2 coupons must not be offered again");
 check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");
 check([...$("studio-downloads").querySelectorAll("a")].every(a=>a.href.includes("/cad-models/__GENERATION__/")),"all CAD downloads versioned");
 const stage3D=$("studio-stage");

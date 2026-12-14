@@ -5,7 +5,7 @@ from build123d import Box, Cylinder, Plane, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at, pcb_edges
 from scripts.enclosure import cup_and_sensor
-from scripts.c4_latch import block, coupon, tools as latch_tools
+from scripts.c4_latch import block, tools as latch_tools
 from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import settings
@@ -248,23 +248,6 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(cap.bounding_box().size.Y, 18)
             self.assertAlmostEqual(cap.bounding_box().max.Z, h+dims["key"])
         self.assertLessEqual(shapes["c4-right-bottom"].bounding_box().max.Z, h-.5+1e-6)
-
-    def test_latch_coupon_geometry(self):
-        upper, bottom = coupon()
-        for part in (upper, bottom):
-            self.assertTrue(part.is_valid and part.is_manifold)
-            self.assertEqual(len(part.solids()), 1)
-            self.assertAlmostEqual(part.bounding_box().min.Z, 0, places=6)
-        upper = Rot(X=180)*Pos(0,-36,-18.4)*upper
-        # Even at either guide limit, the closed pair must fit and both
-        # catches must independently prevent withdrawal without release.
-        for x in (-.22,0,.22):
-            for y in (-.22,0,.22):
-                self.assertAlmostEqual(volume_intersection(Pos(x,y,0)*bottom, upper), 0)
-                hits = (Pos(x,y,-.4)*bottom & upper).solids()
-                self.assertEqual(len(hits), 2)
-                self.assertTrue(all(hit.volume > .25 for hit in hits))
-                self.assertEqual(sorted(hit.center().Y > 18 for hit in hits), [False, True])
 
     def test_hidden_sensor_window_needs_cover_not_only_ball_clearance(self):
         design = ROOT/"design"

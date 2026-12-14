@@ -6,13 +6,13 @@
 
 ## 試作
 
-本体の印刷は保留中。まず[底板のB2試験片](docs/c4-integration.md#印刷と組立)だけを評価する。
+底板のB2試験片が反転で脱落したため、[本体の印刷は保留](docs/c4-integration.md#印刷と組立)。同じB2は再印刷しない。
 
 [Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の main の成功した実行から成果物を取得する。
 
 | 成果物 | 用途 |
 |---|---|
-| c4-integration-cad | 十字キーと底板一体の単3電池ケースを組み込んだ無通電の組立候補とB2試験片。本体印刷用ではない |
+| c4-integration-cad | 十字キーと底板一体の単3電池ケースを組み込んだ無通電の干渉確認用組立候補。本体印刷用ではない |
 | c4-editors | 同じ組立候補を登録した設計エディター（2D・3D・生成CAD） |
 | prototype-cad | MX固定、共通PCB面の十字キー（`dpad-common-0p2/`）と保持軸の比較案（`dpad-retention/`）、電池蓋（`aa-hatch-trial/`）、単3端子（`aa-contact-trial/`）の単体試験片 |
 | orbit-support-cad | 球支持・センサー保持部の試験片 |

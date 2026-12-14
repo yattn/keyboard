@@ -13,7 +13,7 @@ from scripts.enclosure import cup_and_sensor, cylinder, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
-from scripts.c4_latch import coupon, fasten, removal_poses
+from scripts.c4_latch import fasten, removal_poses
 from scripts.aa_hatch_trial import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa
 from scripts.c4_seats import board_seats
@@ -365,7 +365,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
               "trackball_cup": cup, "final_fit_verified": False,
               "case_closure": {"type": "perimeter hook and release latch",
                                "pocket_depth_mm": pocket_depth,
-                               "coupon": "B2 opposed latches; not installed on the full case",
+                               "physical_status": "unapproved enclosure closure; B2 comparison failed and was withdrawn",
                                "retention_force_verified": False},
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
@@ -610,8 +610,6 @@ def _generate(data, output):
         placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
         placed.label = name
         assembly_parts.append(placed)
-    for label, part in zip(("upper-roof-down", "bottom"), coupon()):
-        save(part,output/f"c4-latch-coupon-b2-{label}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")

@@ -96,10 +96,6 @@ jobs:
             test -s "generated/c4-dpad/$part.stl"
             test -s "generated/c4-dpad/$part.step"
           done
-          for part in c4-latch-coupon-b2-{upper-roof-down,bottom}; do
-            test -s "generated/c4-dpad/$part.stl"
-            test -s "generated/c4-dpad/$part.step"
-          done
           for side in left right; do
             for kind in pcb battery bmp sockets usb-access hatch switches caps top-pins power-switch; do
               test -s "generated/c4-dpad/c4-$side-ref-$kind.stl"
