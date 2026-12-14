@@ -61,7 +61,9 @@ check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case
   const [wx,wy]=ShapeModel.worldPoint(frames.right,42,53);
   const testPoint=svg.createSVGPoint();testPoint.x=42;testPoint.y=53;
   const rendered=testPoint.matrixTransform(drawing.querySelector('[data-pcb-side="right"]').transform.baseVal.consolidate().matrix);
-  check(Math.hypot(wx-rendered.x,wy-rendered.y)<1e-5,"PCB transform uses the common enclosure coordinates");
+  // SVGPoint's native float coordinates round a second time after the transform.
+  const alignmentError=Math.hypot(wx-rendered.x,wy-rendered.y);
+  check(alignmentError<.0001,"PCB transform uses the common enclosure coordinates: "+alignmentError);
   $("undo").click();
   check(JSON.stringify(snapshot())===before,"undo view posture");
   change(()=>{dimensions.height+=.1});
