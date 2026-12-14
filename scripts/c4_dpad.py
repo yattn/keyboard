@@ -18,15 +18,25 @@ class MountedDpad:
         self.center = Pos(dp.x, -dp.y, 0)
         self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "face")}
         # Nominal neutral clearance envelope, not a measured rubber solid.
-        self.membrane = self.seat*cylinder(d["gauge_diameter_mm"]/2, 0, self.feet_z)
+        self.membrane = self.seat*cylinder(d["gauge_diameter_mm"]/2, 0, d["trial_membrane_height_mm"])
         self.radius = d["contact_radius_mm"]+d["foot_diameter_mm"]/2+s.web
         self.landing = self.center*cylinder(self.radius, self.low, self.z)
-        self.support = self.center*cylinder(self.radius, floor-.2, self.low)
+        span = 2*d["contact_radius_mm"]+d["foot_diameter_mm"]
+        height = self.low-floor+.2
+        pose = Pos(dp.x, -dp.y, self.low-height/2)*Rot(Z=-dp.angle)
+        # Two straight ribs support the four load centres without a solid plinth.
+        self.support = pose*(Box(span, 2*s.web, height)+Box(2*s.web, span, height))
 
     def mount(self, upper, bottom, board):
         d, s = self.d, self.s
         if volume_intersection(self.landing, board) < self.landing.volume-1e-5:
             raise ValueError("D-pad contacts lack continuous PCB landing")
+        # The nominal 4 mm membrane envelope exceeds the 3.5 mm under-roof
+        # space. Relieve only its footprint; the top rim datum is unchanged.
+        membrane_top = d["trial_membrane_height_mm"]
+        if self.h-self.z-membrane_top < s.web-1e-7:
+            raise ValueError("D-pad membrane relief would thin the roof below minimum web")
+        upper -= self.seat*cylinder(d["gauge_diameter_mm"]/2+d["guide_clearance_mm"], 0, membrane_top)
         # Use the very same bearing and four apertures as the measured coupon.
         lo, hi = self.h-self.z-s.thickness-1, self.h-self.z+1
         upper -= self.seat*cylinder(d["common_bearing_diameter_mm"]/2, lo, hi)
@@ -54,16 +64,17 @@ class MountedDpad:
         dp, d = self.dp, self.d
         cap, face = self.rocker["cap"], self.rocker["face"]
         empty(cap, face, "D-pad face peg meets disk")
-        fixed = (upper, bottom, board, removal, *references.values())
-        for obstacle in fixed:
-            empty(self.membrane, obstacle, "D-pad neutral rubber envelope overlaps")
+        fixed = {"upper":upper, "bottom":bottom, "fit-board":board, "battery-exchange":removal, **references}
+        for name, obstacle in fixed.items():
+            empty(self.membrane, obstacle, f"D-pad neutral rubber envelope overlaps {name}")
         for obstacle in (removal, *[v for k,v in references.items() if k != "pcb"]):
             empty(self.support, obstacle, "D-pad PCB support meets component or service envelope")
         # Bound the swept region by the existing top envelope; no separate
         # moving actuator or window below the board.
         travel = self.center*cylinder(d["surface_envelope_mm"]/2, self.z, self.h+dp.width)
-        for obstacle in (bottom, board, removal, *references.values()):
-            empty(travel, obstacle, "D-pad swept region obstructed")
+        for name, obstacle in fixed.items():
+            if name != "upper":
+                empty(travel, obstacle, f"D-pad swept region obstructed by {name}")
         motion = dpad_trial.check_motion(
             {**d, "opening_diameter_mm": d["common_bearing_diameter_mm"]},
             self.parts, self.feet, self.feet_z, self.pivot, (upper & travel,),
@@ -77,6 +88,7 @@ class MountedDpad:
                 "opening_diameter_mm": d["common_bearing_diameter_mm"],
                 "contact_plane_z_mm": self.z, "pivot_z_mm": self.z+self.pivot,
                 "foot_extension_mm": d["common_foot_extension_mm"],
+                "nominal_membrane_roof_mm": self.h-self.z-d["trial_membrane_height_mm"],
                 "contact_centers_xy_mm": [[p.X,-p.Y] for p in
                     ((self.seat*Pos(x,y,0)).position for x,y in self.feet)],
                 "sample_tilt_deg": d["trial_tilt_deg"], "sample_yaw_deg": d["trial_yaw_deg"],
