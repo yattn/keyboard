@@ -64,7 +64,7 @@ def _stage(integration, output):
                 continue
             filename = f"c4-{side}-{key}.stl"
             meshes[side][key] = {"url": publish(filename), "color": colors[index]}
-    for key, color in (("dpad-cap", "#ff9a00"), ("dpad-face", "#ffbc55"), ("dpad-actuator", "#ab82fa"), ("ref-membrane", "#60bd90")):
+    for key, color in (("dpad-cap", "#ff9a00"), ("dpad-face", "#ffbc55"), ("ref-membrane", "#60bd90")):
         filename = f"c4-left-{key}.stl"
         meshes["left"][key] = {"url": publish(filename), "color": color}
     downloads = {

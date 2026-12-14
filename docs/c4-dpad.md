@@ -4,16 +4,13 @@
 
 ## CADとエディター
 
-[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の通常実行で、`c4-integration-cad` に組立STEPと検証レポート、`c4-editors` に2D・3D・登録CADがある。登録CADの円盤・十字型操作面・押圧部は組立座標にあり、印刷には `prototype-cad` → `dpad-trial/` の造形姿勢のファイルを使う。登録CADを見る場合はエディターのフォルダーを `python3 -m http.server --bind 127.0.0.1` で配信し、http://localhost:8000 を開く。ローカル生成は既存のCAD環境で `mise run cad:c4-dpad`。編集する場合は出力の `keyboard-shape.json` をエディターで開き、保存した共通JSONを、CAD環境で `python -m scripts.c4_integration --input … --output …` に渡す。
+[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の通常実行で、`c4-integration-cad` に組立STEPと検証レポート、`c4-editors` に2D・3D・登録CADがある。登録CADの円盤・十字型操作面は組立座標にあり、印刷には `prototype-cad` → `dpad-trial/` の造形姿勢のファイルを使う。登録CADを見る場合はエディターのフォルダーを `python3 -m http.server --bind 127.0.0.1` で配信し、http://localhost:8000 を開く。ローカル生成は既存のCAD環境で `mise run cad:c4-dpad`。編集する場合は出力の `keyboard-shape.json` をエディターで開き、保存した共通JSONを、CAD環境で `python -m scripts.c4_integration --input … --output …` に渡す。
 
 ## 構造と評価
 
-- 円盤・別体の十字型操作面・押圧部は[単体試験](dpad-trial.md)と同じ機構。操作面は2本の角軸で圧入する。直径38 mmの円盤は、厚さ3.2 mmの本体に角穴用の層を重ね、操作面までの突出は9.6 mm。上面の丸穴で球面支点を受け、下面の案内で押圧部の回り過ぎを抑える。
-- 円盤の中心は (46.5, 85.5) mm。傾動時の上面の占有径は40 mm。編集時もこの径で親指キーとの重なりを検査する。
-- 共通JSONの占有径32.6 mmは、天板下の伝達部と位置確認板の逃げに使う。底側にラバー座を置く。ラバーの中央に穴を開けず、取り外せるようにする。実接点基板の代わりに無通電の支持面を使う。MXと同じ基板面に接点を置くための高さ合わせは [#110](https://github.com/yattn/keyboard/issues/110) で扱う。
-- [共通基板面の十字キー](dpad-trial.md)は単体試験用。登録CADの仮のラバー座とは組み合わせない。
-- CADの傾動確認は芯ずれ0.15 mm・回転±1°までの標本。4°ねじったまま真っすぐ7°傾けた負例で、案内と干渉した。組立時は押圧部の向きを合わせ、引っ掛かった場合は力を加えない。角穴の実保持・ラバーの実ストロークと復帰は現物で確認する。
-- 評価は[機構試験 #52](https://github.com/yattn/keyboard/issues/52)に従う。まず単体で着脱と保持、標準パッドとの大きさ・高さ比較、ラバーの無加工装着、上下左右・斜め・相反位置の押し込み・復帰を確かめる。本体はB2と右側の評価が済んでから。実接点の設計・通電は別工程。
+- 共通PCB上面を十字キー接点面とする。円盤φ38・表側十字・突出9.6 mmは維持。共通面の単体試験で採用した足の0.2 mm延長を流用し、旧の別体押圧部と大きなPCB窓を廃止する候補。
+- PCB下面には接点域を支える底板一体の支持面、天板には中央支点穴と足4本の穴、外周案内を置く。基板の接点位置・ラバー実形状・位置決め穴は未実測。
+- 反転時の円盤保持、実際の回転端と復帰、位置決めと交換性、ラバー圧縮、導通は未確認。この段階では本体印刷・発注に使わない。現物の評価は #52、#110、電気検証は #53 に従う。
 
 ## 底板一体の単3電池ケース（無通電）
 

@@ -45,7 +45,7 @@ if __name__ == "__main__":
     for side in ("left", "right"):
         for part in ("upper", "bottom", "lid", "fit-board"):
             check(root/f"c4-{side}-{part}.stl")
-    for part in ("cap", "face", "actuator"):
+    for part in ("cap", "face"):
         check(root/f"c4-left-dpad-{part}.stl")
     for part in ("c4-latch-coupon-b2-upper-roof-down", "c4-latch-coupon-b2-bottom"):
         check(root/f"{part}.stl")

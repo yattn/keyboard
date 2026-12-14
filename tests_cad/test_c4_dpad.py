@@ -1,7 +1,7 @@
 import unittest
 from dataclasses import replace
 
-from build123d import Box, Pos, Rot
+from build123d import Pos
 
 from scripts.c4_dpad import MountedDpad
 from scripts.candidate import default_shape, validate_shape
@@ -33,34 +33,27 @@ class MountedDpadTests(unittest.TestCase):
         self.assertEqual((self.dp.width, self.d["cap_diameter_mm"], self.d["surface_envelope_mm"]),
                          (32.6, 38, 40))
 
-    def test_installed_rim_board_and_stops_follow_edited_pose(self):
-        # A local section, not another full, slow C4 build. CI also generates both halves.
+    def test_common_plane_landing_and_edited_pose(self):
         dp = replace(self.dp, x=self.dp.x+1, angle=20)
-        pad = MountedDpad(dp, self.d, self.h, self.floor, self.s)
+        gap = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]["pcb_stop_gap_mm"]
+        pad = MountedDpad(dp, self.d, self.h, self.floor, self.s, self.top, self.low, gap)
         offset = Pos(dp.x, -dp.y, 0)
         deck = offset*cylinder(25, self.h-self.s.thickness, self.h)
         base = offset*cylinder(25, 0, self.floor)
-        board = offset*cylinder(25, self.low, self.top)-pad.window
+        board = offset*cylinder(25, self.low, self.top)
         upper, bottom = pad.mount(deck, base, board)
-        self.assertAlmostEqual(pad.z, 6)
-        self.assertAlmostEqual(pad.window.bounding_box().size.X, self.d["footprint_diameter_mm"])
-        self.assertLess(self.dp.width, self.d["cap_diameter_mm"])
-        self.assertAlmostEqual(pad.membrane.bounding_box().min.Z, pad.z)
-        self.assertAlmostEqual(pad.rocker["actuator"].bounding_box().min.Z,
-                               pad.membrane.bounding_box().max.Z)
+        self.assertAlmostEqual(pad.z, self.top)
+        self.assertAlmostEqual(pad.membrane.bounding_box().min.Z, self.top)
+        self.assertAlmostEqual(pad.rocker["cap"].bounding_box().min.Z,
+                               self.top+self.d["trial_membrane_height_mm"]-self.d["common_foot_extension_mm"])
         self.assertAlmostEqual(pad.rocker["face"].bounding_box().max.Z, self.h+dpad_projection(self.d))
+        self.assertAlmostEqual(volume_intersection(pad.landing, board), pad.landing.volume)
+        self.assertAlmostEqual(pad.support.bounding_box().max.Z, self.low)
         for fixed in (upper, bottom, board):
             for part in (*pad.rocker.values(), pad.membrane):
                 self.assertLess(volume_intersection(part, fixed), 1e-6)
         for part in (upper, bottom, board):
             self.assertTrue(part.is_valid and part.is_manifold and len(part.solids()) == 1)
-        # The sample yaw is not a mechanical limit: excessive spin can bind on tilt.
-        arm = pad.parts["actuator"]
-        pivot = Pos(0, 0, pad.pivot)
-        for spin in (-4, 4):
-            self.assertLess(volume_intersection(pad.seat*Rot(Z=spin)*arm, upper), 1e-6)
-            tilted = pad.seat*pivot*Rot(Y=self.d["trial_tilt_deg"])*Rot(Z=spin)*pivot.inverse()*arm
-            self.assertGreater(volume_intersection(tilted, upper), 1e-6)
-        damage = Pos(dp.x+dp.width/2, -dp.y, self.low)*Box(1, 1, 4)
-        with self.assertRaisesRegex(ValueError, "window lacks"):
+        damage = offset*cylinder(1, self.low-1, self.top+1)
+        with self.assertRaisesRegex(ValueError, "continuous PCB landing"):
             pad.mount(deck, base, board-damage)

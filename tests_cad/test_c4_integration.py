@@ -30,7 +30,7 @@ class C4IntegrationTests(unittest.TestCase):
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins", "power-switch")}
-        parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face", "actuator"))
+        parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face"))
         refs.update(("c4-left-ref-membrane", "c4-right-ref-ball", "c4-right-ref-fpc-entry"))
         self.assertEqual(set(shapes), parts | refs)
         self.assertEqual(report["left"]["switch_count"], 22)
@@ -217,11 +217,13 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(cap.bounding_box().size.X, dd["cap_diameter_mm"], places=5)
         self.assertAlmostEqual(face.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
-        self.assertTrue(report["dpad"]["nominal_service_path_clear"])
+        self.assertFalse(report["dpad"]["retention_verified"])
+        self.assertAlmostEqual(report["dpad"]["contact_plane_z_mm"], pcb_top)
+        self.assertAlmostEqual(report["dpad"]["foot_extension_mm"], dd["common_foot_extension_mm"])
         self.assertFalse(report["dpad"]["physical_fit_verified"])
         bore = Pos(dp["x"], -dp["y"], h/2)*Cylinder(1, h)
-        for part in ("upper", "fit-board"):
-            self.assertAlmostEqual(volume_intersection(bore, shapes[f"c4-left-{part}"]), 0)
+        self.assertAlmostEqual(volume_intersection(bore, shapes["c4-left-upper"]), 0)
+        self.assertGreater(volume_intersection(bore, shapes["c4-left-fit-board"]), 0)
         # HW-004: verify the separate PALM envelopes at the common key height.
         for side, width in (("left", 27.525), ("right", 41.8125)):
             p = next(p for p in data["candidate"]["parts"] if p["side"] == side and p["kind"] == "palm")
