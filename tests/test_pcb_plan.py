@@ -1,0 +1,77 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.candidate import default_shape
+from scripts.layout import ROOT, read_yaml
+from scripts.pcb_plan import make_plan, write_plan
+
+
+class PCBPlanTests(unittest.TestCase):
+    def setUp(self):
+        self.shape = default_shape(ROOT/"design")
+        self.electrical = read_yaml(ROOT/"design/electronics.yaml")
+
+    def test_matrix_and_gpio(self):
+        plan = make_plan(self.shape, self.electrical)
+        left, right = (plan["sides"][s] for s in ("left", "right"))
+        self.assertEqual([len(x["inputs"]) for x in (left, right)], [26, 21])
+        self.assertEqual([len(x["rows"]) for x in (left, right)], [5, 4])
+        self.assertEqual([len(x["columns"]) for x in (left, right)], [6, 6])
+        self.assertEqual(left["unused_bmp_pins"], [1, 2, 5, 6, 7, 8, 12])
+        self.assertEqual(right["unused_bmp_pins"], [2, 12, 16])
+        dpad = [x for x in left["inputs"] if x["switch"] == "rubber"]
+        self.assertEqual([(x["id"], x["row"], x["column"]) for x in dpad],
+                         [(f"L_DPAD_{d}", 4, c) for c, d in enumerate(("UP", "DOWN", "LEFT", "RIGHT"))])
+        self.assertTrue(all(x["placement"] is None for x in dpad))
+        positions = plan["transform"]["map"]
+        self.assertEqual(len({(p["row"], p["column"]) for p in positions}), 47)
+        self.assertEqual(len({p["id"] for p in positions}), 47)
+        self.assertEqual(plan["transform"]["columns"], 12)
+        self.assertEqual(plan["transform"]["rows"], 5)
+        for side in (left, right):
+            for x in side["inputs"]:
+                n = x["nets"]
+                self.assertEqual(n["diode_anode"], f'ROW{x["row"]}')
+                self.assertEqual(n["diode_cathode"], n["switch_a"])
+                self.assertEqual(n["switch_b"], f'COL{x["column"]}')
+        self.assertAlmostEqual(plan["pcb_top_z_mm"], self.shape["dimensions"]["height"]-
+                               self.electrical["c4_placement"]["pcb_top_below_plate_mm"])
+
+    def test_reordering_and_geometry(self):
+        original = make_plan(self.shape, self.electrical)
+        changed = copy.deepcopy(self.shape)
+        changed["candidate"]["parts"].reverse()
+        self.assertEqual(make_plan(changed, self.electrical), original)
+        p = next(x for x in changed["candidate"]["parts"] if x["id"] == "L_T0")
+        p["x"] += 0.5
+        p["angle"] += 2
+        plan = make_plan(changed, self.electrical)
+        self.assertEqual(plan["transform"], original["transform"])
+        actual = next(x for x in plan["sides"]["left"]["inputs"] if x["id"] == "L_T0")
+        self.assertEqual(actual["placement"], {k: p[k] for k in ("x", "y", "angle")})
+
+    def test_duplicate_cell_and_gpio(self):
+        data = copy.deepcopy(self.shape)
+        p = next(x for x in data["candidate"]["parts"] if x["id"] == "L_C0_R1")
+        p["column"] = 1
+        with self.assertRaises(ValueError):
+            make_plan(data, self.electrical)
+        data = copy.deepcopy(self.electrical)
+        data["matrix_candidate"]["right_sensor"]["motion"] = data["matrix_candidate"]["columns"][0]
+        with self.assertRaises(ValueError):
+            make_plan(self.shape, data)
+
+    def test_output(self):
+        plan = make_plan(self.shape, self.electrical)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            write_plan(plan, out)
+            self.assertEqual(json.loads((out/"matrix.json").read_text()), plan)
+            common = (out/"matrix.dtsi").read_text()
+            self.assertIn('diode-direction = "row2col"', common)
+            self.assertEqual(common.count("RC("), 47)
+            self.assertIn("col-offset = <6>;", (out/"right.overlay").read_text())
+            self.assertIn("col-offset = <0>;", (out/"left.overlay").read_text())

@@ -190,3 +190,50 @@ jobs:
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  pcb-probe:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify synthetic KiCad generation and CLI
+        run: sh scripts/kicad-probe.sh
+      - name: Generate and verify preliminary matrix schematic and placement
+        run: |
+          podman build -t localhost/keyboard-dev:phase0 -f Containerfile .
+          sh scripts/run-container.sh python -m scripts.pcb_plan
+          sh scripts/kicad-probe.sh scripts.pcb_draft
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcb-draft-not-for-manufacture
+          path: generated/pcb-draft/
+          if-no-files-found: error
+
+  zmk-probe:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Generate compile-only config from common layout
+        run: |
+          podman build -t localhost/keyboard-dev:phase0 -f Containerfile .
+          sh scripts/run-container.sh python -m scripts.pcb_plan
+          sh scripts/run-container.sh python -m scripts.zmk_probe
+      - name: Compile both halves without publishing binaries
+        run: |
+          image=docker.io/zmkfirmware/zmk-build-arm:3.5-branch
+          podman pull "$image"
+          podman image inspect "$image" --format '{{.Digest}}'
+          podman run --rm -v "$PWD/generated/zmk-probe:/workspace:Z" -w /workspace "$image" sh -eu -c '
+            west init -l config
+            west update --fetch-opt=--filter=tree:0
+            west zephyr-export
+            west list -f "{name} {revision}"
+            west forall -c "git rev-parse HEAD"
+            for side in left right; do
+              west build -s zmk/app -d "build-$side" -b bmp_boost -- -DSHIELD="c4_probe_$side" -DZMK_CONFIG=/workspace/config
+              test -s "build-$side/zephyr/zmk.elf"
+            done
+          '
