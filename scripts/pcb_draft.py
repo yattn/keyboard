@@ -1,6 +1,7 @@
 """Preliminary matrix schematic and MX placement; deliberately no production outputs."""
 import json
 import math
+import shutil
 import subprocess
 from pathlib import Path
 import uuid
@@ -154,9 +155,12 @@ def main():
     plan = json.loads((ROOT/"generated/pcb-plan/matrix.json").read_text())
     out = ROOT/"generated/pcb-draft"
     out.mkdir(parents=True, exist_ok=True)
-    # The footprint is included locally to make KiCad file inspection reproducible.
+    # Include the attributed footprint for standalone artifact inspection.
+    shutil.copytree(MX_LIB, out/"C4.pretty", dirs_exist_ok=True)
+    for name in ("LICENSE-KiSwitch-MIT", "README.md"):
+        shutil.copyfile(ROOT/"pcb"/name, out/name)
     (out/"fp-lib-table").write_text('(fp_lib_table (version 7) (lib (name "C4") (type "KiCad") '
-                                    '(uri "${KIPRJMOD}/../../pcb/C4.pretty") (options "") (descr "")))\n')
+                                    '(uri "${KIPRJMOD}/C4.pretty") (options "") (descr "")))\n')
     report = {"status":"preliminary-matrix-only-not-for-manufacture", "sides":{}}
     for side, data in plan["sides"].items():
         path = out/f"matrix-{side}.kicad_sch"
