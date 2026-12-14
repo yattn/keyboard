@@ -116,9 +116,20 @@ def check_motion(d, parts, feet, feet_z, pivot_z, obstacles, seat=Pos(), travel=
             (selected if x*cos(a)+y*sin(a) > 1e-6 else idle).append(drop)
     if min(selected) <= 0 or max(idle) >= 0:
         raise ValueError("D-pad foot centres do not separate at the trial tilt")
+    # At full tilt the flat tip's uphill edge descends less than its centre.
+    tip = d["common_tip_flat_mm"]/2
+    angle = radians(tilt)
+    min_selected_edge = min(selected) - tip*sin(angle)
+    # Upper bound for a side foot during a cardinal press. Eccentricity
+    # only adds lift, so ignore it for the maximum possible edge drop.
+    side = d["contact_radius_mm"]*sin(radians(yaw)) + tip
+    lever = pivot_z-feet_z
+    adjacent_angle = min(atan2(side, lever), angle)
+    adjacent_drop = side*sin(adjacent_angle)-lever*(1-cos(adjacent_angle))
     return {"rigid_sampled_poses": samples, "offset_yaw_poses": len(edge),
             "min_disk_clearance_mm": rise-d["cap_diameter_mm"]/2*sin(radians(tilt)),
             "min_selected_drop_mm": min(selected), "max_idle_drop_mm": max(idle),
+            "min_selected_edge_drop_mm": min_selected_edge, "max_adjacent_edge_drop_mm": adjacent_drop,
             "max_foot_center_shift_mm": max(p["max_foot_center_shift_mm"] for p in samples+edge),
             "membrane_verified": False, "electrical_verified": False,
             "print_verified": False,
@@ -188,16 +199,10 @@ def models(design):
     lift = d["common_foot_extension_mm"]
     parts, feet, tip, pivot = geometry(d, s, deck, lift)
     motion = check_motion(d, parts, feet, tip, pivot, (parts["upper"], parts["base"]))
-    # Also bound adjacent depression at zero eccentricity, where the pivot
-    # does not climb the rim. Worst yaw shifts a side foot towards the press.
-    side = d["contact_radius_mm"]*sin(radians(d["trial_yaw_deg"])) + d["common_tip_flat_mm"]/2
-    lever = pivot-tip
-    angle = min(atan2(side, lever), radians(d["trial_tilt_deg"]))
     board_z = default_shape(design)["dimensions"]["height"]-deck
     return parts, {**motion, "contact_plane_z_mm": board_z,
                    "reference_lift_mm": lift, "neutral_height_plus_gap_mm": tip,
                    "clear_height_outside_apertures_mm": deck-s.thickness,
-                   "max_adjacent_edge_drop_mm": side*sin(angle)-lever*(1-cos(angle)),
                    "retention_verified": False}
 
 

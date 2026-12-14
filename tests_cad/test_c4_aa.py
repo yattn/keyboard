@@ -1,6 +1,10 @@
 import unittest
 from math import sqrt
+from pathlib import Path
+from shutil import copytree
+from tempfile import TemporaryDirectory
 
+import yaml
 from build123d import Cylinder, Plane, Pos, Rot
 
 from scripts.aa_hatch_trial import models
@@ -57,6 +61,19 @@ class IntegratedAATests(unittest.TestCase):
         for roof in roofs:
             self.assertAlmostEqual(roof.area, 2*slot*self.c["panel_mm"])
             self.assertAlmostEqual(roof.bounding_box().min.Z, bridge)
+
+    def test_reference_coil_is_not_a_drop_in(self):
+        # Keystone 289+228 layout Fig. 3 and drawing 289 Rev. A.
+        self.assertAlmostEqual(self.report["terminal_inside_upper_mm"], 56.4)
+        with TemporaryDirectory() as tmp:
+            design = Path(tmp)/"design"
+            copytree(ROOT/"design", design)
+            for change, error in (
+                    ({"max_width_mm": 9.52 - .13}, "clearance across the rear guide"),
+                    ({"inside_mm": 56.9}, "too little space behind contacts")):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
+                    (design/"aa-contact-test.yaml").write_text(yaml.safe_dump({**self.c, **change}))
+                    models(design, integrated=True)
 
     def test_mirrored_bottom_and_board_release(self):
         # Local section in the battery coordinates used on the right and left.

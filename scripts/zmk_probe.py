@@ -96,8 +96,10 @@ endif
     for side in ("left", "right"):
         overlay = (source/f"{side}.overlay").read_text(encoding="utf-8")
         write(f"c4_probe_{side}.overlay", overlay+battery+(pointing if side=="right" else ""))
-        # Non-LiPo driver selects ZMK_SLEEP. Do not claim motion wake works.
-        conf = "CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=9000000\n"
+        # Do not power off merely while advertising (REQ-023).
+        # The separate Torabo LP inactivity timeout and low-voltage guard remain.
+        conf = ("CONFIG_ZMK_NON_LIPO_ADV_SLEEP_TIMEOUT=0\n"
+                "CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=9000000\n")
         if side == "right":
             conf += "CONFIG_ZMK_POINTING=y\nCONFIG_PAW3222=y\n"
         else:

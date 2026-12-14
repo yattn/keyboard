@@ -227,6 +227,14 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(face.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
         self.assertFalse(report["dpad"]["retention_verified"])
+        # A face press-fit joins face to cap, not cap to the shell.
+        for lift in (.5, h-cap.bounding_box().min.Z):
+            self.assertAlmostEqual(volume_intersection(Pos(0, 0, lift)*cap, shapes["c4-left-upper"]), 0)
+        self.assertTrue(report["dpad"]["nominal_membrane_body_downward_exit_clear"])
+        self.assertAlmostEqual(report["dpad"]["nominal_foot_height_above_pcb_mm"],
+                               dd["trial_membrane_height_mm"]-dd["common_foot_extension_mm"])
+        self.assertGreater(report["dpad"]["min_selected_edge_drop_mm"],
+                           report["dpad"]["max_adjacent_edge_drop_mm"])
         self.assertAlmostEqual(report["dpad"]["contact_plane_z_mm"], pcb_top)
         self.assertAlmostEqual(report["dpad"]["foot_extension_mm"], dd["common_foot_extension_mm"])
         self.assertFalse(report["dpad"]["physical_fit_verified"])

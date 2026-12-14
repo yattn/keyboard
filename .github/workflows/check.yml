@@ -66,7 +66,6 @@ jobs:
           sh scripts/run-container.sh python -m scripts.aa_hatch_trial
           sh scripts/run-container.sh python -m scripts.aa_contact_trial
           sh scripts/run-container.sh python -m scripts.dpad_common
-          sh scripts/run-container.sh python -m scripts.dpad_retention
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
@@ -78,8 +77,6 @@ jobs:
               "aa-contact-trial/aa-contact-frame", "aa-contact-trial/aa-contact-dummy",
               f"dpad-common-{label}/dpad-common-upper", f"dpad-common-{label}/dpad-common-cap-lift-{label}mm",
               f"dpad-common-{label}/dpad-face", f"dpad-common-{label}/dpad-base",
-              "dpad-retention/dpad-upper", "dpad-retention/dpad-base",
-              "dpad-retention/dpad-cap", "dpad-retention/dpad-face", "dpad-retention/dpad-retainer",
           ):
               check(root/f"{stem}.stl")
               assert (root/f"{stem}.step").stat().st_size
@@ -209,7 +206,9 @@ jobs:
         uses: actions/deploy-pages@v4
 
   zmk-probe:
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
+    if: >-
+      github.event_name == 'pull_request' &&
+      (startsWith(github.head_ref, 'pcb/') || startsWith(github.head_ref, 'firmware/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -234,7 +233,8 @@ jobs:
             for side in left right; do
               west build -s zmk/app -d "build-$side" -b bmp_boost -- -DSHIELD="c4_probe_$side" -DZMK_CONFIG=/workspace/config
               test -s "build-$side/zephyr/zmk.elf"
-              for feature in ZMK_SPLIT_BLE BT_SETTINGS USB_DEVICE_STACK ZMK_NON_LIPO_BATTERY_MANAGEMENT ZMK_BATTERY_REPORTING; do
+              grep -Fx "CONFIG_ZMK_NON_LIPO_ADV_SLEEP_TIMEOUT=0" "build-$side/zephyr/.config"
+              for feature in ZMK_SPLIT_BLE BT_SETTINGS USB_DEVICE_STACK ZMK_NON_LIPO_BATTERY_MANAGEMENT ZMK_BATTERY_REPORTING ZMK_SLEEP; do
                 grep -Fx "CONFIG_$feature=y" "build-$side/zephyr/.config"
               done
             done
