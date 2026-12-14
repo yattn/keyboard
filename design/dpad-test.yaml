@@ -1,6 +1,5 @@
 # REQ-038: 共通JSONの占有径は天板下の機構用。上の円盤とその傾動は別に確保する。
 footprint_diameter_mm: 32.6
-reference_cap_diameter_mm: 29.6  # 標準C4の配置見本。親指キーまでの距離が18 mm
 cap_diameter_mm: 38
 surface_envelope_mm: 40
 cap_protrusion_mm: 6
@@ -33,6 +32,7 @@ contact_radius_mm: 8.8  # 写真等からの推定。接点実測値ではない
 common_bearing_diameter_mm: 4.0
 common_foot_opening_mm: 8.0
 common_tip_flat_mm: 2.0  # 球面先端を平らにし、点で押さない
+common_foot_extension_mm: 0.2  # 共通面0p0版の上下遊びに対する採用補正（2026-12-14）
 
 # 天板・台・案内。35 は現物を合わせたゲージの呼び寸法。
 gauge_diameter_mm: 35

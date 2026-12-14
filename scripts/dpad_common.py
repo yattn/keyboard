@@ -63,11 +63,12 @@ def geometry(d, s, deck, lift):
     return parts, feet, tip, pivot
 
 
-def models(design, lift):
+def models(design, lift=None):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"dpad-test.yaml").items()}
     e = read_yaml(design/"electronics.yaml")["c4_placement"]
     deck = number(e["pcb_top_below_plate_mm"], "pcb_top_below_plate_mm", True)
     s = settings(design)
+    lift = d["common_foot_extension_mm"] if lift is None else lift
     parts, feet, tip, pivot = geometry(d, s, deck, lift)
     motion = trial.check_motion({**d, "opening_diameter_mm": d["common_bearing_diameter_mm"]},
                                  parts, feet, tip, pivot, (parts["upper"], parts["base"]))
@@ -88,11 +89,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--design", type=Path, default=ROOT/"design")
     p.add_argument("--output", type=Path)
-    p.add_argument("--lift", type=float, choices=[0, *(n/10 for n in trial.HEIGHT_LIFTS)],
-                   default=0, help="reference stand lift in mm; use the flat stand here")
+    p.add_argument("--lift", type=float,
+                   help="optional comparison extension in mm; defaults to the adopted design value")
     args = p.parse_args()
     parts, report = models(args.design, args.lift)
-    label = f"{args.lift:.1f}".replace(".", "p")
+    label = f'{report["reference_lift_mm"]:.1f}'.replace(".", "p")
     target = args.output or ROOT/f"generated/cad/dpad-common-{label}"
     with fresh_output(target) as out:
         for name, part in parts.items():

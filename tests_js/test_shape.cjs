@@ -111,14 +111,14 @@ test("case outlines are exact mirrors even for asymmetric part placement", () =>
   assert.equal(JSON.stringify(asymmetric), before);
 });
 
-test("C4 PALM uses the common keytop and catalog 1.5U footprint", () => {
+test("C4 PALM uses a common keytop and side-specific catalog footprints", () => {
   const c = require("../design/keyboard-shape.json");
   const m = layout(c.candidate.parts, c.dimensions);
   assert.equal(m.d.key, c.dimensions.key);
   close(m.ballBottom, c.dimensions.height + c.dimensions.exposure - m.ball.diameter);
   assert.equal(Designer.conflicts(c.candidate.parts).length, 0);
   for (const p of c.candidate.parts.filter(p=>p.kind==="palm")) {
-    assert.deepEqual([p.cap,p.width,p.height],["1.5U",27.525,18]);
+    assert.deepEqual([p.cap,p.width,p.height],p.side==="left"?["1.5U",27.525,18]:["2.25U",41.8125,18]);
     assert.ok(Designer.keys(p));
   }
   assert.ok(!Object.hasOwn(m.d,"palm")&&!Object.hasOwn(c,"palm_caps"));

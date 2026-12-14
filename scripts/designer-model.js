@@ -3,7 +3,8 @@
 "use strict";
 const clone = x => JSON.parse(JSON.stringify(x));
 const rad = a => a * Math.PI / 180;
-const round = x => Math.round(x * 10000) / 10000;
+// Half the PALM width difference requires five decimal places in mm.
+const round = x => Math.round(x * 1e5) / 1e5;
 const angle = a => ((a + 180) % 360 + 360) % 360 - 180;
 const circular = p => p.kind === "ball" || p.kind === "dpad";
 const keys = p => p.kind === "key" || p.kind === "thumb" || p.kind === "palm";
@@ -57,13 +58,16 @@ function bounds(parts) {
   return {x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y};
 }
 function counterpart(parts,p){return p.pair?parts.find(q=>q.id!==p.id&&q.pair===p.pair):undefined}
+function mirrorX(p,q,axis){
+  return axis-p.x-(p.kind==="palm"?Math.abs(p.width-q.width)/2:0);
+}
 function sync(parts,ids,axis,activeSide) {
   const set=new Set(ids);
   for(const p of parts.filter(p=>set.has(p.id))){
     const q=counterpart(parts,p);
     if(!q||set.has(q.id)&&p.side!==activeSide)continue;
-    Object.assign(q,{x:round(axis-p.x),y:p.y,angle:angle(-p.angle),width:p.width,height:p.height,
-      cap:p.cap});
+    Object.assign(q,{x:round(mirrorX(p,q,axis)),y:p.y,angle:angle(-p.angle)});
+    if(p.kind!=="palm")Object.assign(q,{width:p.width,height:p.height,cap:p.cap});
   }
 }
 function move(parts,ids,dx,dy) {
@@ -117,7 +121,7 @@ function shapeCheck(data,base,cat,axis){
     ids.add(p.id);
     const original=standard.get(p.id);
     if(!original||["side","kind","pair","row","column"].some(k=>p[k]!==original[k]))throw Error("固定配列に反しています");
-    if(p.kind==="palm"&&p.cap!=="1.5U")throw Error("PALMは既製1.5Uキーキャップを使用");
+    if(p.kind==="palm"&&p.cap!==original.cap)throw Error(p.id+"は"+original.cap+"固定です");
     if(keys(p)){const dims=typeof p.cap==="string"&&cat.keycaps[p.cap];if(!Array.isArray(dims)||dims[0]!==p.width||dims[1]!==p.height)throw Error("キーサイズはカタログから選択")}
     else if(p.cap!==null)throw Error("不正なキーサイズ");
     if(p.kind==="ball"){
@@ -137,8 +141,8 @@ function shapeCheck(data,base,cat,axis){
   if(data.parts.some(p=>p.pair===null?!(circular(p)||p.side==="left"&&p.kind==="thumb"):circular(p)))throw Error("不正な独立部品");
   for(const p of data.parts.filter(p=>p.side==="left"&&p.pair)){
     const q=counterpart(data.parts,p);
-    if(!q||Math.abs(p.x+q.x-axis)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||
-      ["kind","row","column","cap","width","height"].some(k=>p[k]!==q[k]))throw Error("左右鏡映に反しています");
+    if(!q||Math.abs(mirrorX(p,q,axis)-q.x)>.0001||Math.abs(p.y-q.y)>.0001||Math.abs(angle(p.angle+q.angle))>.0001||
+      ["kind","row","column","height"].some(k=>p[k]!==q[k])||p.kind!=="palm"&&p.cap!==q.cap)throw Error("左右鏡映に反しています");
   }
   if(!columnStagger(data.parts))throw Error("メインキーは3行×6列のカラムスタッガード配列にしてください");
   const ball=data.parts.find(p=>p.kind==="ball");

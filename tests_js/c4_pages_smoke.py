@@ -11,7 +11,7 @@ import tempfile
 import threading
 
 pages = Path(sys.argv[1]) if len(sys.argv)>1 else Path("generated/pages")
-integration = Path(sys.argv[2]) if len(sys.argv)>2 else Path("generated/c4-integration")
+integration = Path(sys.argv[2]) if len(sys.argv)>2 else Path("generated/c4-dpad")
 generation = sha256((integration/"integration-report.json").read_bytes()).hexdigest()
 models = pages/"cad-models"/generation
 for source in integration.glob("*.stl"):
@@ -25,6 +25,9 @@ for name, view in (("shape.html", "3d"), ("cad.html", "cad")):
     assert len(redirect) < 1000
 assert not (pages/"cad-viewer.js").exists()
 
+report = json.loads((integration/"integration-report.json").read_bytes())
+aa = report["left"]["placement"]["integrated_aa_trial"]
+assert aa == report["right"]["placement"]["integrated_aa_trial"]
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
@@ -285,16 +288,13 @@ document.querySelector('[data-studio-camera="bottom"]').click();
 check(studio.viewer.cameraDirection().y<-.99,"bottom camera");
 document.querySelector('[data-studio-view="3d"]').click();
 check(!studio.viewer.assembly.children.some(group=>group.children.some(mesh=>mesh.userData.cad)),"preview never shows stale CAD");
-$("left-bmp-preview").click();
-const trial=boot.left_bmp_preview, leftUSB=trial.left_controller, rightUSB=electronics.controller;
-const linked=snapshot();delete linked.electronics.left_controller;
-const viaLinked=ShapeModel.previewModel(boot,linked.candidate,linked.dimensions,linked.electronics,linked.outlines);
-check(viaLinked.warnings.some(w=>w.includes("底板フック"))&&$("studio-warning").textContent.includes("底板フック"),"known conflict in both placement modes");
-if(!linked.outlines?.case)check($("studio-metrics").textContent.includes(trial.rear_allowance_mm.toFixed(2)+" mm"),"independent preview allowance explained");
-check(rightUSB.x===axis-leftUSB.x&&rightUSB.y===leftUSB.y&&rightUSB.angle===-leftUSB.angle&&rightUSB.header_gap===leftUSB.header_gap,"mirrored USB datums");
-check(JSON.stringify(electronics.battery)===JSON.stringify(e.battery)&&data.parts.every((p,i)=>p.id==="L_DPAD"||JSON.stringify(p)===JSON.stringify(registered.candidate.parts[i])),"battery, keys and ball preserved");
+// A saved independent layout stays editable without registering a second preset.
+const independent = snapshot(), rightUSB=electronics.controller;
+const leftUSB=independent.electronics.left_controller={...rightUSB,x:axis-rightUSB.x,angle:-rightUSB.angle};
+importShape(independent);
+studio.select("2d");
+studio.selectElectronic("left_controller");
 check(studio.electronicKind()==="left_controller"&&number.valueAsNumber===leftUSB.x&&number.validity.valid,"left USB datum");
-check(part("L_DPAD").x===trial.dpad.x&&part("L_DPAD").y===trial.dpad.y&&document.querySelector('[data-id="L_DPAD"]'),"D-pad moves and remains visible");
 check($("studio-download-panel").hidden&&$("studio-warning").textContent.includes("未対応"),"trial cannot download stock CAD");
 number.value=leftUSB.x+1;number.dispatchEvent(new Event("change"));
 check(electronics.left_controller.x===leftUSB.x+1&&electronics.controller.x===rightUSB.x,"independent BMP edit");
@@ -302,22 +302,16 @@ $("undo").click();
 studio.select("3d");
 const [leftBoard,rightBoard]=studio.model.electronicsBoxes.filter(b=>b.name==="board");
 check(Math.abs(leftBoard.x+rightBoard.x-axis)<1e-6&&Math.abs(leftBoard.y-rightBoard.y)<1e-6&&leftBoard.angle===-rightBoard.angle,"mirrored BMP boards");
-check(Math.abs(leftBoard.x-leftUSB.x+boot.electronics_spec.bmp_board_mm[1]/2)<1e-6&&Math.abs(leftBoard.y-leftUSB.y)<1e-6,"left board behind USB");
+const depth=boot.electronics_spec.bmp_board_mm[1]/2,yaw=leftUSB.angle*Math.PI/180;
+check(Math.abs(leftBoard.x-leftUSB.x+depth*Math.sin(yaw))<1e-6&&Math.abs(leftBoard.y-leftUSB.y-depth*Math.cos(yaw))<1e-6,"left board behind USB");
 studio.select("cad");
 check($("studio-canvas").hidden&&$("studio-status").textContent.includes("未対応"),"trial refuses mismatched CAD");
 $("undo").click();
 check(!electronics.left_controller&&!$("studio-download-panel").hidden&&studio.electronicKind()==="controller","undo restores mirrored CAD");
-""",
-}
-
-report = json.loads((integration/"integration-report.json").read_bytes())
-if report.get("dpad"):
-    aa = report["left"]["placement"]["integrated_aa_trial"]
-    assert aa == report["right"]["placement"]["integrated_aa_trial"]
-    # The integrated candidate has its own real meshes; the editable preview
-    # must still use the same position/dimensions and must not show stale CAD.
-    scripts["index.html"] = """
-check(!$("left-bmp-preview") && !$("assembly-note").hidden, "integrated design replaces the old preset");
+studio.select("2d");
+$("electronics-visible").click();
+{
+check(!$("left-bmp-preview") && !("left_bmp_preview" in boot) && !$("assembly-note").hidden, "integrated design replaces the old preset");
 const fixtureLinks = Array.from($("assembly-note").querySelectorAll("a"), a => a.href);
 check(["dpad-trial.md", "aa-hatch-trial.md", "aa-contact-trial.md"].every(name =>
   fixtureLinks.some(url => url.endsWith("/docs/"+name))) && $("save-previous").hidden, "standalone tests, fresh browser");
@@ -358,16 +352,20 @@ const draft=snapshot();
 draft.candidate.parts.find(p=>p.id==="L_DPAD").x += .1;
 importShape(draft);
 check(!cadMatchesLayout() && $("studio-canvas").hidden && $("studio-download-panel").hidden, "changed D-pad blocks stale CAD");
-check($("studio-status").textContent.includes("--dpad"), "edited assembly uses the integrated generator");
-// The original location clears the board window but not the larger disk.
-Object.assign(draft.candidate.parts.find(p=>p.kind==="dpad"),{x:54,y:85});
+check($("studio-status").textContent.includes("--input"), "edited assembly uses the integrated generator");
+// Probe the sweep against the actual thumb, also for user-supplied layouts.
+const thumb=part("L_T0"), offset=thumb.width/2+18, direction=thumb.angle*Math.PI/180;
+Object.assign(draft.candidate.parts.find(p=>p.kind==="dpad"),
+              {x:thumb.x-offset*Math.cos(direction),y:thumb.y-offset*Math.sin(direction)});
 importShape(draft);
 studio.select("3d");
 check($("status").textContent.includes("L_T0") && $("studio-warning").textContent.includes("部品の重なり"),
       "D-pad sweep conflicts with the thumb in both editors");
+}
 """.replace("__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace(
     "__AA__",json.dumps(aa)).replace(
     "__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
+}
 
 
 chrome = shutil.which("google-chrome") or shutil.which("chromium")

@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from build123d import Box, Pos, Rot
 
-from scripts.c4_dpad import MountedDpad, proposed_shape
+from scripts.c4_dpad import MountedDpad
 from scripts.candidate import default_shape, validate_shape
 from scripts.enclosure import cylinder
 from scripts.layout import ROOT, dpad_projection, read_yaml
@@ -14,7 +14,7 @@ class MountedDpadTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         design = ROOT/"design"
-        data = proposed_shape(design)
+        data = default_shape(design)
         cls.dp = next(p for p in validate_shape(data, design)[0] if p.kind == "dpad")
         cls.d, cls.s = read_yaml(design/"dpad-test.yaml"), settings(design)
         cls.h = data["dimensions"]["height"]
@@ -23,16 +23,15 @@ class MountedDpadTests(unittest.TestCase):
         cls.top = cls.h-e["pcb_top_below_plate_mm"]
         cls.low = cls.top-e["pcb_thickness_mm"]
 
-    def test_proposal_keeps_standard_separate(self):
+    def test_registered_dpad_and_linked_controller(self):
         design = ROOT/"design"
-        base, data = default_shape(design), proposed_shape(design)
+        data = default_shape(design)
         self.assertEqual((self.dp.x, self.dp.y, self.dp.angle), (46.5, 85.5, 0))
         self.assertEqual(data["electronics"]["controller"],
                          {"x": -35.5, "y": 7.5, "angle": -90, "header_gap": 2.5})
         self.assertNotIn("left_controller", data["electronics"])
-        self.assertEqual([p for p in data["candidate"]["parts"] if p["kind"] != "dpad"],
-                         [p for p in base["candidate"]["parts"] if p["kind"] != "dpad"])
-        self.assertEqual(default_shape(design), base)
+        self.assertEqual((self.dp.width, self.d["cap_diameter_mm"], self.d["surface_envelope_mm"]),
+                         (32.6, 38, 40))
 
     def test_installed_rim_board_and_stops_follow_edited_pose(self):
         # A local section, not another full, slow C4 build. CI also generates both halves.

@@ -1,6 +1,5 @@
 """Validate the STL files for printing, not the non-printable reference envelopes."""
 from collections import defaultdict
-import json
 from math import isfinite
 from pathlib import Path
 from struct import iter_unpack, unpack_from
@@ -46,8 +45,7 @@ if __name__ == "__main__":
     for side in ("left", "right"):
         for part in ("upper", "bottom", "lid", "fit-board"):
             check(root/f"c4-{side}-{part}.stl")
-    if "dpad" in json.loads((root/"integration-report.json").read_text()):
-        for part in ("cap", "face", "actuator"):
-            check(root/f"c4-left-dpad-{part}.stl")
+    for part in ("cap", "face", "actuator"):
+        check(root/f"c4-left-dpad-{part}.stl")
     for part in ("c4-latch-coupon-b2-upper-roof-down", "c4-latch-coupon-b2-bottom"):
         check(root/f"{part}.stl")

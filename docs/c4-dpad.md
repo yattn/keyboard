@@ -4,12 +4,12 @@
 
 ## CADとエディター
 
-[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の通常実行で、`c4-integration-cad` に組立STEPと検証レポート、`c4-editors` に2D・3D・登録CADがある。登録CADの円盤・十字型操作面・押圧部は組立座標にあり、印刷には `prototype-cad` → `dpad-trial/` の造形姿勢のファイルを使う。登録CADを見る場合はエディターのフォルダーを `python3 -m http.server --bind 127.0.0.1` で配信し、http://localhost:8000 を開く。ローカル生成は既存のCAD環境で `mise run cad:c4-dpad`。編集する場合は出力の `keyboard-shape.json` をエディターで開き、保存した共通JSONを、CAD環境で `python -m scripts.c4_integration --dpad --input … --output …` に渡す。
+[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の通常実行で、`c4-integration-cad` に組立STEPと検証レポート、`c4-editors` に2D・3D・登録CADがある。登録CADの円盤・十字型操作面・押圧部は組立座標にあり、印刷には `prototype-cad` → `dpad-trial/` の造形姿勢のファイルを使う。登録CADを見る場合はエディターのフォルダーを `python3 -m http.server --bind 127.0.0.1` で配信し、http://localhost:8000 を開く。ローカル生成は既存のCAD環境で `mise run cad:c4-dpad`。編集する場合は出力の `keyboard-shape.json` をエディターで開き、保存した共通JSONを、CAD環境で `python -m scripts.c4_integration --input … --output …` に渡す。
 
 ## 構造と評価
 
 - 円盤・別体の十字型操作面・押圧部は[単体試験](dpad-trial.md)と同じ機構。操作面は2本の角軸で圧入する。直径38 mmの円盤は、厚さ3.2 mmの本体に角穴用の層を重ね、操作面までの突出は9.6 mm。上面の丸穴で球面支点を受け、下面の案内で押圧部の回り過ぎを抑える。
-- 円盤の中心は (46.5, 85.5) mm。傾動時の上面の占有径は40 mm。標準C4の位置では親指キーまで18 mmしかないため、標準の配置見本は直径29.6 mmのまま。
+- 円盤の中心は (46.5, 85.5) mm。傾動時の上面の占有径は40 mm。編集時もこの径で親指キーとの重なりを検査する。
 - 共通JSONの占有径32.6 mmは、天板下の伝達部と位置確認板の逃げに使う。底側にラバー座を置く。ラバーの中央に穴を開けず、取り外せるようにする。実接点基板の代わりに無通電の支持面を使う。MXと同じ基板面に接点を置くための高さ合わせは [#110](https://github.com/yattn/keyboard/issues/110) で扱う。
 - [共通基板面の十字キー](dpad-trial.md)は単体試験用。登録CADの仮のラバー座とは組み合わせない。
 - CADの傾動確認は芯ずれ0.15 mm・回転±1°までの標本。4°ねじったまま真っすぐ7°傾けた負例で、案内と干渉した。組立時は押圧部の向きを合わせ、引っ掛かった場合は力を加えない。角穴の実保持・ラバーの実ストロークと復帰は現物で確認する。
