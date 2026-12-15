@@ -1,6 +1,7 @@
+from itertools import combinations
 import unittest
 
-from scripts.pcb_power import connections
+from scripts.pcb_power import connections, verify_isolation
 
 
 class PowerCircuitTests(unittest.TestCase):
@@ -15,3 +16,27 @@ class PowerCircuitTests(unittest.TestCase):
                 self.assertEqual(pins[switch, run], pins["BT1", "2"])
                 self.assertEqual(pins[switch, boot], "BOOT")
                 self.assertEqual(len(pins), 5)
+
+    def test_complete_carrier_nets(self):
+        # Independent of the generator's SWITCH, PAW and sensor tables.
+        for side, sw, run, boot in (("left", "SW101", "1", "3"), ("right", "SW201", "3", "1")):
+            pins = {("U1", p): "ground" for p in ("3", "4", "23", "26")}
+            pins.update({(sw, "2"): "ground", (sw, run): "negative", (sw, boot): "boot",
+                         ("BT1", "1"): "positive", ("BT1", "2"): "negative",
+                         ("U1", "25"): "positive", ("U1", "22"): "boot",
+                         ("U1", "21"): "vcc", ("U1", "24"): "5v"})
+            if side == "right":
+                pins.update({("J201", "1"): "ground", ("J201", "MP"): "ground"})
+                for pin, header, name in zip("23456", "56781", ("SCLK", "SDIO", "MOTION", "CS", "power")):
+                    pins["J201", pin] = pins["U1", header] = name
+            verify_isolation(side, pins)
+
+            # Merging *whole* nets preserves every intended pair's continuity.
+            for a, b in combinations(sorted(set(pins.values())), 2):
+                with self.subTest(side=side, short=(a, b)), self.assertRaises(ValueError):
+                    verify_isolation(side, {p: b if n == a else n for p, n in pins.items()})
+
+            for ref, numbers in [(sw, "123"), ("J201", "123456" if side == "right" else "")]:
+                for a, b in combinations(numbers, 2):
+                    with self.subTest(ref=ref, swap=(a, b)), self.assertRaises(ValueError):
+                        verify_isolation(side, pins | {(ref, a): pins[ref, b], (ref, b): pins[ref, a]})

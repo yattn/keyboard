@@ -31,10 +31,17 @@ KiCadが読み取った全端子の接続を照合し、回路図のERCでエラ
 - スイッチ：左右で外側端子の接続を入れ替える。[K3-1280S-F1図面](https://img.iceasy.com/product/product/files/202108/123CC646CF72A23B462032535BCF4159.pdf)に基づく独自フットプリントはレバーを上にした部品面視で左から1/2/3。現物の向き・定格は未確定。
 - PAW3222：右FPC回路と候補フットプリントは [paw-right.md](paw-right.md) を参照。端部の向き・ラッチの操作空間・給電条件は現物確認が必要。BMPのVCCをセンサーの3.3 V入力とみなさない。
 
-### USB給電と電池の確認（REQ-025・HW-011）
+### アンテナの仮領域（REQ-002・REQ-023、#137）
 
-[Torabo LPの操作](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/build-guide.md#電源の説明)と同じく、ONで通常動作、OFFで電源が落ちた状態からUSBを接続するとブートローダが起動する。OFFでもUSB給電は遮断しない。USB給電を保ったままでのブート切替は未確認。
+BMPのルール領域は両面のベタ禁止で、配線・ランドの禁止ではない。`report.json` の `provisional_antenna_copper` は保存後の基板でこの領域と重なるランドとネット別の配線区間・ビアの合計を示す（未配線の保存案では後者は `null`）。DRCの違反数でもRFの合否でもない。実装するBMPの版・アンテナ位置・離隔条件と照合し、承認後に筐体内で左右間・ホスト間のBLE接続と再接続を確認するまで保留。
 
-[BMP Boostの公開資料](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/README.md)からは内部のUSB優先・逆流防止を確認できない。採用時は左右とも、電池なしのUSB起動、USB給電中の電池電流（消費側・充電側を別々に）、電池駆動中のUSB VBUSへの逆給電、電池の逆挿入・絶縁を確認する。USB認識だけでは電池が使われていない証拠にならない。
+### USB給電と電池の確認（REQ-025・HW-011、#138）
+
+[Torabo LPの操作](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/build-guide.md#電源の説明)と同じく、ONで通常動作、OFFで電源が落ちた状態からUSBを接続するとブートローダが起動する。OFFでもUSB給電と単3正極→U1.25の接続は切れない。USB給電を保ったままでのブート切替は未確認。
+
+[BMP Boostの公開資料](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/README.md)からは内部のUSB優先・逆流防止を確認できない。KiCad XMLでは単3・BOOT・GND・右J201の全接続先と、U1.21（VCC）・24（5V）がそれぞれ単独であることを検査する。これはキャリアの回路図の検査であり、BT1未配置の基板では電池までの導通・絶縁を検証できない。BMP内部も対象外。
+
+- 無通電で端子の極性・逆挿入防止・絶縁、スイッチ各位置の導通を実物と照合する。
+- **別途通電承認後**、左右各々で電池なしのUSB起動と、一次電池の代わりに絶縁・電流制限付き双方向電池模擬器を使った電源切替を確認する。USB先・電池先の両方、抜去と電池低下時のUSB挿入を含める。USB接続中の電池消費・電池側への充電、電池駆動中のVBUSへの逆給電、意図しない停止を区別し、測定限界・実部品仕様とともに記録する。USB認識だけでは合格にならない。
 
 正式な回路・部品・基板の確定は #53、筐体の物理評価は #52。
