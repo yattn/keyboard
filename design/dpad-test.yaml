@@ -22,7 +22,13 @@ foot_diameter_mm: 5.6
 contact_radius_mm: 8.8  # 写真等からの推定。接点実測値ではない。
 
 # 共通PCB面の単体試験。支点を浅くし、4個の丸い足先を天板に通す。
-common_bearing_diameter_mm: 4.0
+common_bearing_diameter_mm: 6.8  # T字ピンの横棒を受ける支点穴
+key_shoulder_z_mm: 4.4  # PCB接点面から角軸の肩まで
+key_head_thickness_mm: 2.0
+# 中央に必要な空間の試験ゲージ。ラバーの実測形状ではない。
+key_clear_width_mm: 11.1
+key_clear_depth_mm: 4.4
+key_clear_min_z_mm: 1.2
 common_foot_opening_mm: 8.0
 common_tip_flat_mm: 2.0  # 球面先端を平らにし、点で押さない
 common_foot_extension_mm: 0.2  # 共通面0p0版の上下遊びに対する採用補正（2026-12-14）

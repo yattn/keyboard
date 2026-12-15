@@ -16,9 +16,9 @@ class MountedDpad:
             d, s, h-pcb_top, d["common_foot_extension_mm"])
         self.seat = Pos(dp.x, -dp.y, self.z)*Rot(Z=-dp.angle)
         self.center = Pos(dp.x, -dp.y, 0)
-        self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "face")}
+        self.rocker = {name: self.seat*self.parts[name] for name in ("cap", "face", "pin")}
         # Nominal neutral clearance envelope, not a measured rubber solid.
-        self.membrane = self.seat*cylinder(d["gauge_diameter_mm"]/2, 0, d["trial_membrane_height_mm"])
+        self.membrane = self.seat*dpad_common.membrane_envelope(d)
         self.radius = dpad_landing_radius(d, s.web)
         self.landing = self.center*cylinder(self.radius, self.low, self.z)
         span = 2*d["contact_radius_mm"]+d["foot_diameter_mm"]
@@ -45,8 +45,7 @@ class MountedDpad:
         upper -= self.seat*cylinder(d["common_bearing_diameter_mm"]/2, lo, hi)
         for x, y in self.feet:
             upper -= self.seat*Pos(x, y, 0)*cylinder(d["common_foot_opening_mm"]/2, lo, hi)
-        # The old bottom seat and PCB window are gone. Four roof-side guides
-        # leave the rubber on the board and clear its downward removal.
+        # Four roof-side guides leave the rubber on the board during removal.
         # The ear/hole position is not measured, so no invented locating pin.
         roof = self.h-self.z
         # Attach through the roof thickness rather than a 0.1 mm overlap.
@@ -70,10 +69,11 @@ class MountedDpad:
         return upper, bottom
 
     def check_membrane_exit(self, upper, switches):
-        # Only the nominal circular body: remove the rocker, floor and PCB
-        # before lowering it. Do not assume an ear shape or use a locating pin.
+        # First remove the floor and PCB. The central opening must pass
+        # over the T head as the nominal rubber body drops past the guides.
         height = self.d["trial_membrane_height_mm"]
         sweep = self.center*cylinder(self.d["gauge_diameter_mm"]/2, -height, self.z+height)
+        empty(self.membrane, self.rocker["pin"], "D-pad pin misses nominal rubber relief")
         empty(sweep, upper, "D-pad nominal rubber exit meets upper shell")
         empty(sweep, switches, "D-pad nominal rubber exit meets switch")
 
@@ -96,7 +96,11 @@ class MountedDpad:
             d, self.parts, self.feet, self.feet_z, self.pivot, (upper & travel,),
             self.seat, travel)
         self.check_membrane_exit(upper, references["switches"])
-        # Cap can lift from above in the nominal unretained candidate.
+        # Lower the rubber and remove the retaining pin from below first.
+        # A single pull of the retained cap must meet the roof.
+        pin = self.rocker["pin"]
+        if volume_intersection(Pos(Z=1)*pin, upper) < 1e-6:
+            raise ValueError("D-pad T head misses the bearing rim")
         lift = self.center*cylinder(d["cap_diameter_mm"]/2, self.h, self.h*2)
         empty(lift, references["caps"], "D-pad cap extraction meets keycaps")
         return {**motion, "center_xy_mm": [dp.x, dp.y], "angle_deg": dp.angle,

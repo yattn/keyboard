@@ -1,19 +1,15 @@
-"""Short-slide AA hatch shared by the C4 bottom and unpowered fit coupon."""
-import argparse
-import json
+"""Short-slide AA hatch and end seats for the integrated C4 bottom."""
 from math import degrees
-from pathlib import Path
 
 from build123d import Cylinder, Pos, Rot
 
 from scripts.c4_aa import strip, supports
 from scripts.c4_latch import block
-from scripts.cad_output import fresh_output
-from scripts.layout import ROOT, number, read_yaml
-from scripts.plate import check_solid, empty, save, settings, volume_intersection
+from scripts.layout import number, read_yaml
+from scripts.plate import check_solid, empty, settings, volume_intersection
 
 
-def models(design, *, integrated=False):
+def models(design):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch.yaml").items()}
     s = settings(design)
     trial = read_yaml(design/"case.yaml")["mechanical_trial"]
@@ -125,10 +121,8 @@ def models(design, *, integrated=False):
     head = block(nose, shoulder, inner, outer, 0, 2*t)
     head += block(nose, shoulder, outer, wall+tooth, 0, t)
     leaf += head
-    extra = {}
-    if integrated:
-        walls, terminals, extra = supports(design, e, floor, trial, low, high)
-        frame = frame.fuse(*walls).clean()
+    walls, terminals, extra = supports(design, e, floor, trial, low, high)
+    frame = frame.fuse(*walls).clean()
     frame = check_solid(frame, None, s)
     lid = check_solid(body+leaf, None, s)
     base = floor+e["battery_insulation_space_mm"]
@@ -177,30 +171,11 @@ def models(design, *, integrated=False):
         empty(pose, dummy, "lid motion obstructs AA")
         if pose.distance_to(dummy) < base-t-1e-6:
             raise ValueError("motion reduces AA insulation space")
-        if integrated:
-            empty(pose, terminals, "lid motion enters terminal channel")
+        empty(pose, terminals, "lid motion enters terminal channel")
 
-    parts = {"frame": frame, "lid": lid}
-    if integrated:
-        parts["terminals"] = terminals
-        parts["service"] = (block(left, tip, low, notch, 0, 3*t+gap) + nail) - frame
+    service = (block(left, tip, low, notch, 0, 3*t+gap) + nail) - frame
+    parts = {"frame": frame, "lid": lid, "terminals": terminals, "service": service}
     return parts, {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
                    "slide_mm": slide, "trial_press_mm": stroke, "trial_yaw_deg": yaw,
                    "return_stop_overlap_mm": tooth, "minimum_locked_jaw_length_mm": jaw-fit-gap,
                    "print_verified": False, "release_force_verified": False}
-
-
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--design", type=Path, default=ROOT/"design")
-    p.add_argument("--output", type=Path, default=ROOT/"generated/cad/aa-slide-trial")
-    args = p.parse_args()
-    parts, report = models(args.design)
-    with fresh_output(args.output) as output:
-        for name, part in parts.items():
-            save(part, output/f"aa-slide-{name}")
-        (output/"report.json").write_text(json.dumps(report, indent=2)+"\n")
-
-
-if __name__ == "__main__":
-    main()

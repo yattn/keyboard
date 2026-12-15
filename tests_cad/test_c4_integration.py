@@ -38,7 +38,7 @@ class C4IntegrationTests(unittest.TestCase):
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins", "power-switch")}
-        parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face"))
+        parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face", "pin"))
         refs.update(("c4-left-ref-membrane", "c4-right-ref-ball", "c4-right-ref-fpc-entry"))
         self.assertEqual(set(shapes), parts | refs)
         self.assertEqual(report["left"]["switch_count"], 22)
@@ -240,7 +240,16 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(face.bounding_box().max.Z, h+dpad_projection(dd), places=5)
         self.assertAlmostEqual(volume_intersection(cap, shapes["c4-left-upper"]), 0)
         self.assertFalse(report["dpad"]["retention_verified"])
-        # A face press-fit joins face to cap, not cap to the shell.
+        # With the T head installed, lifting the disk must hit the upper
+        # before the feet leave their guides. Remove the pin from below.
+        pin = shapes["c4-left-dpad-pin"]
+        upper = shapes["c4-left-upper"]
+        self.assertEqual(report["dpad"]["opening_diameter_mm"], 6.8)
+        self.assertAlmostEqual(volume_intersection(pin, shapes["c4-left-ref-membrane"]), 0)
+        self.assertGreater(volume_intersection(Pos(Z=.9)*pin, upper), 1e-6)
+        for drop in (.5, 2, 3, 5):
+            for obstacle in (upper, cap, shapes["c4-left-ref-switches"]):
+                self.assertAlmostEqual(volume_intersection(Pos(Z=-drop)*pin, obstacle), 0)
         for lift in (.5, h-cap.bounding_box().min.Z):
             self.assertAlmostEqual(volume_intersection(Pos(0, 0, lift)*cap, shapes["c4-left-upper"]), 0)
         self.assertTrue(report["dpad"]["nominal_membrane_body_downward_exit_clear"])

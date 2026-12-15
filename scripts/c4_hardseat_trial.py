@@ -158,10 +158,13 @@ def coupon(design=ROOT/'design'):
     for probe in (bent(m,2.5), Pos(Z=.45)*m['head']):
         if volume_intersection(probe,m['stop']) < 1e-6:
             raise ValueError('missing travel stop or shoe')
-    return Pos(Z=h)*Rot(X=180)*upper,bottom
+    # An exact axis flip keeps shared bed vertices at Z=0 in binary STL.
+    # Rot(X=180) left different near-zero roundoff on adjoining faces.
+    roof_down = Plane(origin=(0,0,h), x_dir=(1,0,0), z_dir=(0,0,-1)).location
+    return roof_down*upper,bottom
 
 
 if __name__ == '__main__':
-    with fresh_output(ROOT/'generated/hard-seat-trial') as out:
+    with fresh_output(ROOT/'generated/cad/hard-seat-trial') as out:
         for label,part in zip(('upper-roof-down','bottom'),coupon()):
             save(check_solid(part,None,settings(ROOT/'design')),out/('c4-rigid-seat-'+label))

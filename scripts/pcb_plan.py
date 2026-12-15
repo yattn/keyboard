@@ -53,7 +53,7 @@ def make_plan(shape, electrical, case):
     plan = {"status": "preliminary-not-for-manufacture",
             "pcb_top_below_plate_mm": electrical["c4_placement"]["pcb_top_below_plate_mm"],
             "pcb_thickness_mm": electrical["c4_placement"]["pcb_thickness_mm"],
-            "sides": {}, "transform": {"rows": len(rows), "columns": 2*len(cols), "map": []}}
+            "sides": {}}
     plan["pcb_top_z_mm"] = shape["dimensions"]["height"]-plan["pcb_top_below_plate_mm"]
     for side, entries in result.items():
         nrows = 5 if side == "left" else 4
@@ -97,52 +97,23 @@ def make_plan(shape, electrical, case):
             x_coord(t["power_switch_x_mm"]), t["power_switch_body_y_mm"]+t["power_switch_body_mm"][1]/2]
         if side == "right":
             plan["sides"][side]["fpc_connector_xy_mm"] = case["mechanical_trial"]["fpc_connector_xy_mm"]
-        for item in entries:
-            plan["transform"]["map"].append({"id": item["id"], "row": item["row"],
-                                             "column": item["column"]+offset})
-    # Logical layout order follows visual columns (the right half is mirrored).
-    plan["transform"]["map"].sort(key=lambda p: (p["row"], p["column"] if p["column"] < len(cols)
-                                                else 3*len(cols)-1-p["column"]))
+    plan["transform"] = matrix_transform(plan["sides"])
     return plan
 
 
+def matrix_transform(sides):
+    """Keep the right half in visual order while using its own local column numbers."""
+    left = len(sides["left"]["columns"])
+    positions = [{"id": item["id"], "row": item["row"], "column": item["column"]+data["column_offset"]}
+                 for data in sides.values() for item in data["inputs"]]
+    positions.sort(key=lambda p: (p["row"], p["column"] if p["column"] < left else 3*left-1-p["column"]))
+    return {"rows": len(sides["left"]["rows"]), "columns": left+len(sides["right"]["columns"]),
+            "map": positions}
+
+
 def write_plan(plan, output):
-    """DTS fragments are not a complete shield; no keymap or power policy is assumed."""
     output.mkdir(parents=True, exist_ok=True)
     (output/"matrix.json").write_text(json.dumps(plan, indent=2)+"\n", encoding="utf-8")
-    transform = plan["transform"]
-    mapping = " ".join(f'RC({p["row"]},{p["column"]})' for p in transform["map"])
-    header = "// Preliminary matrix only; not a verified firmware build.\n"
-    common = header + f"""#include <zephyr/dt-bindings/gpio/gpio.h>
-#include <dt-bindings/zmk/matrix_transform.h>
-/ {{
-    c4_transform: c4_matrix_transform {{
-        compatible = "zmk,matrix-transform";
-        rows = <{transform["rows"]}>;
-        columns = <{transform["columns"]}>;
-        map = <{mapping}>;
-    }};
-    c4_kscan: c4_kscan {{
-        compatible = "zmk,kscan-gpio-matrix";
-        diode-direction = "row2col";
-        wakeup-source;
-    }};
-}};
-"""
-    (output/"matrix.dtsi").write_text(common, encoding="utf-8")
-    for side, data in plan["sides"].items():
-        def gpios(pins, flags):
-            return ",\n        ".join(f"<&gpio{port} {pin} ({flags})>" for _, port, pin in pins)
-        overlay = header + f"""#include "matrix.dtsi"
-&c4_kscan {{
-    row-gpios = {gpios(data["rows"], "GPIO_ACTIVE_HIGH")};
-    col-gpios = {gpios(data["columns"], "GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN")};
-}};
-&c4_transform {{
-    col-offset = <{data["column_offset"]}>;
-}};
-"""
-        (output/f"{side}.overlay").write_text(overlay, encoding="utf-8")
 
 
 def main():

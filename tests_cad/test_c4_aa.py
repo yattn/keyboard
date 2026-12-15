@@ -1,8 +1,13 @@
 import unittest
 from math import sqrt
+from pathlib import Path
+from shutil import copytree
+from tempfile import TemporaryDirectory
 
+import yaml
 from build123d import Cylinder, Plane, Pos, Rot
 
+from scripts.aa_contact_trial import dummy as aa_dummy
 from scripts.aa_hatch import models
 from scripts.c4_aa import install, placed
 from scripts.c4_hardseat_trial import XY_SAMPLE, poses
@@ -18,7 +23,7 @@ class IntegratedAATests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         design = ROOT/"design"
-        cls.parts, cls.report = models(design, integrated=True)
+        cls.parts, cls.report = models(design)
         cls.e = read_yaml(design/"electronics.yaml")["c4_placement"]
         cls.c = read_yaml(design/"aa-contact-test.yaml")
         cls.floor = read_yaml(design/"orbit40-test.yaml")["sensor_case_floor_mm"]
@@ -38,6 +43,9 @@ class IntegratedAATests(unittest.TestCase):
         terminals = self.parts["terminals"]
         empty(terminals, lid, "terminal space meets lid")
         empty(terminals, frame, "terminal space meets panel")
+        x = lid.bounding_box().min.X-read_yaml(ROOT/"design"/"aa-hatch.yaml")["seat_gap_mm"]
+        nail = block(x-2*self.floor, x, -3*self.floor, 3*self.floor, 0, 2*self.floor)
+        self.assertAlmostEqual(volume_intersection(nail, self.parts["service"]), nail.volume)
         bridge = r["terminal_bridge_z_mm"]
         for sign, kind in ((-1, "spring"), (1, "button")):
             top = r["terminal_seat_z_mm"][kind]
@@ -60,6 +68,21 @@ class IntegratedAATests(unittest.TestCase):
         for roof in roofs:
             self.assertAlmostEqual(roof.area, 2*slot*self.c["panel_mm"])
             self.assertAlmostEqual(roof.bounding_box().min.Z, bridge)
+
+    def test_dummy_seats_between_integrated_walls(self):
+        cell = aa_dummy(ROOT/"design")
+        length, diameter = self.e["battery_cell_mm"]
+        self.assertAlmostEqual(cell.bounding_box().min.Z, 0)
+        self.assertEqual(tuple(round(v, 5) for v in cell.bounding_box().size),
+                         (diameter, diameter, length))
+        axis = self.floor+self.e["battery_insulation_space_mm"]+diameter/2
+        seated = Pos(-length/2, 0, axis)*Rot(Y=90)*cell
+        frame = self.parts["frame"]
+        # Bare end walls, not spring compression or electrical contact.
+        gap = (self.c["inside_mm"]-length)/2
+        for sign in (-1, 1):
+            self.assertAlmostEqual(volume_intersection(Pos(X=sign*gap)*seated, frame), 0)
+            self.assertGreater(volume_intersection(Pos(X=sign*(gap+.1))*seated, frame), 0)
 
     def test_short_hook_withdrawal_at_board_notch(self):
         # Only test F against the nominal AA and board. Passing this check
@@ -89,6 +112,22 @@ class IntegratedAATests(unittest.TestCase):
                 # remaining play by a combined 0.30 mm FDM + PCB edge error.
                 for half, lo, hi in ((width/2, bb.min.X, bb.max.X), (length/2, bb.min.Y, bb.max.Y)):
                     self.assertGreater(half-max(hi, -lo)-XY_SAMPLE, .30, side)
+
+    def test_excluded_terminal_fits(self):
+        # Keystone 289+228 layout Fig. 3 and drawing 289 Rev. A.
+        self.assertAlmostEqual(self.report["terminal_inside_upper_mm"], 56.4)
+        with TemporaryDirectory() as tmp:
+            design = Path(tmp)/"design"
+            copytree(ROOT/"design", design)
+            for change, error in (
+                    ({"max_width_mm": 9.52 - .13}, "clearance across the rear guide"),
+                    ({"inside_mm": 56.9}, "too little space behind contacts"),
+                    ({"inside_mm": self.report["opening_mm"][0]}, "invalid integrated AA seat"),
+                    ({"panel_mm": 1.5}, "invalid integrated AA seat"),
+                    ({"panel_mm": 1.8}, "invalid integrated AA seat")):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
+                    (design/"aa-contact-test.yaml").write_text(yaml.safe_dump({**self.c, **change}))
+                    models(design)
 
     def test_mirrored_bottom_and_board_release(self):
         # Local section in the battery coordinates used on the right and left.

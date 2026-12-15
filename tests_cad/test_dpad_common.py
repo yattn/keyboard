@@ -21,7 +21,7 @@ class CommonPlaneTests(unittest.TestCase):
         cls.parts, cls.report = dpad_common.models(design)
 
     def test_print_faces(self):
-        self.assertEqual(set(self.parts), {"upper", "base", "cap", "face"})
+        self.assertEqual(set(self.parts), {"upper", "base", "cap", "face", "pin"})
         for name, part in self.parts.items():
             with self.subTest(name=name):
                 shape = dpad_common.print_pose(name, part)
@@ -30,7 +30,7 @@ class CommonPlaneTests(unittest.TestCase):
                 down = [f for f in shape.faces() if f.normal_at().Z < -1e-6]
                 bed = [f for f in down if abs(f.bounding_box().max.Z) < 1e-6]
                 self.assertEqual(len(bed), 1)
-                self.assertGreater(bed[0].area, shape.bounding_box().size.X**2/3)
+                self.assertGreater(bed[0].area, shape.bounding_box().size.X*shape.bounding_box().size.Y/3)
                 roofs = [f for f in down if abs(f.bounding_box().max.Z) >= 1e-6]
                 self.assertEqual(len(roofs), 2 if name == "cap" else 0)
                 for roof in roofs:
@@ -66,7 +66,7 @@ class CommonPlaneTests(unittest.TestCase):
             with self.subTest(lift=lift):
                 parts, feet, tip, pivot = dpad_common.geometry(d, self.s, self.deck, lift)
                 cap, face, upper = parts["cap"], parts["face"], parts["upper"]
-                self.assertEqual(set(parts), {"upper", "cap", "face", "base"})
+                self.assertEqual(set(parts), {"upper", "cap", "face", "base", "pin"})
                 self.assertAlmostEqual(upper.bounding_box().min.Z, 0)
                 self.assertAlmostEqual(upper.bounding_box().max.Z, self.deck)
                 self.assertAlmostEqual(cap.bounding_box().size.X, d["cap_diameter_mm"])
@@ -74,7 +74,8 @@ class CommonPlaneTests(unittest.TestCase):
                 self.assertAlmostEqual(face.bounding_box().max.Z-self.deck, dpad_projection(d))
                 top = self.deck+d["cap_protrusion_mm"]
                 disk = cylinder(d["cap_diameter_mm"]/2, top-d["cap_thickness_mm"], top)
-                self.assertAlmostEqual(volume_intersection(cap, disk), disk.volume, places=5)
+                self.assertAlmostEqual(volume_intersection(cap, disk),
+                                       disk.volume-d["socket_width_mm"]**2*d["cap_thickness_mm"], places=5)
                 self.assertAlmostEqual(volume_intersection(face, upper), 0)
                 self.assertAlmostEqual(tip, d["trial_membrane_height_mm"]-lift)
                 self.assertAlmostEqual(cap.bounding_box().min.Z, tip)
@@ -109,7 +110,7 @@ class CommonPlaneTests(unittest.TestCase):
         self.assertFalse(report["retention_verified"])
 
     def test_unworkable_geometry(self):
-        for change in ({"common_bearing_diameter_mm": 7.8}, {"common_tip_flat_mm": 0.2},
+        for change in ({"common_bearing_diameter_mm": 4.0}, {"common_bearing_diameter_mm": 7.8}, {"common_tip_flat_mm": 0.2},
                        {"common_foot_opening_mm": 5}, {"common_foot_opening_mm": 12},
                        {"socket_width_mm": self.d["peg_width_mm"]-.1},
                        {"face_pin_length_mm": self.d["face_socket_depth_mm"]}):

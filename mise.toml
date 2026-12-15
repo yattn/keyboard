@@ -61,22 +61,21 @@ depends = ["pcb:draft"]
 run = "sh scripts/run-container.sh python -m scripts.pages --pcb generated/pcb-draft"
 
 [tasks."cad:aa-contact"]
-description = "単3端子の取付と交換経路を確認する無通電ゲージを生成"
+description = "底板の電池交換試験用に単3の樹脂ダミーを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.aa_contact_trial"
 
+[tasks."cad:bottom-trial"]
+description = "短い爪の底板固定を確認する無通電の外枠2点を生成"
+run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_hardseat_trial"
 
 [tasks."cad:dpad-common"]
-description = "MXと共通のPCB面で十字キーを試す無通電治具を生成"
+description = "MXと共通のPCB面でT字ピン付き十字キーを試す無通電治具を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.dpad_common"
 
 [tasks."pcb:plan"]
-description = "PCB設計前のマトリクス接続表とZMK試験用定義を生成"
+description = "暫定基板とZMKで共有する接続表を生成"
 run = "sh scripts/run-container.sh python -m scripts.pcb_plan"
-
-[tasks."pcb:probe"]
-description = "KiCadの非製造用サンプル生成・DRC・出力を検証"
-run = "sh scripts/kicad-probe.sh"
 
 [tasks."pcb:draft"]
 description = "生成済みC4 CADから暫定回路・配置・配線を生成しERC/DRCで照合（製造不可）"
-run = "sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/c4-dpad/keyboard-shape.json && sh scripts/kicad-probe.sh scripts.pcb_draft"
+run = "sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/c4-dpad/keyboard-shape.json && sh scripts/kicad-probe.sh"

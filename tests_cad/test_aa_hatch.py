@@ -21,11 +21,12 @@ class SlideHatchTests(unittest.TestCase):
         opening = read_yaml(design/"electronics.yaml")["c4_placement"]["battery_opening_mm"]
         cls.hw, cls.hh = (v/2 for v in opening)
 
-    def test_unpowered_coupon(self):
-        for part in (self.frame, self.lid):
+    def test_print_face_and_closed_hatch(self):
+        # The integrated frame also has two bridges above the terminal channels.
+        for part, count in ((self.frame, 3), (self.lid, 1)):
             down = [f for f in part.faces() if f.normal_at().Z < -1/sqrt(2)-1e-6]
-            self.assertEqual(len(down), 1)
-            self.assertAlmostEqual(down[0].bounding_box().max.Z, 0)
+            self.assertEqual(len(down), count)
+            self.assertEqual(sum(abs(f.bounding_box().max.Z) < 1e-6 for f in down), 1)
         opening = block(-self.hw, self.hw, -self.hh, self.hh, 0, self.t)
         self.assertAlmostEqual(volume_intersection(opening, self.frame), 0)
         for dx in (-self.fit, self.gap):
@@ -119,13 +120,3 @@ class SlideHatchTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(slip*tooth, self.frame), 0)
             high = Pos(0, 0, self.t)*tooth
             self.assertGreater(volume_intersection(slip*high, self.frame), 0)
-
-    def test_integral_seats_clear_terminal_channels(self):
-        parts, report = models(ROOT/"design", integrated=True)
-        for name in ("frame", "lid"):
-            self.assertAlmostEqual(volume_intersection(parts["terminals"], parts[name]), 0)
-        self.assertAlmostEqual(parts["lid"].volume, self.lid.volume)
-        x = self.lid.bounding_box().min.X-self.fit
-        nail = block(x-2*self.t, x, -3*self.t, 3*self.t, 0, 2*self.t)
-        self.assertAlmostEqual(volume_intersection(nail, parts["service"]), nail.volume)
-        self.assertFalse(report["terminal_fit_verified"] or report["insulation_verified"])

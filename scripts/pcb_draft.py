@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 import pcbnew as pcb
 
-from scripts import pcb_bmp, pcb_power, pcb_routes, pcb_view
+from scripts import pcb_bmp, pcb_power, pcb_preview, pcb_routes, pcb_view
 from scripts.cad_output import design_hashes, pcb_geometry, shape_digest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +19,7 @@ LIB = Path("/usr/share/kicad")
 C4_LIB = ROOT/"pcb/C4.pretty"
 MX = "SW_Hotswap_Kailh_MX_1.00u"
 DIODE = "D_SOD-123"
+DPAD_TRIAL = "SW_Carbon_Comb_Trial"
 FPC = "GT-F0501SR10-06S1101"
 # J201 on the right carrier, not the opposite end of the same-side FPC.
 PAW = {"1": "GND", "2": "PAW_SCLK", "3": "PAW_SDIO", "4": "PAW_MOTION",
@@ -44,7 +45,7 @@ def library_symbol(library, name):
     return block.replace(f'(symbol "{name}"', f'(symbol "{library}:{name}"', 1)
 
 
-def schematic(side, data, path):
+def schematic(side, data, path, *, dpad_trial=False):
     root = uid(side, "root")
     project = path.stem
     entries = [f'(kicad_sch (version 20250114) (generator "c4") (uuid "{root}") (paper "A3")',
@@ -102,7 +103,8 @@ def schematic(side, data, path):
         d, sw = f"D{index}", f"SW{index}"
         symbol("Device:D_Small", d, "D_Small", f"Diode_SMD:{DIODE}", x, y, 180,
                {"1": n["diode_cathode"], "2": n["diode_anode"]})
-        symbol("Switch:SW_Push", sw, item["id"], f"C4:{MX}" if item["switch"]=="mx" else "",
+        footprint = MX if item["switch"] == "mx" else DPAD_TRIAL if dpad_trial else None
+        symbol("Switch:SW_Push", sw, item["id"], f"C4:{footprint}" if footprint else "",
                x+22.86, y, 0, {"1": n["switch_a"], "2": n["switch_b"]})
         port(n["diode_anode"], x-12.70, x-2.54, y, d+"row")
         port(n["diode_cathode"], x+2.54, x+17.78, y, d+"junction")
@@ -156,12 +158,14 @@ def schematic(side, data, path):
                        f'(pin "1" (uuid "{uid(side,ref+":1")}")) '
                        f'(instances (project "{project}" (path "/{root}" (reference "{ref}") (unit 1)))))')
     note(304.8, 147.32, f"ON   2-{on}   AA return closed; BOOT open.")
-    note(304.8, 154.94, f"OFF   2-{off}   Battery disconnected; BOOT low.")
+    note(304.8, 154.94, f"OFF   2-{off}   AA return open; BOOT low.")
     note(304.8, 162.56, "Cold USB startup in OFF selects bootloader.")
-    note(304.8, 170.18, "OFF does not disconnect USB power.")
+    note(304.8, 170.18, "OFF does not disconnect USB or AA positive.")
     note(200.66, 213.36, "DRAFT ONLY   /   DO NOT FABRICATE OR APPLY POWER", 2.03)
     note(200.66, 220.98, "Verify AA polarity, insulation, switch orientation and USB priority / reverse current.")
     note(200.66, 228.60, "Independent supply on each half. Host USB HID on the right; USB service on either half.")
+    if dpad_trial:
+        note(200.66, 236.22, "D-pad carbon contact pattern: photo-estimate trial, not qualified.")
     path.write_text("\n".join(entries)+")\n", encoding="utf-8")
     return expected
 
@@ -195,21 +199,17 @@ def verify_carrier(side, data, xml):
     for net in xml.getroot().find("nets"):
         for n in net.findall("node"):
             pins[n.get("ref"), n.get("pin")] = net.attrib["code"]
-    sw, on, off = pcb_power.SWITCH[side]
-    common = [("U1", p) for p in ("3", "4", "23", "26")] + [(sw, "2")]
-    pairs = [(("U1", "25"), ("BT1", "1")), (("U1", "22"), (sw, off)), (("BT1", "2"), (sw, on))]
+    pcb_power.verify_isolation(side, pins)
+    sw = pcb_power.SWITCH[side][0]
     footprints = [(sw, "SW_K3-1280S-F1", ["1", "2", "3"])]
     if side == "right":
-        common += [("J201", "1"), ("J201", "MP")]
-        # Sensor data order on the carrier: SCLK, SDIO, MOTION, CS, POWER.
-        for pin, header in enumerate((5, 6, 7, 8, 1), 2):
-            pairs.append((("J201", str(pin)), ("U1", str(header))))
         footprints.append(("J201", FPC, ["1", "2", "3", "4", "5", "6", "MP", "MP"]))
     for i, item in enumerate(data["inputs"], 1):
         row, col = data["rows"][item["row"]][0], data["columns"][item["column"]][0]
-        pairs.extend([(("U1", str(row)), (f"D{i}", "2")), (("U1", str(col)), (f"SW{i}", "2"))])
-    if len({pins[pin] for pin in common}) != 1 or any(pins[a] != pins[b] for a, b in pairs):
-        raise ValueError(f"{side}: broken carrier connection")
+        if (pins["U1", str(row)] != pins[f"D{i}", "2"]
+                or pins[f"D{i}", "1"] != pins[f"SW{i}", "1"]
+                or pins["U1", str(col)] != pins[f"SW{i}", "2"]):
+            raise ValueError(f"{side}: broken matrix connection at SW{i}")
     for ref, part, expected in footprints:
         fp = pcb.FootprintLoad(str(C4_LIB), part)
         if (fp is None or xml.findtext(f"./components/comp[@ref='{ref}']/footprint") != f"C4:{part}"
@@ -221,9 +221,11 @@ def point(x, y):
     return pcb.VECTOR2I(pcb.FromMM(x), pcb.FromMM(y))
 
 
-def placement(side, data, xml, edges, thickness, path, routed):
+def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
     board = pcb.BOARD()
     board.GetDesignSettings().SetBoardThickness(pcb.FromMM(thickness))
+    if trial:
+        board.GetTitleBlock().SetTitle("C4 D-pad electrodes / trial only - do not fabricate or power")
     for pts in edges:
         edge = pcb.PCB_SHAPE(board)
         if len(pts) == 2:
@@ -260,6 +262,8 @@ def placement(side, data, xml, edges, thickness, path, routed):
             raise ValueError(f"missing footprint {lib}:{name}")
         fp.SetFPID(pcb.LIB_ID(lib,name))
         fp.SetReference(ref)
+        if name == MX:
+            fp.SetExcludedFromPosFiles(True)  # Top key datum, underside socket.
         fp.SetValue(value)
         fp.SetPosition(point(x,y))
         # KiCad 9 FOOTPRINT::Flip calls GetBoard()->FlipLayer().
@@ -277,9 +281,19 @@ def placement(side, data, xml, edges, thickness, path, routed):
         expected[ref] = sorted((pad.GetNumber(), pad_nets[pad.GetNumber()]) for pad in pads)
 
     count = 0
-    for index, item in enumerate(data["inputs"],1):
-        if item["placement"] is None:
-            continue  # D-pad contact and diode placement require the adopted mechanism.
+    electrodes = {}
+    for index, item in enumerate(data["inputs"], 1):
+        if item["switch"] == "rubber":
+            # The rib bounds the underside diode; only its top-side switch
+            # pattern and the branches to those pads depend on the actual pill.
+            direction = item["id"].rsplit("_", 1)[1].lower()
+            x, y = dpad["contact_centers_xy_mm"][direction]
+            angle = dpad["angle_deg"]+{"up": 0, "down": 180, "left": -90, "right": 90}[direction]
+            a = math.radians(angle)
+            add("Diode_SMD", DIODE, f"D{index}", "D_Small",
+                x-6*math.cos(a), y-6*math.sin(a), angle, back=True)
+            electrodes[f"SW{index}"] = (item["id"], x, y, angle)
+            continue
         p = item["placement"]
         x, y, angle = p["x"], p["y"], p["angle"]
         add("C4", MX, f"SW{index}", item["id"], x, y, angle)
@@ -295,15 +309,16 @@ def placement(side, data, xml, edges, thickness, path, routed):
     if sensor_xy is not None:
         # C4 top-side mount and +Y entry toward the sensor cutout, at the CAD datum.
         add("C4", FPC, "J201", FPC, *sensor_xy, 0)
-    unplaced = sorted(pins.keys() - expected.keys())
-    omitted = ["BT1"]
-    for i, item in enumerate(data["inputs"], 1):
-        if item["switch"] == "rubber":
-            omitted.extend([f"SW{i}", f"D{i}"])
-    if unplaced != sorted(omitted):
-        raise ValueError(f"{side}: unexpected unplaced symbols: {unplaced}")
     if routed:
         pcb_routes.route(board, side, edges)
+    if trial:
+        for ref, args in electrodes.items():
+            add("C4", DPAD_TRIAL, ref, *args)
+        pcb_routes.route(board, side, edges, dpad_footprint=C4_LIB/f"{DPAD_TRIAL}.kicad_mod")
+    omitted = ["BT1"] if trial else ["BT1", *electrodes]
+    unplaced = sorted(pins.keys() - expected.keys())
+    if unplaced != sorted(omitted):
+        raise ValueError(f"{side}: unexpected unplaced symbols: {unplaced}")
     print(f"{path.name}: save {len(expected)} footprints", flush=True)
     pcb.SaveBoard(str(path), board)
     print(f"{path.name}: reload", flush=True)
@@ -317,11 +332,25 @@ def placement(side, data, xml, edges, thickness, path, routed):
         actual = sorted((p.GetNumber(), p.GetNetname()) for p in fp.Pads() if p.GetNumber())
         if actual != expected[ref]:
             raise ValueError(f"{ref}: unexpected pad nets")
+    # Top view: switch lever faces -Y, FPC entry faces +Y. Check the saved
+    # copper side and pin order even for edited boards without a routing hash.
+    sw = footprints[pcb_power.SWITCH[side][0]]
+    pads = sorted((p for p in sw.Pads() if p.GetNumber()), key=lambda p: p.GetPosition().x)
+    if (sw.GetPosition() != point(*data["power_switch_xy_mm"])
+            or sw.GetOrientationDegrees() % 360 != 180 or sw.GetLayer() != pcb.B_Cu
+            or [p.GetNumber() for p in pads] != ["3", "2", "1"]
+            or any(not p.IsOnLayer(pcb.B_Cu) or p.IsOnLayer(pcb.F_Cu)
+                   or p.GetPosition().y <= sw.GetPosition().y for p in pads)):
+        raise ValueError(f"{side}: power switch placement or pin order changed")
     if sensor_xy is not None:
         fp = footprints["J201"]
+        pads = sorted((p for p in fp.Pads() if p.GetNumber() != "MP"), key=lambda p: p.GetPosition().x)
         if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() != 0
-                or fp.GetLayer() != pcb.F_Cu or any(p.GetLayer() != pcb.F_Cu for p in fp.Pads())):
-            raise ValueError("J201: placement no longer matches the CAD datum")
+                or fp.GetLayer() != pcb.F_Cu
+                or any(not p.IsOnLayer(pcb.F_Cu) or p.IsOnLayer(pcb.B_Cu) for p in fp.Pads())
+                or [p.GetNumber() for p in pads] != ["1", "2", "3", "4", "5", "6"]
+                or any(p.GetPosition().y >= fp.GetPosition().y for p in pads)):
+            raise ValueError("J201: placement or pin order no longer matches the CAD datum")
     drc_path = path.with_suffix(".drc.json")
     check = None
     if routed:
@@ -333,11 +362,14 @@ def placement(side, data, xml, edges, thickness, path, routed):
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
+        if trial:
+            pcb_routes.verify_contacts(reloaded, data["inputs"], dpad)
+        pcb_preview.verify(path, reloaded, footprints, unplaced, MX)
         check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.
     return count, unplaced, {**pcb_view.board_view(reloaded), "drc": check,
-                            "unplaced": unplaced}
+                            "unplaced": unplaced}, pcb_bmp.antenna_copper(reloaded, routed)
 
 
 def main():
@@ -345,6 +377,8 @@ def main():
     parser.add_argument("--integration", type=Path, default=ROOT/"generated/c4-dpad")
     parser.add_argument("--plan", type=Path, default=ROOT/"generated/pcb-plan")
     parser.add_argument("--output", type=Path, default=ROOT/"generated/pcb-draft")
+    parser.add_argument("--dpad-trial", action="store_true",
+                        help="Generate the photo-estimate D-pad trial separately from the PCB viewer")
     args = parser.parse_args()
     plan = json.loads((args.plan/"matrix.json").read_text())
     cad = args.integration
@@ -360,12 +394,19 @@ def main():
     # Require the same CAD input above even if only the display settings differ.
     registered = json.loads((ROOT/"design/keyboard-shape.json").read_text())
     routed = pcb_geometry(shape) == pcb_geometry(registered)
-    out = args.output
+    if args.dpad_trial and (not routed or args.output.resolve() != ROOT/"generated/pcb-draft"):
+        parser.error("--dpad-trial requires the registered PCB geometry and uses generated/dpad-pcb-trial")
+    out = ROOT/"generated/dpad-pcb-trial" if args.dpad_trial else args.output
     out.mkdir(parents=True, exist_ok=True)
     # Never publish a previous successful pair after a failed rebuild.
     (out/"pcb-view.json").unlink(missing_ok=True)
+    (out/"report.json").unlink(missing_ok=True)
     # Include the attributed footprint for standalone artifact inspection.
-    shutil.copytree(C4_LIB, out/"C4.pretty", dirs_exist_ok=True)
+    trial_file = f"{DPAD_TRIAL}.kicad_mod"
+    if not args.dpad_trial and (out/"C4.pretty"/trial_file).exists():
+        raise ValueError("Trial footprint in standard PCB output; use a clean directory")
+    ignore = None if args.dpad_trial else shutil.ignore_patterns(trial_file)
+    shutil.copytree(C4_LIB, out/"C4.pretty", dirs_exist_ok=True, ignore=ignore)
     for name in ("LICENSE-KiSwitch-MIT", "LICENSE-BMP-MIT", "C4.kicad_sym", "README.md",
                  "paw-right.md"):
         shutil.copyfile(ROOT/"pcb"/name, out/name)
@@ -380,50 +421,60 @@ def main():
         (out/f"{kind}-lib-table").write_text(f'({kind}_lib_table (version 7) {" ".join(entries)})\n')
     report = {"status": "preliminary-not-for-manufacture", "routed": routed, "sides": {},
               "cad_report_sha256": sha256(cad_report).hexdigest()}
+    if args.dpad_trial:
+        report["status"] = "dpad-electrode-trial-not-for-manufacture"
     boards = {}
     for side, data in plan["sides"].items():
+        if args.dpad_trial and side != "left":
+            continue
+        dpad = geometry["dpad"] if side == "left" else None
+        pending = [item for item in data["inputs"] if item["switch"] == "rubber"]
+        if dpad is not None:
+            if abs(dpad["contact_plane_z_mm"]-plan["pcb_top_z_mm"]) > 1e-6:
+                raise ValueError("D-pad contact plane differs from PCB")
+            contacts = dpad["contact_centers_xy_mm"]
+            if set(contacts) != {item["id"].rsplit("_", 1)[1].lower() for item in pending}:
+                raise ValueError("D-pad CAD directions differ from matrix")
+        trial = args.dpad_trial
         path = out/f"matrix-{side}.kicad_sch"
         # A matching project file lets KiCad resolve the project library tables.
         path.with_suffix(".kicad_pro").write_text("{}\n")
-        expected = schematic(side, data, path)
+        expected = schematic(side, data, path, dpad_trial=trial)
         xml = verify_schematic(path, expected)
         verify_carrier(side, data, xml)
         subprocess.run(["kicad-cli", "sch", "erc", "--severity-all", "--exit-code-violations",
                         "-o", str(path.with_suffix(".rpt")), str(path)], check=True)
         pcb_path = path.with_suffix(".kicad_pcb")
-        count, absent, boards[side] = placement(
+        count, absent, boards[side], antenna = placement(
             side, data, xml, geometry[side]["pcb_edges_xy_mm"], plan["pcb_thickness_mm"],
-            pcb_path, routed)
+            pcb_path, routed, dpad=dpad, trial=trial)
         path.with_suffix(".kicad_prl").unlink(missing_ok=True)
         report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
-                                 "mx_placements": count, "unplaced_inputs": len(data["inputs"])-count,
+                                 "mx_placements": count, "unplaced_inputs": sum(ref.startswith("SW") for ref in absent),
                                  "unplaced_symbols": absent,
+                                 "provisional_antenna_copper": antenna,
                                  "board_sha256": sha256(pcb_path.read_bytes()).hexdigest()}
         if side == "right":
             report["sides"][side]["fpc_connector_xy_mm"] = data["fpc_connector_xy_mm"]
         else:
-            # CAD supplies the transformed centres. Keep rubber pad dimensions
-            # and physical placement uncommitted until the membrane is measured.
-            dpad = geometry["dpad"]
-            if abs(dpad["contact_plane_z_mm"]-plan["pcb_top_z_mm"]) > 1e-6:
-                raise ValueError("D-pad contact plane differs from PCB")
-            contacts = dpad["contact_centers_xy_mm"]
-            pending = [item for item in data["inputs"] if item["switch"] == "rubber"]
-            if set(contacts) != {item["id"].rsplit("_", 1)[1].lower() for item in pending}:
-                raise ValueError("D-pad CAD directions differ from matrix")
+            if trial:
+                report["sides"][side]["dpad_electrodes_placed_for_trial"] = True
             report["sides"][side]["dpad_contacts_candidate"] = [
                 {"id": item["id"], "center_xy_mm": contacts[item["id"].rsplit("_", 1)[1].lower()],
                  "row": item["row"], "column": item["column"],
                  "nets": [item["nets"]["switch_a"], item["nets"]["switch_b"]]}
                 for item in pending]
+    dpad_pending = ("D-pad electrode fit, finish and contact resistance" if args.dpad_trial
+                    else "D-pad electrodes and their connections")
     report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits", "battery contacts",
-                             "D-pad electrodes and diodes", "final board outline and cutouts",
-                             "physical fit", "product ERC/DRC"]
+                             dpad_pending, "final board outline and cutouts",
+                             "BMP antenna clearance and BLE performance", "physical fit", "product ERC/DRC"]
     if not routed:
         report["unresolved"].append("custom shape: placement only; reroute and run DRC")
-    view = json.dumps({"routed": routed, "sides": boards}, separators=(",", ":")).encode()
-    report["pcb_view_sha256"] = sha256(view).hexdigest()
-    (out/"pcb-view.json").write_bytes(view)
+    if not args.dpad_trial:
+        view = json.dumps({"routed": routed, "sides": boards}, separators=(",", ":")).encode()
+        report["pcb_view_sha256"] = sha256(view).hexdigest()
+        (out/"pcb-view.json").write_bytes(view)
     (out/"report.json").write_text(json.dumps(report, indent=2)+"\n")
     print(json.dumps(report,indent=2))
 

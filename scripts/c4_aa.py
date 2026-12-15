@@ -23,9 +23,14 @@ def supports(design, e, floor, trial, low, high):
     base = floor+gap
     axis = base+diameter/2
     above_lid = 3*t+gap
+    # Keep at least one lid thickness behind each wall within this bay.
+    inside_upper = e["battery_hatch_mm"][0] - 2*(panel+t)
+    if c["inside_mm"] > inside_upper:
+        raise ValueError("AA end walls leave too little space behind contacts")
+    if c["max_width_mm"] >= 2*slot:
+        raise ValueError("AA clip lacks clearance across the rear guide")
     if not (1.52 <= panel <= 1.78 and length/2 < hw < a and diameter/2 < hh
-            and a+panel+t <= end and c["max_width_mm"] < 2*slot <= diameter-2*t
-            and min(-low, high) > hh and floor == t):
+            and 2*slot <= diameter-2*t and min(-low, high) > hh and floor == t):
         raise ValueError("invalid integrated AA seat")
 
     # The opening stays rectangular down to the underside. Above the
@@ -66,6 +71,7 @@ def supports(design, e, floor, trial, low, high):
         "pcb_notch_mm": aa_pcb_notch(e, trial, panel),
         "terminal_fold_top_z_mm": folds,
         "terminal_inside_mm": 2*a, "terminal_panel_mm": panel,
+        "terminal_inside_upper_mm": round(inside_upper, 6),
         "terminal_rear_channel_mm": [2*slot, round(end-a-panel, 6)],
         "terminal_seat_z_mm": heights, "terminal_contact_offset_z_mm": offsets,
         "terminal_bridge_z_mm": round(bridge, 6),

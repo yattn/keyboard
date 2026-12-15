@@ -1,0 +1,452 @@
+C4 probe only. Modified against the commits in west.yml; apply from west's workspace root.
+ZMK: Copyright (c) 2020 The ZMK Contributors (MIT)
+Non-LiPo: Copyright (c) 2025 sekigon-gonnoc (MIT)
+PAW3222: Copyright 2024 Google LLC, modifications 2025 sekigon-gonnoc (Apache-2.0).
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Original source code: https://github.com/zephyrproject-rtos/zephyr/blob/19c6240b6865bcb28e1d786d4dcadfb3a02067a0/drivers/input/input_paw32xx.c
+
+Licensed under the Apache License, Version 2.0 (the “License”);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an “AS IS” BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+--- a/zmk-feature-non-lipo-battery-management/Kconfig
++++ b/zmk-feature-non-lipo-battery-management/Kconfig
+@@ -4,8 +4,11 @@
+ config ZMK_NON_LIPO_BATTERY_MANAGEMENT
+     bool "Non-LiPo battery monitoring and management"
+     depends on DT_HAS_ZMK_NON_LIPO_BATTERY_ENABLED
+-    select ZMK_SLEEP
+-    select ADC
++    # Keep the undervoltage cutoff without enabling idle SYSTEM OFF.
++    select POWEROFF
++    select PM_DEVICE
++    select ZMK_PM_DEVICE_SUSPEND_RESUME
++    select ADC
+     select ADC_NRFX_SAADC
+     select SENSOR
+     help
+--- a/zmk-feature-non-lipo-battery-management/src/non_lipo_battery_management.c
++++ b/zmk-feature-non-lipo-battery-management/src/non_lipo_battery_management.c
+@@ -19,6 +19,7 @@
+
+ #include <zmk/pm.h>
+ #include <zmk/usb.h>
++#include <hal/nrf_power.h>
+
+ #ifdef CONFIG_ADC_NRFX_SAADC
+ #include <zephyr/dt-bindings/adc/nrf-adc.h>
+@@ -129,14 +130,17 @@
+     // Check if voltage is below the low threshold
+     if (millivolts <= CONFIG_ZMK_NON_LIPO_LOW_MV) {
+         // Only shut down if USB power is not connected
+-        if (!zmk_usb_is_powered()) {
++        if (!nrf_power_usbregstatus_vbusdet_get(NRF_POWER)) {
+             LOG_WRN("Battery voltage (%dmv) below critical threshold (%dmv) and USB not connected, shutting down",
+                     millivolts, CONFIG_ZMK_NON_LIPO_LOW_MV);
+
+             // Wait for logs to flush
+             k_sleep(K_MSEC(100));
+
+-            // Power off system
++            // VBUS is valid before enumeration, including on the non-HID peripheral.
++            if (nrf_power_usbregstatus_vbusdet_get(NRF_POWER)) {
++                return;
++            }
+             zmk_pm_suspend_devices();
+             sys_poweroff();
+         } else {
+@@ -183,9 +187,9 @@
+         adc_raw_to_millivolts(adc_ref_internal(drv_data->adc), drv_data->acc.gain, as->resolution,
+                               &val);
+
+-        uint16_t millivolts = val;
++        uint16_t millivolts = MAX(val, 0);
+         LOG_DBG("ADC raw %d ~ %d mV", drv_data->adc_raw, millivolts);
+-
++
+         drv_data->millivolts = millivolts;
+         drv_data->state_of_charge = non_lipo_mv_to_pct(millivolts);
+
+--- a/zmk-driver-paw3222/src/paw3222.c
++++ b/zmk-driver-paw3222/src/paw3222.c
+@@ -84,6 +84,8 @@
+ struct paw32xx_data {
+     const struct device *dev;
+     struct k_work motion_work;
++    uint8_t failures;
++    bool suspended;
+     struct gpio_callback motion_cb;
+     struct k_timer motion_timer; // Add timer for delayed motion checking
+ #if defined(CONFIG_SOC_SERIES_NRF52X)
+@@ -250,7 +252,7 @@
+
+     if (cs == NULL || cs->port == NULL || !device_is_ready(cs->port)) {
+         LOG_ERR("CS GPIO not defined or not ready");
+-        return ENODEV;
++        return -ENODEV;
+     }
+
+     ret = gpio_pin_set_dt(cs, force_low ? 1 : 0);
+@@ -423,24 +425,28 @@
+     int16_t x, y;
+     int ret;
+
++    if (data->suspended) {
++        return;
++    }
++
+     ret = paw32xx_read_reg(dev, PAW32XX_MOTION, &val);
+     if (ret < 0) {
++        goto retry;
++    }
++
++    if (!(val & MOTION_STATUS_MOTION) && gpio_pin_get_dt(&cfg->irq_gpio) == 0) {
++        if (paw32xx_interrupt_enable(dev) < 0) {
++            goto retry;
++        }
++        data->failures = 0;
+         return;
+     }
+
+-    if ((val & MOTION_STATUS_MOTION) == 0x00) {
+-        // No motion detected, re-enable interrupts and wait for next interrupt
+-        paw32xx_interrupt_enable(dev);
+-
+-        if (gpio_pin_get_dt(&cfg->irq_gpio) == 0) {
+-            return;
+-        }
+-    }
+-
+     ret = paw32xx_read_xy(dev, &x, &y);
+     if (ret < 0) {
+-        return;
+-    }
++        goto retry;
++    }
++    data->failures = 0;
+
+     LOG_DBG("x=%4d y=%4d", x, y);
+
+@@ -449,6 +455,20 @@
+
+     // Schedule next check after 15ms without using interrupts
+     k_timer_start(&data->motion_timer, K_MSEC(15), K_NO_WAIT);
++    return;
++
++retry:
++    // A level-low IRQ on a failed bus can spin. Back off while asserted;
++    // once released, wait for the next IRQ rather than polling a dead sensor.
++    if (data->failures >= 6 && gpio_pin_get_dt(&cfg->irq_gpio) == 0 &&
++        paw32xx_interrupt_enable(dev) == 0) {
++        data->failures = 0;
++        return;
++    }
++    k_timer_start(&data->motion_timer, K_MSEC(15U << data->failures), K_NO_WAIT);
++    if (data->failures < 6) {
++        data->failures++;
++    }
+ }
+
+ static void paw32xx_motion_handler(const struct device *gpio_dev, struct gpio_callback *cb,
+@@ -555,9 +575,16 @@
+                 return ret;
+             }
+
++#if defined(CONFIG_SOC_SERIES_NRF52X)
++            struct paw32xx_data *data = dev->data;
++            if (data->spim_miso_psel_saved) {
++                nrf_gpio_cfg_default(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel));
++            }
++#endif
+             gpio_pin_set_dt(&cfg->power_gpio, 0);
+             k_sleep(K_MSEC(50)); // Wait before retrying
+             gpio_pin_set_dt(&cfg->power_gpio, 1);
++            paw32xx_sdio_disconnect(dev->data);
+
+             ret = paw32xx_force_cs(dev, false);
+             if (ret < 0) {
+@@ -608,9 +635,6 @@
+     data->spim = paw32xx_nrf52_spim_from_bus(dev);
+ #endif
+
+-    paw32xx_sdio_init(data);
+-    paw32xx_sdio_disconnect(data);
+-
+     data->dev = dev;
+
+     k_work_init(&data->motion_work, paw32xx_motion_work_handler);
+@@ -619,7 +643,9 @@
+
+ #if DT_INST_NODE_HAS_PROP(0, power_gpios)
+     // Initialize power GPIO if defined
+-    if (gpio_is_ready_dt(&cfg->power_gpio)) {
++    if (!gpio_is_ready_dt(&cfg->power_gpio)) {
++        return -ENODEV;
++    } else {
+         ret = paw32xx_force_cs(dev, true);
+         if (ret != 0) {
+             return ret;
+@@ -655,6 +681,10 @@
+     }
+ #endif
+
++    // Do not pull SDIO up while the sensor rail is still off.
++    paw32xx_sdio_init(data);
++    paw32xx_sdio_disconnect(data);
++
+     if (!gpio_is_ready_dt(&cfg->irq_gpio)) {
+         LOG_ERR("%s is not ready", cfg->irq_gpio.port->name);
+         return -ENODEV;
+@@ -701,6 +731,7 @@
+     int ret;
+     uint8_t val;
+
++    struct paw32xx_data *data = dev->data;
+     switch (action) {
+     case PM_DEVICE_ACTION_SUSPEND:
+         // Disable IRQ interrupt
+@@ -710,6 +741,8 @@
+             return ret;
+         }
+
++        data->suspended = true;
++        k_timer_stop(&data->motion_timer);
+         // Disconnect IRQ GPIO
+         ret = gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_DISCONNECTED);
+         if (ret < 0) {
+@@ -727,7 +760,6 @@
+         // Power off the device
+         gpio_pin_configure_dt(&cfg->spi.config.cs.gpio, GPIO_INPUT | GPIO_PULL_DOWN);
+ #if defined(CONFIG_SOC_SERIES_NRF52X)
+-        struct paw32xx_data *data = dev->data;
+         nrf_gpio_cfg_input(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel), NRF_GPIO_PIN_PULLDOWN);
+         nrf_gpio_cfg_input(paw32xx_nrf52_psel_to_pin(data->spim_sclk_psel), NRF_GPIO_PIN_PULLDOWN);
+ #endif
+@@ -761,6 +793,8 @@
+             return ret;
+         }
+
++        data->suspended = false;
++        data->failures = 0;
+         // Re-enable IRQ interrupt
+         ret = paw32xx_interrupt_enable(dev);
+         if (ret < 0) {
+--- a/zmk/app/src/battery.c
++++ b/zmk/app/src/battery.c
+@@ -169,6 +169,8 @@
+             zmk_battery_start_reporting();
+             return 0;
+         case ZMK_ACTIVITY_IDLE:
++            // The periodic ADC sample also enforces the AA undervoltage cutoff.
++            return 0;
+         case ZMK_ACTIVITY_SLEEP:
+             k_timer_stop(&battery_timer);
+             return 0;
+--- a/zmk/app/src/endpoints.c
++++ b/zmk/app/src/endpoints.c
+@@ -334,6 +334,7 @@
+     zmk_hid_consumer_clear();
+ #if IS_ENABLED(CONFIG_ZMK_POINTING)
+     zmk_hid_mouse_clear();
++    zmk_endpoints_send_mouse_report();
+ #endif // IS_ENABLED(CONFIG_ZMK_POINTING)
+
+     zmk_endpoints_send_report(HID_USAGE_KEY);
+--- a/zmk/app/include/zmk/usb_hid.h
++++ b/zmk/app/include/zmk/usb_hid.h
+@@ -8,6 +8,7 @@
+
+ #include <stdint.h>
+
++void zmk_usb_hid_status_changed(void);
+ int zmk_usb_hid_send_keyboard_report(void);
+ int zmk_usb_hid_send_consumer_report(void);
+ #if IS_ENABLED(CONFIG_ZMK_POINTING)
+--- a/zmk/app/src/usb.c
++++ b/zmk/app/src/usb.c
+@@ -72,6 +72,10 @@
+     } else {
+         is_configured = false;
+     }
++#if IS_ENABLED(CONFIG_ZMK_USB)
++    // Reset/disconnect must flush pending input even when notifications coalesce.
++    zmk_usb_hid_status_changed();
++#endif
+     k_work_submit(&usb_status_notifier_work);
+ };
+
+--- a/zmk/app/src/usb_hid.c
++++ b/zmk/app/src/usb_hid.c
+@@ -13,6 +13,7 @@
+ #include <zmk/usb.h>
+ #include <zmk/hid.h>
+ #include <zmk/keymap.h>
++#include <zmk/matrix.h>
+
+ #if IS_ENABLED(CONFIG_ZMK_POINTING_SMOOTH_SCROLLING)
+ #include <zmk/pointing/resolution_multipliers.h>
+@@ -28,9 +29,94 @@
+
+ static const struct device *hid_dev;
+
+-static K_SEM_DEFINE(hid_sem, 1, 1);
+-
+-static void in_ready_cb(const struct device *dev) { k_sem_give(&hid_sem); }
++// C4 uses numbered reports, not the boot protocol. A full press/release
++// sweep must fit while the host is waking. Keep the DMA buffer immutable.
++BUILD_ASSERT(!IS_ENABLED(CONFIG_ZMK_USB_BOOT));
++BUILD_ASSERT(sizeof(struct zmk_hid_keyboard_report) <= CONFIG_HID_INTERRUPT_EP_MPS);
++BUILD_ASSERT(sizeof(struct zmk_hid_consumer_report) <= CONFIG_HID_INTERRUPT_EP_MPS);
++BUILD_ASSERT(sizeof(struct zmk_hid_mouse_report) <= CONFIG_HID_INTERRUPT_EP_MPS);
++struct hid_packet {
++    uint8_t bytes[CONFIG_HID_INTERRUPT_EP_MPS] __aligned(4);
++    uint8_t len;
++};
++K_MSGQ_DEFINE(c4_pending, sizeof(struct hid_packet), 2 * ZMK_KEYMAP_LEN, 1);
++static K_MUTEX_DEFINE(tx_lock);
++static void drain(struct k_work *work);
++static K_WORK_DELAYABLE_DEFINE(tx, drain);
++static bool wake_requested;
++static unsigned retry_ms = 1;
++
++static void in_ready_cb(const struct device *dev) { k_work_reschedule(&tx, K_NO_WAIT); }
++
++void zmk_usb_hid_status_changed(void) {
++    k_mutex_lock(&tx_lock, K_FOREVER);
++    if (!zmk_usb_is_hid_ready()) {
++        k_msgq_purge(&c4_pending);
++        retry_ms = 1;
++    }
++    if (zmk_usb_get_status() != USB_DC_SUSPEND) {
++        wake_requested = false;
++    }
++    k_mutex_unlock(&tx_lock);
++    k_work_reschedule(&tx, K_NO_WAIT);
++}
++
++// On overload or denied wake discard input, but never leave keys/buttons held.
++static void queue_releases(void) {
++    const struct hid_packet releases[] = {
++        {{ZMK_HID_REPORT_ID_KEYBOARD}, sizeof(struct zmk_hid_keyboard_report)},
++        {{ZMK_HID_REPORT_ID_CONSUMER}, sizeof(struct zmk_hid_consumer_report)},
++        {{ZMK_HID_REPORT_ID_MOUSE}, sizeof(struct zmk_hid_mouse_report)},
++    };
++    k_msgq_purge(&c4_pending);
++    for (size_t i = 0; i < ARRAY_SIZE(releases); ++i) {
++        k_msgq_put(&c4_pending, &releases[i], K_NO_WAIT);
++    }
++}
++
++static void drain(struct k_work *work) {
++    static struct hid_packet dma[2];
++    static unsigned next;
++
++    k_mutex_lock(&tx_lock, K_FOREVER);
++    if (!zmk_usb_is_hid_ready() || !k_msgq_num_used_get(&c4_pending)) {
++        goto out;
++    }
++    if (zmk_usb_get_status() == USB_DC_SUSPEND) {
++        if (!wake_requested) {
++            int err = usb_wakeup_request();
++            if (err == -EAGAIN) {
++                goto retry;
++            } else if (err) {
++                queue_releases();
++            } else {
++                wake_requested = true;
++            }
++        }
++        goto out;
++    }
++
++    // nrfx refuses a second write while DMA is busy. Only retire an accepted
++    // packet, never one identified by an old completion after a USB reset.
++    struct hid_packet *p = &dma[next];
++    k_msgq_peek(&c4_pending, p);
++    int err = hid_int_ep_write(hid_dev, p->bytes, p->len, NULL);
++    if (!err) {
++        struct hid_packet sent;
++        k_msgq_get(&c4_pending, &sent, K_NO_WAIT);
++        next ^= 1;
++        retry_ms = 1;
++        goto out;
++    }
++
++retry:
++    // No DMA was accepted (including nrfx -EIO). Keep releases in order,
++    // back off on a faulty bus, and let disconnect/reset invalidate the queue.
++    k_work_reschedule(&tx, K_MSEC(retry_ms));
++    retry_ms = MIN(retry_ms * 2, 1000U);
++out:
++    k_mutex_unlock(&tx_lock);
++}
+
+ #define HID_GET_REPORT_TYPE_MASK 0xff00
+ #define HID_GET_REPORT_ID_MASK 0x00ff
+@@ -185,24 +271,24 @@
+ };
+
+ static int zmk_usb_hid_send_report(const uint8_t *report, size_t len) {
+-    switch (zmk_usb_get_status()) {
+-    case USB_DC_SUSPEND:
+-        return usb_wakeup_request();
+-    case USB_DC_ERROR:
+-    case USB_DC_RESET:
+-    case USB_DC_DISCONNECTED:
+-    case USB_DC_UNKNOWN:
++    struct hid_packet packet = {.len = len};
++    if (len > sizeof(packet.bytes)) {
++        return -EMSGSIZE;
++    }
++    memcpy(packet.bytes, report, len);
++    k_mutex_lock(&tx_lock, K_FOREVER);
++    if (!zmk_usb_is_hid_ready()) {
++        k_mutex_unlock(&tx_lock);
+         return -ENODEV;
+-    default:
+-        k_sem_take(&hid_sem, K_MSEC(30));
+-        int err = hid_int_ep_write(hid_dev, report, len, NULL);
+-
+-        if (err) {
+-            k_sem_give(&hid_sem);
+-        }
+-
+-        return err;
+-    }
++    }
++    if (k_msgq_put(&c4_pending, &packet, K_NO_WAIT)) {
++        queue_releases();
++        k_msgq_put(&c4_pending, &packet, K_NO_WAIT);
++        LOG_WRN("USB input queue overflow");
++    }
++    k_mutex_unlock(&tx_lock);
++    k_work_reschedule(&tx, K_NO_WAIT);
++    return 0;
+ }
+
+ int zmk_usb_hid_send_keyboard_report(void) {

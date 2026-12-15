@@ -23,9 +23,13 @@ PARTS = {
     "ref-switches": ("#bcbfca", "#bcbfca"),
     "ref-caps": ("#f2f2f2", "#f2f2f2"),
     "ref-top-pins": ("#ffb15a", "#ffb15a"),
-    "ref-ball": ("#ff8b00", "#ff8b00"),
+    "ref-ball": (None, "#ff8b00"),
     "ref-power-switch": ("#ff6060", "#ff6060"),
-    "ref-fpc-entry": ("#00ed8a", "#00ed8a"),
+    "ref-fpc-entry": (None, "#00ed8a"),
+    "dpad-cap": ("#ff9a00", None),
+    "dpad-face": ("#ffbc55", None),
+    "dpad-pin": ("#e64e84", None),
+    "ref-membrane": ("#60bd90", None),
 }
 
 
@@ -77,13 +81,10 @@ def _stage(integration, output, pcb):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
         for key, colors in PARTS.items():
-            if side == "left" and key in ("ref-ball", "ref-fpc-entry"):
+            if colors[index] is None:
                 continue
             filename = f"c4-{side}-{key}.stl"
             meshes[side][key] = {"url": publish(filename), "color": colors[index]}
-    for key, color in (("dpad-cap", "#ff9a00"), ("dpad-face", "#ffbc55"), ("ref-membrane", "#60bd90")):
-        filename = f"c4-left-{key}.stl"
-        meshes["left"][key] = {"url": publish(filename), "color": color}
     downloads = {
         "登録組立STEP": publish("c4-clearance-assembly.step"),
         "登録設計JSON": design,

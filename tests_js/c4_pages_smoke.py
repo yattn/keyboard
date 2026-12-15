@@ -42,7 +42,11 @@ check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case
   check(drawCount("[data-pcb-outline]")===2&&drills>260&&drawCount("[data-pcb-hole]")===drills,"KiCad boards and drills");
   check(copper("front")===2&&copper("back")===2&&drawCount('[data-pcb-part="U1"]')===2,"both faces and actual BMP placements");
   check(drawing.querySelector('[data-pcb-part="J201"]')&&$("status").textContent.includes("通電不可"),"right FPC and non-production status");
-  check($("pcb-checks").textContent.includes("BT1")&&$("pcb-checks").textContent.includes("SW23"),"do not count unplaced as wired");
+  check($("pcb-checks").textContent.includes("BT1"),"battery contacts are not yet placed");
+  for(const i of [23,24,25,26]){
+   check(drawCount('[data-pcb-part="D'+i+'"][data-pcb-face="back"]')===1,"D-pad diode on back");
+   check(!drawCount('[data-pcb-part="SW'+i+'"]')&&$("pcb-checks").textContent.includes("SW"+i),"do not show trial contacts as wired");
+  }
   check(Boolean(drawCount('[data-pcb-kind="traces"]'))===boot.pcb.routed,"only routed board has copper traces");
   check($("pcb-checks").textContent.includes(boot.pcb.routed?"DRC 0件":"DRC未実施"),"real routed versus placement-only verification");
   document.querySelector('[data-pcb-layer="back"]').click();
@@ -182,9 +186,9 @@ check(!document.querySelector('[data-layer="plate"]') &&
       document.querySelector('[data-layer="upper"]') &&
       !document.querySelector('[data-layer="cup"]'), "no detachable bowl layer");
 const registeredSTL = Object.values(boot.cad_meshes).flatMap(half=>Object.values(half).map(part=>new URL(part.url, location.href).href));
-check([...$("studio-downloads").querySelectorAll("a")].every(a=>!a.href.endsWith(".stl") || registeredSTL.includes(a.href)),
-      "STL downloads belong to the displayed assembly");
-check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");
+const downloads = [...$("studio-downloads").querySelectorAll("a")].map(a=>a.href).filter(url=>url.endsWith(".stl"));
+check(!$("studio-layers").hidden && JSON.stringify(downloads.sort())===JSON.stringify(registeredSTL.sort()),
+      "one download per registered CAD mesh");
 check([...$("studio-downloads").querySelectorAll("a")].every(a=>a.href.includes("/cad-models/__GENERATION__/")),"all CAD downloads versioned");
 const stage3D=$("studio-stage");
 stage3D.style.width="296px";
@@ -356,10 +360,9 @@ check(!electronics.left_controller&&!$("studio-download-panel").hidden&&studio.e
 studio.select("2d");
 $("electronics-visible").click();
 {
-check(!$("left-bmp-preview") && !("left_bmp_preview" in boot) && !$("assembly-note").hidden, "integrated design replaces the old preset");
 const fixtureLinks = Array.from($("assembly-note").querySelectorAll("a"), a => a.href);
-check(["dpad-trial.md", "aa-hatch-trial.md", "aa-contact-trial.md"].every(name =>
-  fixtureLinks.some(url => url.endsWith("/docs/"+name))) && $("save-previous").hidden, "standalone tests, fresh browser");
+check(!$("assembly-note").hidden && [81,110,52].every(number =>
+  fixtureLinks.some(url => url.endsWith("/issues/"+number))) && $("save-previous").hidden, "prototype guidance, fresh browser");
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const aa = __AA__, opening = aa.opening_mm;
 check(aa.slide_mm > 0 && $("assembly-note").textContent.includes("短スライド式"), "integrated sliding hatch");
@@ -386,12 +389,14 @@ for (let i=0; i<100 && $("studio-canvas").hidden; i++)
   await new Promise(resolve=>setTimeout(resolve,50));
 check(!$("studio-canvas").hidden, "candidate CAD loads");
 const loaded = name => studio.viewer.assembly.children.some(g=>g.children.some(m=>m.userData.cad===name));
-check(loaded("dpad-cap"), "actual D-pad cap mesh");
-check(loaded("dpad-face"), "actual D-pad face mesh");
+check(loaded("dpad-cap") && loaded("dpad-face") && loaded("dpad-pin"), "assembled D-pad including T pin");
+check(!boot.cad_meshes.right["dpad-pin"], "retainer only on left");
+document.querySelector('[data-layer="dpad-pin"]').click();
+check(!loaded("dpad-pin") && loaded("dpad-cap"), "independent T pin inspection");
+document.querySelector('[data-layer="dpad-pin"]').click();
 const capMesh=studio.viewer.assembly.children.flatMap(g=>g.children).find(m=>m.userData.cad==="dpad-cap");
 const size=new Shape3D.Box3().setFromObject(capMesh,true).getSize(new Shape3D.Vector3());
 check(Math.abs(size.x-boot.dpad.cap_diameter_mm)<.1, "2D/3D diameter equals actual CAD");
-check(!document.querySelector('[data-layer="dpad-actuator"]'), "obsolete separate D-pad actuator removed");
 check($("studio-metrics").textContent.includes("接点未検証"), "unpowered candidate notice");
 const draft=snapshot();
 draft.candidate.parts.find(p=>p.id==="L_DPAD").x += .1;

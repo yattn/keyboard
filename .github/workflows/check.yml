@@ -64,17 +64,17 @@ jobs:
           test -s generated/orbit-support/orbit40-integrated.stl
           test -s generated/orbit-support/orbit40-integrated.step
           sh scripts/run-container.sh python -m scripts.aa_contact_trial
+          sh scripts/run-container.sh python -m scripts.c4_hardseat_trial
           sh scripts/run-container.sh python -m scripts.dpad_common
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
           root = Path("generated/cad")
-          common, = root.glob("dpad-common-*")
-          label = common.name.removeprefix("dpad-common-")
           for stem in (
-              "aa-contact-trial/aa-contact-frame", "aa-contact-trial/aa-contact-dummy",
-              f"dpad-common-{label}/dpad-common-upper", f"dpad-common-{label}/dpad-common-cap-lift-{label}mm",
-              f"dpad-common-{label}/dpad-face", f"dpad-common-{label}/dpad-base",
+              "aa-contact-trial/aa-contact-dummy",
+              "hard-seat-trial/c4-rigid-seat-upper-roof-down", "hard-seat-trial/c4-rigid-seat-bottom",
+              "dpad-plate-key/dpad-plate-upper", "dpad-plate-key/dpad-plate-cap",
+              "dpad-plate-key/dpad-plate-pin", "dpad-plate-key/dpad-face", "dpad-plate-key/dpad-base",
           ):
               check(root/f"{stem}.stl")
               assert (root/f"{stem}.step").stat().st_size
@@ -87,7 +87,7 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,ref-membrane}; do
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,dpad-pin,ref-membrane}; do
             test -s "generated/c4-dpad/$part.stl"
             test -s "generated/c4-dpad/$part.step"
           done
@@ -122,11 +122,11 @@ jobs:
         env:
           CAD_SHAPE: ${{ inputs.shape }}
         run: |
-          sh scripts/kicad-probe.sh
           sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/c4-dpad/keyboard-shape.json
-          sh scripts/kicad-probe.sh scripts.pcb_draft
+          sh scripts/kicad-probe.sh
           if [ -z "$CAD_SHAPE" ]; then
             for side in left right; do test -s "generated/pcb-draft/matrix-$side.drc.json"; done
+            sh scripts/kicad-probe.sh --dpad-trial
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -160,7 +160,7 @@ jobs:
           test -s generated/edited-c4/c4-clearance-assembly.step
           python3 tests_cad/check_c4_stls.py generated/edited-c4
           sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/edited-c4/keyboard-shape.json --output generated/edited-plan
-          sh scripts/kicad-probe.sh scripts.pcb_draft --integration generated/edited-c4 --plan generated/edited-plan --output generated/edited-pcb
+          sh scripts/kicad-probe.sh --integration generated/edited-c4 --plan generated/edited-plan --output generated/edited-pcb
           sh scripts/run-container.sh python -m scripts.pages --integration generated/edited-c4 --pcb generated/edited-pcb --output generated/edited-pages
           python3 tests_js/c4_pages_smoke.py generated/edited-pages generated/edited-c4 generated/pages
       - name: Upload C4 integration files
@@ -200,7 +200,9 @@ jobs:
         uses: actions/deploy-pages@v4
 
   zmk-probe:
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'pcb/')
+    if: >-
+      github.event_name == 'pull_request' &&
+      (startsWith(github.head_ref, 'pcb/') || startsWith(github.head_ref, 'firmware/') || startsWith(github.head_ref, 'mech/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -219,16 +221,22 @@ jobs:
           podman run --rm -v "$PWD/generated/zmk-probe:/workspace:Z" -w /workspace "$image" sh -eu -c '
             west init -l config
             west update --fetch-opt=--filter=tree:0
+            # Upstream Kconfig has trailing blanks; the patch stores clean context.
+            git apply --whitespace=fix config/c4-probe.patch
             west zephyr-export
             west list -f "{name} {revision}"
             west forall -c "git rev-parse HEAD"
             for side in left right; do
               west build -s zmk/app -d "build-$side" -b bmp_boost -- -DSHIELD="c4_probe_$side" -DZMK_CONFIG=/workspace/config
               test -s "build-$side/zephyr/zmk.elf"
-              for feature in ZMK_SPLIT_BLE BT_SETTINGS USB_DEVICE_STACK ZMK_NON_LIPO_BATTERY_MANAGEMENT ZMK_BATTERY_REPORTING; do
+              grep -Fx "CONFIG_ZMK_NON_LIPO_ADV_SLEEP_TIMEOUT=0" "build-$side/zephyr/.config"
+              grep -Fx "# CONFIG_ZMK_SLEEP is not set" "build-$side/zephyr/.config"
+              grep -Fx "CONFIG_ZMK_NON_LIPO_LOW_MV=1050" "build-$side/zephyr/.config"
+              for feature in ZMK_SPLIT_BLE BT_SETTINGS USB_DEVICE_STACK ZMK_NON_LIPO_BATTERY_MANAGEMENT ZMK_BATTERY_REPORTING PM_DEVICE POWEROFF ZMK_PM_DEVICE_SUSPEND_RESUME; do
                 grep -Fx "CONFIG_$feature=y" "build-$side/zephyr/.config"
               done
             done
+            grep -Fx "CONFIG_USB_DEVICE_REMOTE_WAKEUP=y" build-right/zephyr/.config
             # HW-008/009: the left side senses USB power but is not a USB HID.
             for feature in ZMK_SPLIT_ROLE_CENTRAL ZMK_USB PAW3222 ZMK_POINTING ZMK_INPUT_LISTENER ZMK_BEHAVIOR_MOUSE_KEY_PRESS ZMK_BEHAVIOR_INPUT_TWO_AXIS; do
               grep -Fx "CONFIG_$feature=y" build-right/zephyr/.config

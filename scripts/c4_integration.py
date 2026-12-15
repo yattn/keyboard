@@ -372,7 +372,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                              "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
                              "printability and physical tests",
                              "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"]}
-    aa = aa_models(design, integrated=True)
+    aa = aa_models(design)
     headroom = {k: round(deck_z-z, 6) for k, z in aa[1]["terminal_fold_top_z_mm"].items()}
     if min(headroom.values()) <= 1e-6:
         raise ValueError("no headroom for AA terminal fold below deck")

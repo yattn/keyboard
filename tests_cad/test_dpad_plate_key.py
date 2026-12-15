@@ -3,32 +3,44 @@ from math import cos, radians, sin, sqrt
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from build123d import Pos, Rot
+from build123d import Box, Pos, Rot
 
-from scripts import dpad_clearance, dpad_common, dpad_plate_key
+from scripts import dpad_common
 from scripts.enclosure import cylinder
-from scripts.layout import ROOT
-from scripts.plate import save, volume_intersection
+from scripts.layout import ROOT, read_yaml
+from scripts.plate import save, settings, volume_intersection
 from tests_cad.check_c4_stls import check
 
 
 class PlateKeyTrialTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.d, cls.parts, cls.feet, cls.tip, cls.pivot = dpad_plate_key.geometry(ROOT/"design")
+        design = ROOT/"design"
+        cls.d = read_yaml(design/"dpad-test.yaml")
+        deck = read_yaml(design/"electronics.yaml")["c4_placement"]["pcb_top_below_plate_mm"]
+        cls.parts, cls.feet, cls.tip, cls.pivot = dpad_common.geometry(
+            cls.d, settings(design), deck, cls.d["common_foot_extension_mm"])
         cls.cap, cls.upper, cls.pin = (cls.parts[k] for k in ("cap", "upper", "pin"))
 
-    def test_print_and_shared_pin(self):
+    def test_print_and_straight_socket(self):
         with TemporaryDirectory() as tmp:
-            for name in ("cap", "upper"):
+            for name in ("cap", "upper", "pin"):
                 shape = dpad_common.print_pose(name, self.parts[name])
                 self.assertAlmostEqual(shape.bounding_box().min.Z, 0)
                 save(shape, Path(tmp)/name)
                 check(Path(tmp)/(name+".stl"))
-        coupon = dpad_clearance.models(ROOT/"design")["pin"]
-        seated = Pos(0, -1, 0)*Rot(X=-90)*coupon
-        self.assertAlmostEqual(volume_intersection(seated, self.pin), self.pin.volume)
-        self.assertAlmostEqual(seated.volume, self.pin.volume)
+        # The offset through-hole and 2 mm stem are straight 3.2 mm squares.
+        d = self.d
+        self.assertEqual((d["peg_width_mm"], d["socket_width_mm"], d["face_pin_length_mm"]),
+                         (3.2, 3.2, 2.0))
+        offset = (d["peg_width_mm"]-d["key_head_thickness_mm"])/2
+        shoulder = d["key_shoulder_z_mm"]
+        stem = Pos(0, offset, shoulder+1)*Box(3.2, 3.2, 2)
+        self.assertAlmostEqual(volume_intersection(stem, self.pin), stem.volume)
+        depth = self.cap.bounding_box().max.Z-shoulder
+        for size in (3.2, 3.3):
+            hole = Pos(0, offset, shoulder+depth/2)*Box(size, size, depth)
+            self.assertAlmostEqual(volume_intersection(hole, self.cap), (size**2-3.2**2)*depth)
         self.assertAlmostEqual(self.tip, 3.8)
         self.assertAlmostEqual(self.pivot, 7.8)
         for x, y in self.feet:
@@ -59,7 +71,7 @@ class PlateKeyTrialTests(unittest.TestCase):
     def test_orientation_about_square_stem(self):
         # Rotating the stem in its own socket is not rotation about the disk.
         # All four orientations seat, but only the centred bar can rock freely.
-        axis = Pos(Y=(self.d["peg_width_mm"]-dpad_clearance.HEAD_THICKNESS)/2)
+        axis = Pos(Y=(self.d["peg_width_mm"]-self.d["key_head_thickness_mm"])/2)
         pivot = Pos(Z=self.pivot)
         for angle in range(0, 360, 90):
             key = axis*Rot(Z=angle)*axis.inverse()*self.pin
@@ -71,13 +83,7 @@ class PlateKeyTrialTests(unittest.TestCase):
                 collisions.append(volume_intersection(pivot*tilt*pivot.inverse()*key, self.upper))
             self.assertEqual(max(collisions) > 1e-6, angle != 0, angle)
 
-    def test_rocking(self):
-        report = dpad_common.check_motion(self.d, self.parts, self.feet, self.tip, self.pivot,
-                                         (self.upper, self.parts["base"]))
-        self.assertGreater(report["min_selected_drop_mm"], .5)
-        self.assertGreater(report["min_selected_edge_drop_mm"], report["max_adjacent_edge_drop_mm"])
-        self.assertLess(report["max_idle_drop_mm"], 0)
-        # Check the key separately: a compound boolean may mask individual collisions.
+    def test_tilted_head_is_captured(self):
         d, pivot = self.d, self.pivot
         off, yaw, tilt = d["trial_offset_mm"], d["trial_yaw_deg"], d["trial_tilt_deg"]
         rise = pivot-self.upper.bounding_box().max.Z
