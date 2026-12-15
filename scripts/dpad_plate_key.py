@@ -1,4 +1,4 @@
-"""Unpowered #110 assembly trial. Reuse the desk coupon's key and the common stand and face."""
+"""Unpowered #110 assembly trial. Straight square press fit, with the original T head and common stand and face."""
 import argparse
 from math import cos, hypot, radians, sin, sqrt
 from pathlib import Path
@@ -39,10 +39,10 @@ def geometry(design):
     cap += (Pos(0, 0, pivot)*Sphere(radius, arc_size1=-90, arc_size2=0, align=None)
             & cylinder(radius+.1, stop, pivot+.1))
     top = cap.bounding_box().max.Z
-    cap -= Pos(0, 0, top)*Rot(X=180)*dpad_clearance.keyway(0, 0, top-stop)
+    cap -= Pos(0, 0, top)*Rot(X=180)*dpad_clearance.keyway(d, 0, 0, top-stop)
 
-    key = dpad_clearance.plate_key()
-    key = Pos(0, -key.bounding_box().size.Z/2, 0)*Rot(X=-90)*key
+    key = dpad_clearance.plate_key(d)
+    key = Pos(0, -dpad_clearance.HEAD_THICKNESS/2, 0)*Rot(X=-90)*key
     parts.update(upper=upper, cap=cap, pin=key)
     for part in (upper, cap, key):
         check_solid(part, None, s)
@@ -60,6 +60,8 @@ def main():
     with fresh_output(args.output) as out:
         for name in ("cap", "upper"):
             save(dpad_common.print_pose(name, parts[name]), out/f"dpad-plate-{name}")
+        pin = Rot(X=90)*Pos(0, dpad_clearance.HEAD_THICKNESS/2, 0)*parts["pin"]
+        save(pin, out/"dpad-plate-pin")
 
 
 if __name__ == "__main__":

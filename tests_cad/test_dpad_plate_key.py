@@ -18,7 +18,7 @@ class PlateKeyTrialTests(unittest.TestCase):
         cls.d, cls.parts, cls.feet, cls.tip, cls.pivot = dpad_plate_key.geometry(ROOT/"design")
         cls.cap, cls.upper, cls.pin = (cls.parts[k] for k in ("cap", "upper", "pin"))
 
-    def test_print_and_reuse(self):
+    def test_print_and_shared_pin(self):
         with TemporaryDirectory() as tmp:
             for name in ("cap", "upper"):
                 shape = dpad_common.print_pose(name, self.parts[name])
@@ -71,7 +71,7 @@ class PlateKeyTrialTests(unittest.TestCase):
             for side in (-1, 1):
                 pos = Pos(off*cos(radians(az)), off*sin(radians(az)), pivot+lift)
                 move = pos*Rot(Z=az)*Rot(Y=tilt)*Rot(Z=side*yaw-az)*Pos(0, 0, -pivot)
-                key = move*Pos(0, side*.2, 0)*self.pin
+                key = move*self.pin
                 self.assertAlmostEqual(volume_intersection(key, self.upper), 0)
                 self.assertGreater(key.bounding_box().min.Z, 1.2)
                 self.assertGreater(volume_intersection(Pos(0, 0, 1)*key, self.upper), 1e-6)

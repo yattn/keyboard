@@ -22,7 +22,7 @@ class DpadClearanceTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             for name, p in self.parts.items():
                 self.assertAlmostEqual(p.bounding_box().min.Z, 0)
-                self.assertAlmostEqual(p.bounding_box().max.Z, 4.4 if name == "gauge" else 2)
+                self.assertAlmostEqual(p.bounding_box().max.Z, 4.4 if name == "gauge" else self.d["peg_width_mm"])
                 save(p, Path(tmp)/name)
                 check(Path(tmp)/(name+".stl"))
 
@@ -42,10 +42,21 @@ class DpadClearanceTests(unittest.TestCase):
 
     def test_plate_key(self):
         gauge = self.parts["gauge"]
-        # Use the wide entrance on the last printed layer. The head stays out.
+        # The socket has the same cross section from entrance to full seating.
+        d = self.d
+        hole = dpad_clearance.keyway(d, 0, 0, 4.4)
+        width = d["socket_width_mm"]
+        self.assertEqual(width, 3.2)
+        box = hole.bounding_box()
+        self.assertAlmostEqual(box.size.X, width)
+        self.assertAlmostEqual(box.size.Y, width)
+        self.assertAlmostEqual(hole.volume, width**2*box.size.Z)
         pin = Pos(-21, 4.8, 8.8)*Rot(X=90)*self.parts["pin"]
+        peg = d["peg_width_mm"]
+        depth = d["face_pin_length_mm"]
+        stem = Pos(-21, 3.8-(peg-dpad_clearance.HEAD_THICKNESS)/2, 4.4-depth/2)*Box(peg, peg, depth)
+        self.assertAlmostEqual(volume_intersection(stem, pin), stem.volume)
         for lift in (0, .2, .6, 1, 1.6, 2, 2.2):
-            for y in (-.2, 0, .2):
-                self.assertAlmostEqual(volume_intersection(gauge, Pos(0, y, lift)*pin), 0)
-        for x, y, z in ((0, 0, -.1), (.05, 0, 0), (0, .25, 0)):
+            self.assertAlmostEqual(volume_intersection(gauge, Pos(0, 0, lift)*pin), 0)
+        for x, y, z in ((0, 0, -.1), (.05, 0, 0), (0, .05, 0)):
             self.assertGreater(volume_intersection(gauge, Pos(x, y, z)*pin), 0)

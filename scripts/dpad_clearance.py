@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from build123d import Face, Wire, extrude
+from build123d import Box, Face, Pos, Wire, extrude
 
 from scripts.cad_output import fresh_output
 from scripts.layout import ROOT, read_yaml
@@ -16,23 +16,22 @@ def outline(points, thickness):
 
 # Accepted plate-key coupon. Z=0 is the PCB contact plane in the fixture.
 STOP = 4.4
-HALF_WIDTH = 1.60
+HEAD_THICKNESS = 2.0
 
 
-def keyway(x, y, depth):
-    """Open socket in print coordinates, lead-in on the last layer."""
-    mouth, flank = 1.825, 1.2
-    side = [(HALF_WIDTH, -1), (HALF_WIDTH, depth-.34), (mouth, depth), (mouth, depth+1)]
-    hole = Face(Wire.make_polygon([(x+u, y-flank, v) for u, v in
-                                   side+[(-a, b) for a, b in reversed(side)]], close=True))
-    return extrude(hole, amount=2*flank, dir=(0, 1, 0))
+def keyway(d, x, y, depth):
+    """The face key's straight square fit, with both parts printed flat."""
+    width = d["socket_width_mm"]
+    offset = (d["peg_width_mm"]-HEAD_THICKNESS)/2
+    return Pos(x, y-offset, depth/2)*Box(width, width, depth+2)
 
 
-def plate_key():
-    """Print flat: each layer runs from the head into the full-width stem."""
-    side = [(4.60, 2.), (4.60, 3.05), (2.50, 3.15), (2.32, 3.33),
-            (2.32, STOP), (HALF_WIDTH, STOP), (HALF_WIDTH, STOP+1.65), (1.10, STOP+2.15)]
-    return outline([(a, -b) for a, b in side+[(-x, z) for x, z in reversed(side)]], 2.0)
+def plate_key(d):
+    """Keep the T head and shoulder; use the proven square face peg."""
+    side = [(4.60, 2.), (4.60, 3.05), (2.50, 3.15), (2.32, 3.33), (2.32, STOP)]
+    head = outline([(a, -b) for a, b in side+[(-x, z) for x, z in reversed(side)]], HEAD_THICKNESS)
+    width, length = d["peg_width_mm"], d["face_pin_length_mm"]
+    return head + Pos(0, -STOP-length/2, width/2)*Box(width, length, width)
 
 
 def models(design):
@@ -47,8 +46,8 @@ def models(design):
              (outer, 0), (inner, 0), (inner, rail), (half, rail), (half, gap)]
     gauge = outline(right + [(-x, y) for x, y in reversed(right[1:])], depth)
 
-    gauge -= keyway(-(outer+inner)/2, 3.8, depth)
-    parts = {"gauge": gauge, "pin": plate_key()}
+    gauge -= keyway(d, -(outer+inner)/2, 3.8, depth)
+    parts = {"gauge": gauge, "pin": plate_key(d)}
     for p in parts.values():
         check_solid(p, None, s)
     return parts
