@@ -24,7 +24,7 @@ def supports(design, e, floor, trial, low, high):
     axis = base+diameter/2
     above_lid = 3*t+gap
     if not (1.52 <= panel <= 1.78 and length/2 < hw < a and diameter/2 < hh
-            and a+panel+t <= end and c["max_width_mm"] < 2*slot <= 2*(hh-t)
+            and a+panel+t <= end and c["max_width_mm"] < 2*slot <= diameter-2*t
             and min(-low, high) > hh and floor == t):
         raise ValueError("invalid integrated AA seat")
 
@@ -45,14 +45,17 @@ def supports(design, e, floor, trial, low, high):
         if top-bridge < c[kind+"_drop_mm"]:
             raise ValueError("too little AA panel below its seating edge")
         for side, edge in ((-1, -low), (1, high)):
+            # The tilted bottom travels toward local +Y on both halves.
+            # Stop that guide at the cell radius to clear the PCB notch.
+            guide = diameter/2 if side > 0 else hh
             leg = [(edge, floor), (edge+t, floor), (edge+t, above_lid),
-                   (hh, above_lid+edge+t-hh), (hh, top),
+                   (guide, above_lid+edge+t-guide), (guide, top),
                    (slot, top), (slot, above_lid+edge-slot), (edge, above_lid)]
             legs.append(strip(*sorted((sign*a, sign*(a+panel))), [(side*y,z) for y,z in leg]))
             # Keep the rear guides above both sliding dovetails.
             rear = [(a+panel, bridge), (end, bridge+end-a-panel),
                     (end, top), (a+panel, top)]
-            legs.append(Rot(Z=90)*strip(*sorted((side*slot, side*hh)),
+            legs.append(Rot(Z=90)*strip(*sorted((side*slot, side*guide)),
                           [(-sign*x,z) for x,z in rear]))
             # Short anti-roll ribs use the existing flared hatch rails as feet.
             legs.append(block(*sorted((sign*length/4, sign*(length/4+2*t))),

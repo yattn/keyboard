@@ -56,6 +56,21 @@ class PlateKeyTrialTests(unittest.TestCase):
         self.assertAlmostEqual(volume_intersection(slip*self.cap, self.upper), 0)
         self.assertGreater(volume_intersection(slip*self.pin, self.upper), 1e-6)
 
+    def test_orientation_about_square_stem(self):
+        # Rotating the stem in its own socket is not rotation about the disk.
+        # All four orientations seat, but only the centred bar can rock freely.
+        axis = Pos(Y=(self.d["peg_width_mm"]-dpad_clearance.HEAD_THICKNESS)/2)
+        pivot = Pos(Z=self.pivot)
+        for angle in range(0, 360, 90):
+            key = axis*Rot(Z=angle)*axis.inverse()*self.pin
+            for obstacle in (self.cap, self.upper):
+                self.assertAlmostEqual(volume_intersection(key, obstacle), 0)
+            collisions = []
+            for az in range(0, 360, 45):
+                tilt = Rot(Z=az)*Rot(Y=self.d["trial_tilt_deg"])*Rot(Z=-az)
+                collisions.append(volume_intersection(pivot*tilt*pivot.inverse()*key, self.upper))
+            self.assertEqual(max(collisions) > 1e-6, angle != 0, angle)
+
     def test_rocking(self):
         report = dpad_common.check_motion(self.d, self.parts, self.feet, self.tip, self.pivot,
                                          (self.upper, self.parts["base"]))

@@ -5,8 +5,11 @@ from build123d import Cylinder, Plane, Pos, Rot
 
 from scripts.aa_hatch import models
 from scripts.c4_aa import install, placed
+from scripts.c4_hardseat_trial import XY_SAMPLE, poses
 from scripts.c4_latch import block, removal_poses
-from scripts.candidate import default_shape
+from scripts.candidate import (default_shape, electronics_placement, manual_outlines,
+                               shape_dimensions, validate_shape)
+from scripts.case_outline import case_plan
 from scripts.layout import ROOT, read_yaml
 from scripts.plate import empty, volume_intersection
 
@@ -57,6 +60,35 @@ class IntegratedAATests(unittest.TestCase):
         for roof in roofs:
             self.assertAlmostEqual(roof.area, 2*slot*self.c["panel_mm"])
             self.assertAlmostEqual(roof.bounding_box().min.Z, bridge)
+
+    def test_short_hook_withdrawal_at_board_notch(self):
+        # Only test F against the nominal AA and board. Passing this check
+        # does not enable the unqualified hooks on the standard shell.
+        design = ROOT/"design"
+        data = default_shape(design)
+        case = read_yaml(design/"case.yaml")
+        e = {**self.e, **electronics_placement(data)}
+        axis = case["mirror_axis_mm"]
+        dims = shape_dimensions(data["dimensions"], design)
+        plan = case_plan(validate_shape(data, design)[0], axis, dims, e, case, manual_outlines(data))
+        p = e["battery"]
+        self.assertEqual(p["angle"], 90)
+        length, width = self.report["pcb_notch_mm"]
+        # Sweep the full height of *both* end walls and terminal envelopes
+        # through the notch, including extrema between the sampled Z drops.
+        # The rim, lid and anti-roll ribs never reach the PCB underside.
+        gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
+        tall = self.parts["frame"] & block(-length, length, -width, width,
+                                           self.pcb_bottom-gap, self.h)
+        for side, sign in (("right", 1), ("left", -1)):
+            motion = dict(pivot=sign*(plan["outer"].bounds[0]-p["x"]), sign=sign, z=self.floor)
+            walls = placed([tall, self.parts["terminals"]], side, Rot(Z=-sign*p["angle"]))
+            for pose, _ in poses(motion):
+                bb = (pose*walls).bounding_box()
+                # Include the coupon registration offset, then stress the
+                # remaining play by a combined 0.30 mm FDM + PCB edge error.
+                for half, lo, hi in ((width/2, bb.min.X, bb.max.X), (length/2, bb.min.Y, bb.max.Y)):
+                    self.assertGreater(half-max(hi, -lo)-XY_SAMPLE, .30, side)
 
     def test_mirrored_bottom_and_board_release(self):
         # Local section in the battery coordinates used on the right and left.

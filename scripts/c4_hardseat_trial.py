@@ -17,6 +17,7 @@ from scripts.plate import check_solid, empty, save, settings, volume_intersectio
 PUSH, SPAN = 2.30, 32
 BUTTON_Y, FIXED_Y = -50, (-17.8, -84.8)
 FACE = 3.6
+XY_SAMPLE = .15  # Registration offsets, not measured print tolerances.
 
 
 def catch(mobile):
@@ -139,7 +140,7 @@ def coupon(design=ROOT/'design'):
     for pose,push in poses(m):
         tip = bent(m,push)
         empty(tip,m['stop'],'release stop too early')
-        for dx,dy in [(0,0), *product((-.15,.15),repeat=2)]:
+        for dx,dy in [(0,0), *product((-XY_SAMPLE,XY_SAMPLE),repeat=2)]:
             for part in (*m['rigid'].children,tip):
                 empty(upper,pose*Pos(dx,dy)*part,'coupon removal binds')
     # A lateral offset can enter the lead-in but must still hit the hard
@@ -150,7 +151,7 @@ def coupon(design=ROOT/'design'):
             if volume_intersection(upper,Pos(Y=dy)*tab) < .01:
                 raise ValueError('fixed hook lost its lateral datum')
     # Geometry-only negative probes: catch a partial return and overtravel.
-    for dx,dy in product((-.15,.15),repeat=2):
+    for dx,dy in product((-XY_SAMPLE,XY_SAMPLE),repeat=2):
         for tab in (*m['fixed'],bent(m,.8)):
             if volume_intersection(upper,Pos(dx,dy,-.4)*tab) < .1:
                 raise ValueError('lost retaining face')
