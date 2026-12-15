@@ -94,29 +94,112 @@ limitations under the License.
 
 --- a/zmk-driver-paw3222/src/paw3222.c
 +++ b/zmk-driver-paw3222/src/paw3222.c
-@@ -84,6 +84,8 @@
+@@ -58,7 +58,6 @@
+ #define OPERATION_MODE_SLP_ENH BIT(4)
+ #define OPERATION_MODE_SLP2_ENH BIT(3)
+ #define OPERATION_MODE_SLP_MASK (OPERATION_MODE_SLP_ENH | OPERATION_MODE_SLP2_ENH)
+-#define CONFIGURATION_PD_ENH BIT(3)
+ #define CONFIGURATION_RESET BIT(7)
+ #define WRITE_PROTECT_ENABLE 0x00
+ #define WRITE_PROTECT_DISABLE 0x5a
+@@ -84,6 +83,8 @@
  struct paw32xx_data {
      const struct device *dev;
      struct k_work motion_work;
 +    uint8_t failures;
-+    bool suspended;
++    atomic_t suspended;
      struct gpio_callback motion_cb;
      struct k_timer motion_timer; // Add timer for delayed motion checking
  #if defined(CONFIG_SOC_SERIES_NRF52X)
-@@ -250,7 +252,7 @@
+@@ -163,14 +164,6 @@
 
-     if (cs == NULL || cs->port == NULL || !device_is_ready(cs->port)) {
-         LOG_ERR("CS GPIO not defined or not ready");
+     data->spim_mosi_psel_saved = ((data->spim_mosi_psel & PAW32XX_NRF_PSEL_CONNECT_BIT) == 0U);
+     data->spim_miso_psel_saved = ((data->spim_miso_psel & PAW32XX_NRF_PSEL_CONNECT_BIT) == 0U);
+-
+-    if (data->spim_mosi_psel_saved) {
+-        nrf_gpio_cfg_default(paw32xx_nrf52_psel_to_pin(data->spim_mosi_psel));
+-    }
+-    if (data->spim_miso_psel_saved) {
+-        nrf_gpio_cfg_default(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel));
+-        nrf_gpio_cfg_input(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel), NRF_GPIO_PIN_PULLUP);
+-    }
+ #else
+     ARG_UNUSED(data);
+ #endif
+@@ -239,26 +232,48 @@
+     paw32xx_nrf52_spim_deactivate(data);
+ }
+
+-static int paw32xx_force_cs(const struct device *dev, bool force_low) {
+-    const struct paw32xx_config *cfg = dev->config;
+-    const struct gpio_dt_spec *cs = NULL;
+-    int ret;
+-
+-    if (cfg->spi.config.cs.gpio.port != NULL) {
+-        cs = &cfg->spi.config.cs.gpio;
+-    }
+-
+-    if (cs == NULL || cs->port == NULL || !device_is_ready(cs->port)) {
+-        LOG_ERR("CS GPIO not defined or not ready");
 -        return ENODEV;
-+        return -ENODEV;
-     }
+-    }
+-
+-    ret = gpio_pin_set_dt(cs, force_low ? 1 : 0);
+-    if (ret < 0) {
+-        LOG_ERR("Failed to drive CS pin: %d", ret);
+-        return ret;
+-    }
+-
++// SPI initializes CS before the PAW rail is on. Its inactive state must float.
++BUILD_ASSERT(DT_INST_SPI_DEV_CS_GPIOS_FLAGS(0) == (GPIO_ACTIVE_LOW | GPIO_OPEN_DRAIN));
++BUILD_ASSERT(DT_INST_NODE_HAS_PROP(0, power_gpios));
++
++// C4 switches the sensor rail directly. Shutdown cannot depend on a working SPI bus.
++static int paw32xx_power_off(const struct device *dev) {
++    const struct paw32xx_config *cfg = dev->config;
++    const struct gpio_dt_spec *cs = &cfg->spi.config.cs.gpio;
++    // Replace open drain with push-pull, starting at physical low.
++    int ret = gpio_pin_configure(cs->port, cs->pin, GPIO_ACTIVE_LOW | GPIO_OUTPUT_ACTIVE);
++#if defined(CONFIG_SOC_SERIES_NRF52X)
++    // A previous Mode 3 transfer left SCK high and shared SDIO pulled up.
++    struct paw32xx_data *data = dev->data;
++    nrf_gpio_cfg_default(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel));
++    nrf_gpio_pin_clear(paw32xx_nrf52_psel_to_pin(data->spim_sclk_psel));
++#endif
++    int power = gpio_pin_configure_dt(&cfg->power_gpio, GPIO_OUTPUT_INACTIVE);
++    return power < 0 ? power : ret;
++}
++
++static int paw32xx_power_on(const struct device *dev, int off_ms) {
++    const struct paw32xx_config *cfg = dev->config;
++    int ret = paw32xx_power_off(dev);
++    if (ret < 0) {
++        return ret;
++    }
++    k_sleep(K_MSEC(off_ms));
++    ret = gpio_pin_set_dt(&cfg->power_gpio, 1);
++    if (ret < 0) {
++        return ret;
++    }
++    k_sleep(K_MSEC(500));
++
++    ret = gpio_pin_set_dt(&cfg->spi.config.cs.gpio, 0);
++    if (ret < 0) {
++        return ret;
++    }
++#if defined(CONFIG_SOC_SERIES_NRF52X)
++    struct paw32xx_data *data = dev->data;
++    nrf_gpio_pin_set(paw32xx_nrf52_psel_to_pin(data->spim_sclk_psel));
++    paw32xx_sdio_disconnect(data);
++#endif
+     return 0;
+ }
 
-     ret = gpio_pin_set_dt(cs, force_low ? 1 : 0);
-@@ -423,24 +425,28 @@
+@@ -423,24 +438,28 @@
      int16_t x, y;
      int ret;
 
-+    if (data->suspended) {
++    if (atomic_get(&data->suspended)) {
 +        return;
 +    }
 +
@@ -152,7 +235,7 @@ limitations under the License.
 
      LOG_DBG("x=%4d y=%4d", x, y);
 
-@@ -449,6 +455,20 @@
+@@ -449,6 +468,20 @@
 
      // Schedule next check after 15ms without using interrupts
      k_timer_start(&data->motion_timer, K_MSEC(15), K_NO_WAIT);
@@ -173,89 +256,297 @@ limitations under the License.
  }
 
  static void paw32xx_motion_handler(const struct device *gpio_dev, struct gpio_callback *cb,
-@@ -555,9 +575,16 @@
+@@ -549,17 +582,7 @@
+                 return -ENODEV; // Device not ready after retries
+             }
+ #if DT_INST_NODE_HAS_PROP(0, power_gpios)
+-            // reboot
+-            ret = paw32xx_force_cs(dev, true);
+-            if (ret < 0) {
+-                return ret;
+-            }
+-
+-            gpio_pin_set_dt(&cfg->power_gpio, 0);
+-            k_sleep(K_MSEC(50)); // Wait before retrying
+-            gpio_pin_set_dt(&cfg->power_gpio, 1);
+-
+-            ret = paw32xx_force_cs(dev, false);
++            ret = paw32xx_power_on(dev, 50);
+             if (ret < 0) {
                  return ret;
              }
+@@ -580,10 +603,16 @@
+     k_sleep(K_MSEC(RESET_DELAY_MS));
 
-+#if defined(CONFIG_SOC_SERIES_NRF52X)
-+            struct paw32xx_data *data = dev->data;
-+            if (data->spim_miso_psel_saved) {
-+                nrf_gpio_cfg_default(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel));
-+            }
-+#endif
-             gpio_pin_set_dt(&cfg->power_gpio, 0);
-             k_sleep(K_MSEC(50)); // Wait before retrying
-             gpio_pin_set_dt(&cfg->power_gpio, 1);
-+            paw32xx_sdio_disconnect(dev->data);
-
-             ret = paw32xx_force_cs(dev, false);
-             if (ret < 0) {
-@@ -608,9 +635,6 @@
-     data->spim = paw32xx_nrf52_spim_from_bus(dev);
- #endif
-
--    paw32xx_sdio_init(data);
--    paw32xx_sdio_disconnect(data);
+     if (cfg->res_cpi > 0) {
+-        paw32xx_set_resolution(dev, cfg->res_cpi);
+-    }
 -
-     data->dev = dev;
-
-     k_work_init(&data->motion_work, paw32xx_motion_work_handler);
-@@ -619,7 +643,9 @@
-
- #if DT_INST_NODE_HAS_PROP(0, power_gpios)
-     // Initialize power GPIO if defined
--    if (gpio_is_ready_dt(&cfg->power_gpio)) {
-+    if (!gpio_is_ready_dt(&cfg->power_gpio)) {
-+        return -ENODEV;
-+    } else {
-         ret = paw32xx_force_cs(dev, true);
-         if (ret != 0) {
-             return ret;
-@@ -655,6 +681,10 @@
-     }
- #endif
-
-+    // Do not pull SDIO up while the sensor rail is still off.
-+    paw32xx_sdio_init(data);
-+    paw32xx_sdio_disconnect(data);
+-    paw32xx_force_awake(dev, cfg->force_awake);
++        ret = paw32xx_set_resolution(dev, cfg->res_cpi);
++        if (ret < 0) {
++            return ret;
++        }
++    }
 +
-     if (!gpio_is_ready_dt(&cfg->irq_gpio)) {
-         LOG_ERR("%s is not ready", cfg->irq_gpio.port->name);
-         return -ENODEV;
-@@ -701,6 +731,7 @@
-     int ret;
-     uint8_t val;
++    ret = paw32xx_force_awake(dev, cfg->force_awake);
++    if (ret < 0) {
++        return ret;
++    }
 
+     // Dummy reads to clear any residual data
+     paw32xx_read_reg(dev, PAW32XX_MOTION, &val);
+@@ -594,186 +623,96 @@
+     return 0;
+ }
+
++static int paw32xx_stop(const struct device *dev) {
++    const struct paw32xx_config *cfg = dev->config;
 +    struct paw32xx_data *data = dev->data;
++    // The cutoff runs on ZMK's low priority queue; drain any SPI transaction
++    // on the system queue before it can re-arm the timer/IRQ or drive a pin.
++    struct k_work_sync sync;
++    atomic_set(&data->suspended, 1);
++    k_work_cancel_sync(&data->motion_work, &sync);
++    k_timer_stop(&data->motion_timer);
++    int irq = paw32xx_interrupt_disable(dev);
++    int pin = gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_DISCONNECTED);
++    int off = paw32xx_power_off(dev);
++    return off < 0 ? off : (pin < 0 ? pin : irq);
++}
++
++static int paw32xx_start(const struct device *dev) {
++    const struct paw32xx_config *cfg = dev->config;
++    struct paw32xx_data *data = dev->data;
++    int ret = paw32xx_power_on(dev, 10);
++    if (ret < 0) {
++        goto fail;
++    }
++    k_sleep(K_MSEC(50));
++    ret = gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_INPUT);
++    if (ret < 0) {
++        goto fail;
++    }
++    ret = paw32xx_configure(dev);
++    if (ret < 0) {
++        goto fail;
++    }
++    data->failures = 0;
++    atomic_set(&data->suspended, 0);
++    ret = paw32xx_interrupt_enable(dev);
++    if (ret == 0) {
++        return 0;
++    }
++fail:
++    // A device that failed initialization is skipped by zmk_pm_suspend_devices.
++    paw32xx_stop(dev);
++    return ret;
++}
++
+ static int paw32xx_init(const struct device *dev) {
+     const struct paw32xx_config *cfg = dev->config;
+     struct paw32xx_data *data = dev->data;
+-    int ret;
+-
+-    if (!spi_is_ready_dt(&cfg->spi)) {
+-        LOG_ERR("%s is not ready", cfg->spi.bus->name);
++    if (!spi_is_ready_dt(&cfg->spi) || !gpio_is_ready_dt(&cfg->power_gpio) ||
++        !gpio_is_ready_dt(&cfg->irq_gpio)) {
+         return -ENODEV;
+     }
+
+ #if defined(CONFIG_SOC_SERIES_NRF52X)
+     data->spim = paw32xx_nrf52_spim_from_bus(dev);
+-#endif
+-
++    // Cache the connected pins, but leave the SDIO pull-up off until power is stable.
+     paw32xx_sdio_init(data);
+-    paw32xx_sdio_disconnect(data);
++    if (!data->spim_miso_psel_saved || data->spim_mosi_psel != data->spim_miso_psel ||
++        (data->spim_sclk_psel & PAW32XX_NRF_PSEL_CONNECT_BIT)) {
++        return -ENODEV;
++    }
++#endif
+
+     data->dev = dev;
+-
+     k_work_init(&data->motion_work, paw32xx_motion_work_handler);
+-    // Initialize the timer for delayed motion checks
+     k_timer_init(&data->motion_timer, paw32xx_motion_timer_handler, NULL);
+-
+-#if DT_INST_NODE_HAS_PROP(0, power_gpios)
+-    // Initialize power GPIO if defined
+-    if (gpio_is_ready_dt(&cfg->power_gpio)) {
+-        ret = paw32xx_force_cs(dev, true);
+-        if (ret != 0) {
+-            return ret;
+-        }
+-
+-        // Configure as output but start with power OFF
+-        ret = gpio_pin_configure_dt(&cfg->power_gpio, GPIO_OUTPUT_INACTIVE);
+-        if (ret != 0) {
+-            LOG_ERR("Power pin configuration failed: %d", ret);
+-            return ret;
+-        }
+-
+-        // Wait 0.01 seconds before turning on power
+-        k_sleep(K_MSEC(10));
+-
+-        // Now turn on power
+-        ret = gpio_pin_set_dt(&cfg->power_gpio, 1);
+-        if (ret != 0) {
+-            LOG_ERR("Power pin set failed: %d", ret);
+-            return ret;
+-        }
+-
+-        // Wait for power stabilization
+-        k_sleep(K_MSEC(500));
+-
+-        ret = paw32xx_force_cs(dev, false);
+-        if (ret != 0) {
+-            return ret;
+-        }
+-
+-        // Wait for power stabilization
+-        k_sleep(K_MSEC(50));
+-    }
+-#endif
+-
+-    if (!gpio_is_ready_dt(&cfg->irq_gpio)) {
+-        LOG_ERR("%s is not ready", cfg->irq_gpio.port->name);
+-        return -ENODEV;
+-    }
+-
+-    ret = gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_INPUT);
+-    if (ret != 0) {
+-        LOG_ERR("Motion pin configuration failed: %d", ret);
+-        return ret;
+-    }
+-
+     gpio_init_callback(&data->motion_cb, paw32xx_motion_handler, BIT(cfg->irq_gpio.pin));
+-
+-    ret = gpio_add_callback_dt(&cfg->irq_gpio, &data->motion_cb);
+-    if (ret < 0) {
+-        LOG_ERR("Could not set motion callback: %d", ret);
+-        return ret;
+-    }
+-
+-    ret = paw32xx_configure(dev);
+-    if (ret != 0) {
+-        LOG_ERR("Device configuration failed: %d", ret);
+-        return ret;
+-    }
+-
+-    ret = paw32xx_interrupt_enable(dev);
+-    if (ret != 0) {
+-        LOG_ERR("Motion interrupt configuration failed: %d", ret);
+-        return ret;
+-    }
+-
++    int ret = gpio_add_callback_dt(&cfg->irq_gpio, &data->motion_cb);
++    if (ret < 0) {
++        return ret;
++    }
++    ret = paw32xx_start(dev);
++    if (ret < 0) {
++        return ret;
++    }
+     ret = pm_device_runtime_enable(dev);
+     if (ret < 0) {
+-        LOG_ERR("Failed to enable runtime power management: %d", ret);
+-        return ret;
+-    }
+-
+-    return 0;
++        paw32xx_stop(dev);
++    }
++    return ret;
+ }
+
+ #ifdef CONFIG_PM_DEVICE
+ static int paw32xx_pm_action(const struct device *dev, enum pm_device_action action) {
+-    const struct paw32xx_config *cfg = dev->config;
+-    int ret;
+-    uint8_t val;
+-
      switch (action) {
      case PM_DEVICE_ACTION_SUSPEND:
-         // Disable IRQ interrupt
-@@ -710,6 +741,8 @@
-             return ret;
-         }
-
-+        data->suspended = true;
-+        k_timer_stop(&data->motion_timer);
-         // Disconnect IRQ GPIO
-         ret = gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_DISCONNECTED);
-         if (ret < 0) {
-@@ -727,7 +760,6 @@
-         // Power off the device
-         gpio_pin_configure_dt(&cfg->spi.config.cs.gpio, GPIO_INPUT | GPIO_PULL_DOWN);
- #if defined(CONFIG_SOC_SERIES_NRF52X)
+-        // Disable IRQ interrupt
+-        ret = paw32xx_interrupt_disable(dev);
+-        if (ret < 0) {
+-            LOG_ERR("Failed to disable IRQ interrupt: %d", ret);
+-            return ret;
+-        }
+-
+-        // Disconnect IRQ GPIO
+-        ret = gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_DISCONNECTED);
+-        if (ret < 0) {
+-            LOG_ERR("Failed to disconnect IRQ GPIO: %d", ret);
+-            return ret;
+-        }
+-
+-        val = CONFIGURATION_PD_ENH;
+-        ret = paw32xx_update_reg(dev, PAW32XX_CONFIGURATION, CONFIGURATION_PD_ENH, val);
+-        if (ret < 0) {
+-            return ret;
+-        }
+-
+-#if DT_INST_NODE_HAS_PROP(0, power_gpios)
+-        // Power off the device
+-        gpio_pin_configure_dt(&cfg->spi.config.cs.gpio, GPIO_INPUT | GPIO_PULL_DOWN);
+-#if defined(CONFIG_SOC_SERIES_NRF52X)
 -        struct paw32xx_data *data = dev->data;
-         nrf_gpio_cfg_input(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel), NRF_GPIO_PIN_PULLDOWN);
-         nrf_gpio_cfg_input(paw32xx_nrf52_psel_to_pin(data->spim_sclk_psel), NRF_GPIO_PIN_PULLDOWN);
+-        nrf_gpio_cfg_input(paw32xx_nrf52_psel_to_pin(data->spim_miso_psel), NRF_GPIO_PIN_PULLDOWN);
+-        nrf_gpio_cfg_input(paw32xx_nrf52_psel_to_pin(data->spim_sclk_psel), NRF_GPIO_PIN_PULLDOWN);
+-#endif
+-        gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_INPUT | GPIO_PULL_DOWN);
+-        gpio_pin_configure_dt(&cfg->power_gpio, GPIO_INPUT | GPIO_PULL_DOWN);
+-#endif
+-
+-        break;
+-
++        return paw32xx_stop(dev);
+     case PM_DEVICE_ACTION_RESUME:
+-
+-#if DT_INST_NODE_HAS_PROP(0, power_gpios)
+-        gpio_pin_configure_dt(&cfg->power_gpio, GPIO_OUTPUT_INACTIVE);
+-        k_sleep(K_MSEC(10));
+-        gpio_pin_set_dt(&cfg->power_gpio, 1);
+-        k_sleep(K_MSEC(500));
+-
+-        paw32xx_configure(dev);
+-#endif
+-
+-        val = 0;
+-        ret = paw32xx_update_reg(dev, PAW32XX_CONFIGURATION, CONFIGURATION_PD_ENH, val);
+-        if (ret < 0) {
+-            return ret;
+-        }
+-
+-        // Reconfigure IRQ GPIO as input
+-        ret = gpio_pin_configure_dt(&cfg->irq_gpio, GPIO_INPUT);
+-        if (ret < 0) {
+-            LOG_ERR("Failed to configure IRQ GPIO: %d", ret);
+-            return ret;
+-        }
+-
+-        // Re-enable IRQ interrupt
+-        ret = paw32xx_interrupt_enable(dev);
+-        if (ret < 0) {
+-            LOG_ERR("Failed to enable IRQ interrupt: %d", ret);
+-            return ret;
+-        }
+-        break;
+-
++        return paw32xx_start(dev);
+     default:
+         return -ENOTSUP;
+     }
+-
+-    return 0;
+ }
  #endif
-@@ -761,6 +793,8 @@
-             return ret;
-         }
 
-+        data->suspended = false;
-+        data->failures = 0;
-         // Re-enable IRQ interrupt
-         ret = paw32xx_interrupt_enable(dev);
-         if (ret < 0) {
 --- a/zmk/app/src/battery.c
 +++ b/zmk/app/src/battery.c
 @@ -169,6 +169,8 @@

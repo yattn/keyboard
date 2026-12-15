@@ -1,7 +1,7 @@
 import unittest
 from math import cos, sin, radians, hypot, pi
 
-from build123d import Box, Cylinder, Plane, Pos, Rot
+from build123d import Box, Cylinder, GeomType, Plane, Pos, Rot
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at, pcb_edges
 from scripts.enclosure import cup_and_sensor
@@ -170,6 +170,13 @@ class C4IntegrationTests(unittest.TestCase):
                                 for a, b in zip(outline, outline[1:]+outline[:1])))
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
+            # The board and its printed template share the same router arcs:
+            # two inside the open AA notch plus two at the right sensor window.
+            r = trial["pcb_cut_radius_mm"]
+            for part in (pcb, board):
+                arcs = [edge for edge in part.edges() if edge.geom_type == GeomType.CIRCLE
+                        and abs(edge.radius-r) < 1e-6 and abs(edge.center().Z-pcb_top) < 1e-6]
+                self.assertEqual(len(arcs), 2 if side == "left" else 4)
             cell = shapes[f"c4-{side}-ref-battery"]
             self.assertAlmostEqual(volume_intersection(cell,pcb),0)
             self.assertAlmostEqual(volume_intersection(cell,shapes[f"c4-{side}-bottom"]),0)

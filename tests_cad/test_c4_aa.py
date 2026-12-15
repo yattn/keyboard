@@ -1,5 +1,5 @@
 import unittest
-from math import sqrt
+from math import hypot, sqrt
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
@@ -110,8 +110,12 @@ class IntegratedAATests(unittest.TestCase):
                 bb = (pose*walls).bounding_box()
                 # Include the coupon registration offset, then stress the
                 # remaining play by a combined 0.30 mm FDM + PCB edge error.
-                for half, lo, hi in ((width/2, bb.min.X, bb.max.X), (length/2, bb.min.Y, bb.max.Y)):
-                    self.assertGreater(half-max(hi, -lo)-XY_SAMPLE, .30, side)
+                # Enclose the offset box in the rounded opening, including
+                # the near corner at the end of the inclined withdrawal.
+                r = case["mechanical_trial"]["pcb_cut_radius_mm"]
+                dx = width/2 - max(bb.max.X, -bb.min.X) - XY_SAMPLE - .30
+                dy = length/2 - max(bb.max.Y, -bb.min.Y) - XY_SAMPLE - .30
+                self.assertLess(hypot(max(0, r-dx), max(0, r-dy)), r, side)
 
     def test_excluded_terminal_fits(self):
         # Keystone 289+228 layout Fig. 3 and drawing 289 Rev. A.

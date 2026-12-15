@@ -7,7 +7,7 @@ from itertools import combinations
 from math import cos, hypot, pi, radians, sqrt
 from pathlib import Path
 
-from build123d import Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude
+from build123d import Axis, Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude, fillet
 
 from scripts.enclosure import cup_and_sensor, cylinder, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
@@ -29,7 +29,7 @@ def prism(points, z, height):
     return extrude(face, amount=height, dir=(0, 0, 1))
 
 
-def window(ball, radius, bounds, z0, z1, web):
+def pcb_window(ball, radius, bounds, z0, z1, web, corner):
     """Connected circular ball clearance and rectangular sensor-side relief."""
     h = z1-z0
     center = (z0+z1)/2
@@ -40,7 +40,8 @@ def window(ball, radius, bounds, z0, z1, web):
     # Merge the relief with the ball opening instead of leaving a fragile sliver.
     x0 = min(x0, radius-web)
     slot = Pos(ball.x+(x0+x1)/2, -ball.y+(y0+y1)/2, center)*Box(x1-x0, y1-y0, h)
-    return circle + slot
+    # Only the two far corners are inside corners of the milled board.
+    return circle + fillet(slot.edges().filter_by(Axis.Z).group_by(Axis.X)[-1], corner)
 
 
 def switch_box(p, width, z0, z1):
@@ -344,8 +345,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     # The board clears the flared cup as well as the sphere and the angled sensor.
     pcb_radius = max(sqrt(max(0,(diameter/2)**2-distance**2)),
                      cup["rim_outer_radius_mm"]-(deck_z-pcb_top)*cup["wall_run_per_rise"])+.5
-    deck_cut = window(ball, cup["circular_top_radius_mm"], None, deck_z-1, h+1, s.web)
-    pcb_cut = window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top, s.web)
+    corner = trial["pcb_cut_radius_mm"]
+    deck_cut = ball_pose*cylinder(cup["circular_top_radius_mm"], deck_z-1, h+1)
+    pcb_cut = pcb_window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top, s.web, corner)
     slab = Pos(ball.x, -ball.y, (pcb_top+pcb_bottom)/2)*Box(100, 100, pcb_top-pcb_bottom)
     for object_ in (unit, sphere):
         if abs(volume_intersection(object_, slab) - volume_intersection(object_, pcb_cut)) > 1e-5:
@@ -408,7 +410,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         notch = pose*box_at(0, 0, hw, hl, pcb_bottom-1, pcb_top+1)
         for key in keys:
             empty(notch, switch_box(key, e["mx_body_width_mm"], pcb_bottom, pcb_top), "battery opening meets MX envelope")
-        pcb -= notch
+        # Keep the conservative rectangular clearance check also used by the editor.
+        pcb -= fillet(notch.edges().filter_by(Axis.Z), corner)
         pad = None
         if side == "right":
             pcb -= pcb_cut

@@ -13,6 +13,7 @@ prototype_plate:
 # 機構試作寸法。
 mechanical_trial:
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
+  pcb_cut_radius_mm: 0.4 # 単3切り欠き・センサー窓の仮の切削内角R。加工条件は確定前
   pcb_stop_gap_mm: 0.2 # 仮基板上面の浮き止めとの隙間
   latch_pocket_y_mm: [18, 50] # 上面視の固定フック・解除ラッチの受け中心（右筐体の左端・右端）
   latch_pocket_width_mm: 6.6

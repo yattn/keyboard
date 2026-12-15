@@ -122,7 +122,7 @@ endif
     pinctrl-0 = <&c4_spi_default>;
     pinctrl-1 = <&c4_spi_sleep>;
     pinctrl-names = "default", "sleep";
-    cs-gpios = {gpio("cs", "GPIO_ACTIVE_LOW")};
+    cs-gpios = {gpio("cs", "GPIO_ACTIVE_LOW | GPIO_OPEN_DRAIN")};
     c4_paw: pointing_device@0 {{
         compatible = "pixart,paw3222";
         reg = <0>;
