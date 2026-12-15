@@ -85,7 +85,7 @@ class IntegratedAATests(unittest.TestCase):
             self.assertGreater(volume_intersection(Pos(X=sign*(gap+.1))*seated, frame), 0)
 
     def test_short_hook_withdrawal_at_board_notch(self):
-        # Only test F against the nominal AA and board. Passing this check
+        # Test only the trial motion against the nominal AA and board. Passing this check
         # does not enable the unqualified hooks on the standard shell.
         design = ROOT/"design"
         data = default_shape(design)

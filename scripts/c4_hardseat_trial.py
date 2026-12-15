@@ -23,7 +23,18 @@ XY_SAMPLE = .15  # Registration offsets, not measured print tolerances.
 def catch(mobile):
     a, b, half, high = (2.5, 4.1, 4, 6) if mobile else (2.16, 3.6, 2.5, 5.2)
     gap = .65 if mobile else .18
-    tooth = block(a,b,-half,half,0,high) + block(.65 if mobile else .85,a,-half,half,FACE,high)
+    # Split the unsupported first layer of the toe. Keep the seating
+    # height and give the leading flat extra clearance into the window.
+    # Neither bearing relies on the intervening 45-degree slope.
+    nose, step = (.50, .4) if mobile else (.80, .2)
+    land = 1.50
+    shoulder = min(a, 2.20)
+    profile = [(a,0), (b,0), (b,high), (nose,high), (nose,FACE+step),
+               (land-step,FACE+step), (land,FACE), (shoulder,FACE)]
+    if a > shoulder:
+        profile.append((a,FACE-(a-shoulder)))
+    wire = Wire.make_polygon([(x,-half,z) for x,z in profile], close=True)
+    tooth = extrude(Face(wire), amount=2*half, dir=(0,1,0))
     window = block(-.1,2.12,-half-gap,half+gap,FACE-.2,high+.4)
     # Two 45-degree ribs flank a flat bearing face. Leave 1.68 mm of
     # continuous shell across their reliefs for the roof-down bridge.
@@ -150,11 +161,16 @@ def coupon(design=ROOT/'design'):
             empty(upper,Pos(.85,dy)*tab,'fixed hook mouth binds')
             if volume_intersection(upper,Pos(Y=dy)*tab) < .01:
                 raise ValueError('fixed hook lost its lateral datum')
-    # Geometry-only negative probes: catch a partial return and overtravel.
-    for dx,dy in product((-XY_SAMPLE,XY_SAMPLE),repeat=2):
-        for tab in (*m['fixed'],bent(m,.8)):
-            if volume_intersection(upper,Pos(dx,dy,-.4)*tab) < .1:
-                raise ValueError('lost retaining face')
+    # Project only horizontal lands just inside the ledge. A collision
+    # on a ramp is not proof that a partially returned button will hold.
+    seats = [(tab, FACE) for tab in (*m['fixed'], m['head'])]
+    for tab, z in [*seats, (bent(m,.8), FACE+.4)]:
+        lands = [f for f in tab.faces()
+                 if f.normal_at().Z < -.999999 and abs(f.center().Z-z) < 1e-6]
+        for dx,dy in product((-XY_SAMPLE,XY_SAMPLE),repeat=2):
+            probe = Pos(dx,dy,FACE-.3-z)
+            if sum((probe*f & upper).area for f in lands) < .5:
+                raise ValueError('lost horizontal retaining face')
     for probe in (bent(m,2.5), Pos(Z=.45)*m['head']):
         if volume_intersection(probe,m['stop']) < 1e-6:
             raise ValueError('missing travel stop or shoe')
