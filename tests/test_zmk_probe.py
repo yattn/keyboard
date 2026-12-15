@@ -1,3 +1,4 @@
+import json
 import re
 import tempfile
 import unittest
@@ -10,6 +11,38 @@ from scripts.zmk_probe import generate
 
 
 class ZMKProbeTests(unittest.TestCase):
+    def test_probe_uses_one_generation_and_keeps_both_halves_awake(self):
+        design = ROOT/"design"
+        plan = make_plan(default_shape(design), read_yaml(design/"electronics.yaml"),
+                         read_yaml(design/"case.yaml"))
+        with tempfile.TemporaryDirectory() as tmp:
+            source, config = Path(tmp)/"plan", Path(tmp)/"config"
+            write_plan(plan, source)
+            # A previous PCB run left valid DTS fragments with different GPIO order.
+            rows = plan["sides"]["left"]["rows"]
+            rows[0], rows[1] = rows[1], rows[0]
+            (source/"matrix.json").write_text(json.dumps(plan))
+            (source/"matrix.dtsi").write_text("// stale transform")
+            (source/"right.overlay").write_text("// stale GPIOs")
+            generate(source, config)
+            shield = config/"boards/shields/c4_probe"
+            self.assertIn("RC(", (shield/"matrix.dtsi").read_text())
+            for side, data in plan["sides"].items():
+                overlay = (shield/f"c4_probe_{side}.overlay").read_text()
+                pins = re.findall(r"<&gpio(\d+) (\d+) ", overlay)
+                self.assertEqual([(int(a), int(b)) for a, b in pins],
+                                 [tuple(p[1:]) for p in data["rows"]+data["columns"]] +
+                                 [tuple(data["sensor"][n][1:]) for n in ("cs","motion","power")
+                                  if n in data["sensor"]])
+                conf = (shield/f"c4_probe_{side}.conf").read_text().splitlines()
+                self.assertIn("CONFIG_ZMK_SLEEP=n", conf)
+                self.assertIn("CONFIG_ZMK_NON_LIPO_ADV_SLEEP_TIMEOUT=0", conf)
+                self.assertIn(f"CONFIG_ZMK_KSCAN_EVENT_QUEUE_SIZE={len(data['inputs'])}", conf)
+                role = "PERIPHERAL" if side == "left" else "CENTRAL"
+                self.assertIn(f"CONFIG_ZMK_SPLIT_BLE_{role}_POSITION_QUEUE_SIZE=26", conf)
+            self.assertEqual((config/"c4-probe.patch").read_bytes(),
+                             (ROOT/"firmware/c4-probe.patch").read_bytes())
+
     def test_bindings_follow_physical_inputs(self):
         design = ROOT/"design"
         plan = make_plan(default_shape(design), read_yaml(design/"electronics.yaml"),

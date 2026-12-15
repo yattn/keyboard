@@ -110,6 +110,12 @@ def write_plan(plan, output):
     """DTS fragments are not a complete shield; no keymap or power policy is assumed."""
     output.mkdir(parents=True, exist_ok=True)
     (output/"matrix.json").write_text(json.dumps(plan, indent=2)+"\n", encoding="utf-8")
+    for name, text in matrix_fragments(plan).items():
+        (output/name).write_text(text, encoding="utf-8")
+
+
+def matrix_fragments(plan):
+    """Render both GPIO overlays and the transform from one matrix snapshot."""
     transform = plan["transform"]
     mapping = " ".join(f'RC({p["row"]},{p["column"]})' for p in transform["map"])
     header = "// Preliminary matrix only; not a verified firmware build.\n"
@@ -129,7 +135,7 @@ def write_plan(plan, output):
     }};
 }};
 """
-    (output/"matrix.dtsi").write_text(common, encoding="utf-8")
+    fragments = {"matrix.dtsi": common}
     for side, data in plan["sides"].items():
         def gpios(pins, flags):
             return ",\n        ".join(f"<&gpio{port} {pin} ({flags})>" for _, port, pin in pins)
@@ -142,7 +148,8 @@ def write_plan(plan, output):
     col-offset = <{data["column_offset"]}>;
 }};
 """
-        (output/f"{side}.overlay").write_text(overlay, encoding="utf-8")
+        fragments[f"{side}.overlay"] = overlay
+    return fragments
 
 
 def main():

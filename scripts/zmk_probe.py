@@ -3,6 +3,7 @@ import json
 import shutil
 
 from scripts.layout import ROOT
+from scripts.pcb_plan import matrix_fragments
 
 
 def generate(source, config):
@@ -11,11 +12,13 @@ def generate(source, config):
     shield.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT/"firmware/west.yml", config/"west.yml")
     shutil.copyfile(ROOT/"firmware/c4_probe.keymap", shield/"c4_probe.keymap")
-    shutil.copyfile(source/"matrix.dtsi", shield/"matrix.dtsi")
+    shutil.copyfile(ROOT/"firmware/c4-probe.patch", config/"c4-probe.patch")
+    fragments = matrix_fragments(plan)
 
     def write(name, text):
         (shield/name).write_text(text, encoding="utf-8")
 
+    write("matrix.dtsi", fragments["matrix.dtsi"])
     write("Kconfig.shield", """config SHIELD_C4_PROBE_LEFT
     def_bool $(shields_list_contains,c4_probe_left)
 config SHIELD_C4_PROBE_RIGHT
@@ -93,17 +96,21 @@ endif
     }};
 }};
 """
-    for side in ("left", "right"):
-        overlay = (source/f"{side}.overlay").read_text(encoding="utf-8")
+    positions = len(plan["sides"]["left"]["inputs"])
+    for side, data in plan["sides"].items():
+        overlay = fragments[f"{side}.overlay"]
         write(f"c4_probe_{side}.overlay", overlay+battery+(pointing if side=="right" else ""))
-        # Do not power off merely while advertising (REQ-023).
-        # The separate Torabo LP inactivity timeout and low-voltage guard remain.
+        # One full scan can release every switch. The split link carries the left side.
+        role = "CENTRAL" if side == "right" else "PERIPHERAL"
+        count = len(data["inputs"])
         conf = ("CONFIG_ZMK_NON_LIPO_ADV_SLEEP_TIMEOUT=0\n"
-                "CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=9000000\n")
+                "CONFIG_ZMK_SLEEP=n\n"
+                f"CONFIG_ZMK_KSCAN_EVENT_QUEUE_SIZE={count}\n"
+                f"CONFIG_ZMK_SPLIT_BLE_{role}_POSITION_QUEUE_SIZE={positions}\n")
         if side == "right":
             conf += "CONFIG_ZMK_POINTING=y\nCONFIG_PAW3222=y\n"
         else:
-            conf += "CONFIG_ZMK_USB=n\n"
+            conf += "CONFIG_ZMK_USB=n\nCONFIG_USB_DEVICE_STACK=y\n"
         write(f"c4_probe_{side}.conf", conf)
 
 

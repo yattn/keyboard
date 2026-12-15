@@ -227,6 +227,8 @@ jobs:
           podman run --rm -v "$PWD/generated/zmk-probe:/workspace:Z" -w /workspace "$image" sh -eu -c '
             west init -l config
             west update --fetch-opt=--filter=tree:0
+            # Upstream Kconfig has trailing blanks; the patch stores clean context.
+            git apply --whitespace=fix config/c4-probe.patch
             west zephyr-export
             west list -f "{name} {revision}"
             west forall -c "git rev-parse HEAD"
@@ -234,10 +236,13 @@ jobs:
               west build -s zmk/app -d "build-$side" -b bmp_boost -- -DSHIELD="c4_probe_$side" -DZMK_CONFIG=/workspace/config
               test -s "build-$side/zephyr/zmk.elf"
               grep -Fx "CONFIG_ZMK_NON_LIPO_ADV_SLEEP_TIMEOUT=0" "build-$side/zephyr/.config"
-              for feature in ZMK_SPLIT_BLE BT_SETTINGS USB_DEVICE_STACK ZMK_NON_LIPO_BATTERY_MANAGEMENT ZMK_BATTERY_REPORTING ZMK_SLEEP; do
+              grep -Fx "# CONFIG_ZMK_SLEEP is not set" "build-$side/zephyr/.config"
+              grep -Fx "CONFIG_ZMK_NON_LIPO_LOW_MV=1050" "build-$side/zephyr/.config"
+              for feature in ZMK_SPLIT_BLE BT_SETTINGS USB_DEVICE_STACK ZMK_NON_LIPO_BATTERY_MANAGEMENT ZMK_BATTERY_REPORTING PM_DEVICE POWEROFF ZMK_PM_DEVICE_SUSPEND_RESUME; do
                 grep -Fx "CONFIG_$feature=y" "build-$side/zephyr/.config"
               done
             done
+            grep -Fx "CONFIG_USB_DEVICE_REMOTE_WAKEUP=y" build-right/zephyr/.config
             # HW-008/009: the left side senses USB power but is not a USB HID.
             for feature in ZMK_SPLIT_ROLE_CENTRAL ZMK_USB PAW3222 ZMK_POINTING ZMK_INPUT_LISTENER ZMK_BEHAVIOR_MOUSE_KEY_PRESS ZMK_BEHAVIOR_INPUT_TWO_AXIS; do
               grep -Fx "CONFIG_$feature=y" build-right/zephyr/.config
