@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 import pcbnew as pcb
 
-from scripts import pcb_bmp, pcb_power, pcb_routes, pcb_view
+from scripts import pcb_bmp, pcb_power, pcb_preview, pcb_routes, pcb_view
 from scripts.cad_output import design_hashes, pcb_geometry, shape_digest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -266,6 +266,8 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad=None):
             raise ValueError(f"missing footprint {lib}:{name}")
         fp.SetFPID(pcb.LIB_ID(lib,name))
         fp.SetReference(ref)
+        if name == MX:
+            fp.SetExcludedFromPosFiles(True)  # Top key datum, underside socket.
         fp.SetValue(value)
         fp.SetPosition(point(x,y))
         # KiCad 9 FOOTPRINT::Flip calls GetBoard()->FlipLayer().
@@ -353,6 +355,9 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad=None):
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
+        if dpad is not None:
+            pcb_routes.verify_contacts(reloaded, data["inputs"], dpad)
+        pcb_preview.verify(path, reloaded, footprints, unplaced, MX)
         check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.
@@ -388,6 +393,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     # Never publish a previous successful pair after a failed rebuild.
     (out/"pcb-view.json").unlink(missing_ok=True)
+    (out/"report.json").unlink(missing_ok=True)
     # Include the attributed footprint for standalone artifact inspection.
     ignore = None if args.dpad_trial else shutil.ignore_patterns(f"{DPAD_TRIAL}.kicad_mod")
     shutil.copytree(C4_LIB, out/"C4.pretty", dirs_exist_ok=True, ignore=ignore)
