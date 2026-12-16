@@ -1,8 +1,10 @@
 # 配列確認用の薄肉モック
 
-電子部品を含まない、手の位置・高さ確認用ケース。統合筐体の印刷は [機構試作](https://github.com/yattn/keyboard/blob/main/docs/c4-integration.md) を参照。
+手の位置と高さを確認するためのケース。電子部品や底板はなく、共通JSONに十字キーの座標があっても開口や機構はない。以下の印刷設定は薄肉モック専用。
 
-共通JSONに十字キーの座標があっても、薄肉モックには十字キーの開口や機構はない。傾動や着脱時の干渉は[十字キー統合案](https://github.com/yattn/keyboard/blob/main/docs/c4-dpad.md)で確認する。
+**実筐体には `shell-*.stl` を使わない。** `yattn/keyboard` の対象コミットで `docs/c4-integration.md`（印刷と組立）と `docs/c4-dpad.md`（左の十字キー）を参照する。印刷承認後、底板の4点圧入は右の実筐体で無通電評価し、左は右の合格後に印刷する。
+
+右上殻は天面を下にする。対象コミットの Layout check 成果物 `c4-integration-cad` の `c4-right-upper.stl` はX軸回りに180°回転する。右評価用ZIPの `04-print-right-upper-roof-down.stl` は回転済みなので再反転しない。
 
 ## 生成
 
