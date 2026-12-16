@@ -13,7 +13,7 @@ from scripts.enclosure import cup_and_sensor, cylinder, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
-from scripts.c4_latch import fasten, removal_poses
+from scripts.c4_press_fit import board_relief, fasten
 from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa
 from scripts.c4_seats import board_seats
@@ -326,9 +326,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     electrical = read_yaml(design/"electronics.yaml")
     e = {**electrical["c4_placement"], **electronics_placement(data)}
     wall = d["wall"]
-    pocket_depth = trial["latch_pocket_depth_mm"]
-    if pocket_depth <= 0 or wall < pocket_depth+s.web-1e-6:
-        raise ValueError("perimeter latch requires a blind pocket and minimum outer web")
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     pcb_top = h-e["pcb_top_below_plate_mm"]
@@ -366,13 +363,12 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                                     "rectangle_relative_xy_mm": pcb_bounds},
               "placement_assumptions_mm": e,
               "trackball_cup": cup, "final_fit_verified": False,
-              "case_closure": {"type": "perimeter hook and release latch",
-                               "pocket_depth_mm": pocket_depth,
+              "case_closure": {"type": "blind square press fit",
                                "retention_force_verified": False},
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "dummy-cell fit, terminal retention and insulation",
-                             "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
+                             "USB/FPC routing", "antenna keepout and RF performance", "press-fit retention and wear", "ball retention and cleaning",
                              "printability and physical tests",
                              "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"]}
     aa = aa_models(design)
@@ -420,6 +416,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             dp = next(p for p in parts if p.kind == "dpad")
             pad = MountedDpad(dp, read_yaml(design/"dpad-test.yaml"), h, floor, s,
                               pcb_top, pcb_bottom, trial["pcb_stop_gap_mm"])
+        pcb = board_relief(pcb, side, axis, trial, s.web, deck_z)
         check_solid(pcb, None, s)
         edges = pcb_edges(pcb)
         wall_shape = outside-cavity-floor_shape
@@ -498,7 +495,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             bottom += ball_pose*stop
         else:
             upper, bottom = pad.mount(upper, bottom, board)
-        upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, trial)
+        upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
@@ -518,15 +515,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         for label, part in {**departure, **held}.items():
             empty(upper, part, f"upper shell meets {label}")
             empty(bottom, part, f"floor meets {label}")
-        # Check the whole rigid assembly, with a prescribed latch displacement.
-        for pose, stroke in removal_poses(motion):
-            rigid = pose*motion["rigid"]
-            moved_terminals = pose*terminals
-            head = pose*Pos(-motion["sign"]*stroke,0,0)*motion["head"]
+        # Lift the board's complete section relative to the descending
+        # bottom. This covers even the top of the terminal guides.
+        board_clearance = extrude(min(pcb.faces().filter_by(Axis.Z),key=lambda f:f.center().Z),
+                                  amount=h,dir=(0,0,1))
+        for item in (terminals,bottom):
+            empty(item,board_clearance,"bottom or AA terminal binds in PCB opening")
+        for dz in (0, .5, 1, 2, 3, 5, 8, 12, h):
+            moved = Pos(Z=-dz)*bottom
+            moved_terminals = Pos(Z=-dz)*terminals
             for label, obstacle in {"upper":upper,**departure,**held}.items():
                 empty(moved_terminals, obstacle, f"{side}: AA terminal clearance meets {label}")
-                empty(rigid, obstacle, f"{side}: floor release path meets {label}")
-                empty(head, obstacle, f"{side}: latch head release path meets {label}")
+                empty(moved, obstacle, f"{side}: vertical floor path meets {label}")
         for label, part in departure.items():
             for path in vertical_exit(part, h+1):
                 empty(path, upper, f"{side}: {label} vertical exit meets upper")
@@ -534,9 +534,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 for module in held.values():
                     empty(path, module, f"{side}: {label} vertical exit meets retained part")
         placement["nominal_electronics_vertical_sweeps_clear"] = True
-        placement["nominal_release_poses_clear"] = True
+        placement["nominal_vertical_floor_poses_clear"] = True
         lid = references.pop("lid")
-        empty(lid, bottom, "battery door meets final floor or latch")
+        empty(lid, bottom, "battery door meets final floor")
         result[f"c4-{side}-lid"] = check_solid(lid,None,s)
         caps = Compound(children=[
             Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)

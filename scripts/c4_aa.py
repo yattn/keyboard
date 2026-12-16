@@ -1,9 +1,8 @@
 """Unpowered C4 bottom, reusing the AA hatch and its removal checks."""
 from build123d import Compound, Face, Plane, Rot, Wire, extrude
 
-from scripts.c4_latch import block
 from scripts.layout import aa_pcb_notch, aa_terminal_heights, number, read_yaml
-from scripts.plate import empty, volume_intersection
+from scripts.plate import block, empty, volume_intersection
 
 
 def strip(x0, x1, yz):
@@ -50,8 +49,7 @@ def supports(design, e, floor, trial, low, high):
         if top-bridge < c[kind+"_drop_mm"]:
             raise ValueError("too little AA panel below its seating edge")
         for side, edge in ((-1, -low), (1, high)):
-            # The tilted bottom travels toward local +Y on both halves.
-            # Stop that guide at the cell radius to clear the PCB notch.
+            # Preserve the outer guide setback at the board notch.
             guide = diameter/2 if side > 0 else hh
             leg = [(edge, floor), (edge+t, floor), (edge+t, above_lid),
                    (guide, above_lid+edge+t-guide), (guide, top),
@@ -66,7 +64,7 @@ def supports(design, e, floor, trial, low, high):
             legs.append(block(*sorted((sign*length/4, sign*(length/4+2*t))),
                               *sorted((side*hh, side*(hh+t))), 3*t, axis))
         legs.append(block(*sorted((sign*a,sign*(a+panel))),-slot,slot,bridge,top))
-    # Reserve board space for the end walls AND the lateral travel of the bottom.
+    # Reserve board space for the end walls including registration clearance.
     return legs, Compound(children=clearance), {
         "pcb_notch_mm": aa_pcb_notch(e, trial, panel),
         "terminal_fold_top_z_mm": folds,

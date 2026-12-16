@@ -6,15 +6,15 @@
 
 ## 試作
 
-[底板固定の現物評価と本体への反映・再検証](docs/c4-integration.md#印刷と組立)が済むまで本体は印刷しない。
+[底板の4点圧入](docs/c4-integration.md#印刷と組立)は、対象版の印刷承認後に**右の実筐体を無通電で**評価する。左は右の合格後。
 
-[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の**対象コミット**で成功した実行から成果物を取得する。公開エディターはmainの登録案。[底板の試験片](https://github.com/yattn/keyboard/issues/81)はmainや別の生成回と混ぜない。[十字キーは別体ドーム式を採用](https://github.com/yattn/keyboard/issues/140)し、単体の再印刷は不要。
+[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の**対象コミット**で成功した実行から成果物を取得する。公開エディターはmainの登録案。[底板](https://github.com/yattn/keyboard/issues/81)の専用試験片は不要。上殻・底板・位置確認板は別の生成回と混ぜない。[十字キーは別体ドーム式を採用](https://github.com/yattn/keyboard/issues/140)し、単体の再印刷は不要。
 
 | 成果物 | 用途 |
 |---|---|
-| c4-integration-cad | 十字キーと底板一体の単3電池ケースを組み込んだ無通電の干渉確認用組立候補。十字キー別部品の印刷姿勢も同梱。本体印刷用ではない |
+| c4-integration-cad | 4点圧入の上殻・底板、電池蓋、位置確認板。十字キー別部品の印刷姿勢も同梱 |
 | c4-editors | 同じ組立候補を登録した設計エディター（2D・3D・生成CAD・暫定PCB） |
-| prototype-cad | 短い爪の底板外枠（`hard-seat-trial/`）、単3樹脂ダミー、MX固定の試験片 |
+| prototype-cad | 単3樹脂ダミー、MX固定の試験片 |
 | orbit-support-cad | 球支持・センサー保持部の試験片 |
 
 [筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [短スライド式電池蓋](docs/aa-hatch-trial.md) · [単3端子の寸法確認](docs/aa-contact-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)

@@ -10,13 +10,9 @@ from build123d import Cylinder, Plane, Pos, Rot
 from scripts.aa_contact_trial import dummy as aa_dummy
 from scripts.aa_hatch import models
 from scripts.c4_aa import install, placed
-from scripts.c4_hardseat_trial import XY_SAMPLE, poses
-from scripts.c4_latch import block, removal_poses
-from scripts.candidate import (default_shape, electronics_placement, manual_outlines,
-                               shape_dimensions, validate_shape)
-from scripts.case_outline import case_plan
+from scripts.candidate import default_shape
 from scripts.layout import ROOT, read_yaml
-from scripts.plate import empty, volume_intersection
+from scripts.plate import block, empty, volume_intersection
 
 
 class IntegratedAATests(unittest.TestCase):
@@ -84,39 +80,6 @@ class IntegratedAATests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(Pos(X=sign*gap)*seated, frame), 0)
             self.assertGreater(volume_intersection(Pos(X=sign*(gap+.1))*seated, frame), 0)
 
-    def test_short_hook_withdrawal_at_board_notch(self):
-        # Test only the trial motion against the nominal AA and board. Passing this check
-        # does not enable the unqualified hooks on the standard shell.
-        design = ROOT/"design"
-        data = default_shape(design)
-        case = read_yaml(design/"case.yaml")
-        e = {**self.e, **electronics_placement(data)}
-        axis = case["mirror_axis_mm"]
-        dims = shape_dimensions(data["dimensions"], design)
-        plan = case_plan(validate_shape(data, design)[0], axis, dims, e, case, manual_outlines(data))
-        p = e["battery"]
-        self.assertEqual(p["angle"], 90)
-        length, width = self.report["pcb_notch_mm"]
-        # Sweep the full height of *both* end walls and terminal envelopes
-        # through the notch, including extrema between the sampled Z drops.
-        # The rim, lid and anti-roll ribs never reach the PCB underside.
-        gap = case["mechanical_trial"]["pcb_edge_clearance_mm"]
-        tall = self.parts["frame"] & block(-length, length, -width, width,
-                                           self.pcb_bottom-gap, self.h)
-        for side, sign in (("right", 1), ("left", -1)):
-            motion = dict(pivot=sign*(plan["outer"].bounds[0]-p["x"]), sign=sign, z=self.floor)
-            walls = placed([tall, self.parts["terminals"]], side, Rot(Z=-sign*p["angle"]))
-            for pose, _ in poses(motion):
-                bb = (pose*walls).bounding_box()
-                # Include the coupon registration offset, then stress the
-                # remaining play by a combined 0.30 mm FDM + PCB edge error.
-                # Enclose the offset box in the rounded opening, including
-                # the near corner at the end of the inclined withdrawal.
-                r = case["mechanical_trial"]["pcb_cut_radius_mm"]
-                dx = width/2 - max(bb.max.X, -bb.min.X) - XY_SAMPLE - .30
-                dy = length/2 - max(bb.max.Y, -bb.min.Y) - XY_SAMPLE - .30
-                self.assertLess(hypot(max(0, r-dx), max(0, r-dy)), r, side)
-
     def test_excluded_terminal_fits(self):
         # Keystone 289+228 layout Fig. 3 and drawing 289 Rev. A.
         self.assertAlmostEqual(self.report["terminal_inside_upper_mm"], 56.4)
@@ -163,8 +126,16 @@ class IntegratedAATests(unittest.TestCase):
             clear = placed(self.parts["service"], side, pose)
             empty(clear, bottom, "installed hatch travel blocked")
             self.assertGreater(volume_intersection(pcb-sweep, bottom), 0)
-            for move, _ in removal_poses({"pivot":-20*sign, "sign":sign, "z":self.floor}):
-                empty(move*bottom, relieved, "end walls bind in the board notch")
+            # The highest terminal guides must pass vertically through the R0.4
+            # board notch. Bound the complete section, not just a seated slice.
+            end_walls = self.parts["frame"] & block(-nw,nw,-nh,nh,self.pcb_bottom-.5,self.h)
+            r = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]["pcb_cut_radius_mm"]
+            for item in (end_walls, self.parts["terminals"]):
+                bounds = placed(item,side,pose).bounding_box()
+                dx = nh/2-max(bounds.max.X,-bounds.min.X)
+                dy = nw/2-max(bounds.max.Y,-bounds.min.Y)
+                # .15 registration plus .30 edge allowance, not a measured tolerance.
+                self.assertLess(hypot(max(0,r+.45-dx),max(0,r+.45-dy)),r)
             if side == "right":
                 mirrored = bottom.mirror(Plane.YZ)
             else:

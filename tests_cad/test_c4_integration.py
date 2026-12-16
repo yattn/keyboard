@@ -1,11 +1,10 @@
 import unittest
-from math import cos, sin, radians, hypot, pi
+from math import cos, sin, radians, pi
 
-from build123d import Box, Cylinder, GeomType, Plane, Pos, Rot
+from build123d import Axis, Box, Cylinder, GeomType, Pos, Rot, fillet
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at, pcb_edges
 from scripts.enclosure import cup_and_sensor
-from scripts.c4_latch import block, tools as latch_tools
 from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
 from scripts.orbit_support import geometry, seats
 from scripts.plate import settings
@@ -123,25 +122,41 @@ class C4IntegrationTests(unittest.TestCase):
                 pad = box_at(x+delta,pin_y+3.075,1.2,2.45,pcb_bottom,pcb_top)
                 self.assertAlmostEqual(volume_intersection(board,pad),pad.volume,places=5)
             self.assertAlmostEqual(volume_intersection(switch,board),0)
-            # Rounded corners must leave a full outer skin over the blind pockets.
-            bounds = deck.bounding_box()
-            wall, web = dims["wall"], case["prototype_plate"]["min_web_mm"]
-            _, _, _, _, pockets = latch_tools(bounds.min.X, bounds.max.X, floor_z, wall, trial)
-            for i, pocket in enumerate(pockets):
-                b = pocket.bounding_box()
-                lo,hi = (b.min.X-web,b.min.X) if i==0 else (b.max.X,b.max.X+web)
-                skin = block(lo,hi,b.min.Y,b.max.Y,b.min.Z,b.max.Z)
-                if side=="left":
-                    skin = skin.mirror(Plane(origin=((bounds.min.X+bounds.max.X)/2,0,0),
-                                             x_dir=(0,1,0),z_dir=(1,0,0)))
-                self.assertAlmostEqual(volume_intersection(deck,skin),skin.volume,places=5)
-            self.assertEqual(volume_intersection(deck,shell),0)
-            # Upper sidewall reaches the seam; floor is arrested if pulled
-            # straight down without flexing or disengaging the hook.
+            fit = trial["press_fit"]
+            self.assertEqual(fit["shaft_mm"], 3.2)
+            self.assertEqual(len(fit["centers_xy_mm"]), 4)
+            self.assertFalse(report["case_closure"]["retention_force_verified"])
+            for i, (x,y) in enumerate(fit["centers_xy_mm"]):
+                x = x if side=="right" else axis-x
+                z = h-report["plate_mm"]-fit["usb_seat_below_deck_mm"] if i==0 else floor_z
+                shaft = fit["shaft_mm"]
+                length = fit["insertion_mm"]-fit["tip_chamfer_mm"]
+                pin = box_at(x,y,shaft,shaft,floor_z,z+length)
+                self.assertAlmostEqual(volume_intersection(shell,pin),pin.volume,places=5)
+                top = z+fit["depth_mm"]
+                bore = box_at(x,y,shaft,shaft,z,top)
+                rim = box_at(x,y,shaft+2,shaft+2,z,top+1)
+                wall = fillet(rim.edges().filter_by(Axis.Z),1)-bore
+                if i >= 2:
+                    # Stress only the new board cutouts, not the position
+                    # of the entire board: .15 registration + .30 geometry.
+                    boss = deck & box_at(x,y,shaft+2,shaft+2,pcb_bottom,pcb_top)
+                    self.assertGreater(boss.volume, 0)
+                    for dx in (-.45,.45):
+                        for dy in (-.45,.45):
+                            self.assertAlmostEqual(volume_intersection(
+                                Pos(dx,dy,0)*boss, shapes[f"c4-{side}-ref-pcb"]), 0)
+                self.assertAlmostEqual(volume_intersection(deck,bore),0,places=5)
+                self.assertAlmostEqual(volume_intersection(deck,wall),wall.volume,places=5)
+                # A nominally aligned post moves in Z; its full-width
+                # section must engage both sides of the socket in XY.
+                for dx,dy in ((.15,0),(-.15,0),(0,.15),(0,-.15)):
+                    self.assertGreater(volume_intersection(Pos(dx,dy,0)*pin,deck),.1)
+            self.assertAlmostEqual(volume_intersection(deck,shell),0)
             self.assertAlmostEqual(deck.bounding_box().min.Z, floor_z, delta=1e-6)
-            self.assertGreater(volume_intersection(Pos(0,0,-.6)*shell,deck),.05)
+            self.assertAlmostEqual(volume_intersection(Pos(0,0,-.6)*shell,deck),0)
             self.assertTrue(place["nominal_electronics_vertical_sweeps_clear"])
-            self.assertTrue(place["nominal_release_poses_clear"])
+            self.assertTrue(place["nominal_vertical_floor_poses_clear"])
             access = shapes[f"c4-{side}-ref-hatch"]
             self.assertAlmostEqual(access.bounding_box().min.Z, 0)
             self.assertAlmostEqual(access.bounding_box().max.Z, floor_z)
@@ -173,12 +188,12 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
             # The board and its printed template share the same router arcs:
-            # two inside the open AA notch plus two at the right sensor window.
+            # two at AA, four at the posts, plus two at the right sensor window.
             r = trial["pcb_cut_radius_mm"]
             for part in (pcb, board):
                 arcs = [edge for edge in part.edges() if edge.geom_type == GeomType.CIRCLE
                         and abs(edge.radius-r) < 1e-6 and abs(edge.center().Z-pcb_top) < 1e-6]
-                self.assertEqual(len(arcs), 2 if side == "left" else 4)
+                self.assertEqual(len(arcs), 6 if side == "left" else 8)
             cell = shapes[f"c4-{side}-ref-battery"]
             self.assertAlmostEqual(volume_intersection(cell,pcb),0)
             self.assertAlmostEqual(volume_intersection(cell,shapes[f"c4-{side}-bottom"]),0)
@@ -222,17 +237,7 @@ class C4IntegrationTests(unittest.TestCase):
                     self.assertAlmostEqual(volume_intersection(place*item,deck),0)
                 self.assertAlmostEqual(volume_intersection(place*body,floor),0)
             self.assertGreater(volume_intersection(pose*Pos(0,-travel-.1,0)*body,floor),.001)
-        # A slightly tilted floor can still be latched with the module
-        # farther down the guide than predicted by lateral play alone.
-        # Pivot about the rear edge, not the layout origin inside the case.
-        floor = shapes["c4-right-bottom"]
-        rear = Pos(0, floor.bounding_box().max.Y, floor_z)
-        tilted = Pos(-.2,0,0)*rear*Rot(X=.25)*rear.inverse()*floor
-        slide = pose*Pos(0,-.65,0)
-        self.assertAlmostEqual(volume_intersection(tilted,deck),0)
-        self.assertGreater(volume_intersection(Pos(0,0,-.6)*tilted,deck),.05)
-        for item in (body,lens):
-            self.assertAlmostEqual(volume_intersection(slide*item,tilted),0)
+        # Keep the full sensor optical margin even with the cover off.
         for shift in (.65, optical.min.Y-blank.bounding_box().min.Y):
             self.assertAlmostEqual(volume_intersection(pose*Pos(0,-shift,0)*beam,deck),0)
         self.assertGreater(volume_intersection(pose*Pos(0,.1,0)*lens,deck),.001)
@@ -376,7 +381,7 @@ class C4IntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "AA tray meets component"):
             models(shape=data)
         data["electronics"]["controller"]["x"] -= 100
-        with self.assertRaisesRegex(ValueError, "printer build volume|latch pocket"):
+        with self.assertRaisesRegex(ValueError, "printer build volume"):
             case_plan(parts, case["mirror_axis_mm"], data["dimensions"],
                       {**spec, **electronics_placement(data)}, case)
 

@@ -1,5 +1,5 @@
 {
-  "placement_sha256": "d4200eaad782edc81b684f9c275cb37af6699ec2e931595a5e67a6d56957c5b9",
+  "placement_sha256": "ad2186d9a37b7c02a1757e6c49f5ae321975ea486f6856eb61be365bbf1e5eac",
   "routes": {
     "BOOT": [
       ["B.Cu",[76.75,6.5],[83.625,13.375]],

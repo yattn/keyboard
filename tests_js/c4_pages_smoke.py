@@ -29,6 +29,8 @@ for name, view in (("shape.html", "3d"), ("cad.html", "cad")):
 assert not (pages/"cad-viewer.js").exists()
 
 report = json.loads((integration/"integration-report.json").read_bytes())
+assert report["case_closure"]["type"] == "blind square press fit"
+shaft = report["mechanical_trial"]["press_fit"]["shaft_mm"]
 aa = report["left"]["placement"]["aa_hatch"]
 assert aa == report["right"]["placement"]["aa_hatch"]
 scripts = {
@@ -99,10 +101,9 @@ const registered=JSON.parse(before), e=registered.electronics;
 const broken=structuredClone(registered);broken.electronics.controller.header_gap=8;
 importShape(broken);
 check(!$("electronics-visible").checked && $("studio-warning").textContent.includes("USB"),"electronic warning visible outside edit mode");
-importShape(registered);
-const thin=structuredClone(registered);thin.dimensions.wall=boot.minimum_latch_wall-.1;
+const thin=structuredClone(registered);thin.dimensions.wall=boot.minimum_wall-.1;
 importShape(thin);
-check($("studio-warning").textContent.includes("底板ラッチ"),"thin wall warns without losing the editable design");
+check($("studio-warning").textContent.includes("上縁"),"thin wall warns without losing the editable design");
 importShape(registered);
 const calibration=$("cal"), localCalibration=calibration.valueAsNumber===5?6:5;
 calibration.value=localCalibration;calibration.dispatchEvent(new Event("change"));
@@ -368,6 +369,7 @@ check(!$("assembly-note").hidden && [81,140,52].every(number =>
   fixtureLinks.some(url => url.endsWith("/issues/"+number))) && $("save-previous").hidden, "prototype guidance, fresh browser");
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const aa = __AA__, opening = aa.opening_mm;
+check($("assembly-note").textContent.includes("__SHAFT__ mm角軸"), "press-fit dimension matches CAD");
 check(aa.slide_mm > 0 && $("assembly-note").textContent.includes("短スライド式"), "integrated sliding hatch");
 check(boot.battery_pcb_notch.join() === aa.pcb_notch_mm.join() &&
       boot.electronics_spec.battery_opening_mm.join() === opening.join(), "battery clearances match integrated CAD");
@@ -382,7 +384,6 @@ check(circle && Number(circle.getAttribute("r")) === boot.dpad.cap_diameter_mm/2
 const sweep = document.querySelector('[data-id="L_DPAD"] circle');
 check(Number(sweep.getAttribute("r")) === boot.dpad.surface_envelope_mm/2, "2D D-pad sweep");
 check(cadMatchesLayout(), "registered D-pad placement");
-check(JSON.stringify(boot.latch_pocket_y) === "__LATCH_POCKET_Y__", "candidate latch position matches CAD");
 function cadMatchesLayout() {
   return !!ShapeModel.cadOutlines(boot,data,dimensions,electronics,snapshot().outlines??{});
 }
@@ -392,6 +393,9 @@ for (let i=0; i<100 && $("studio-canvas").hidden; i++)
   await new Promise(resolve=>setTimeout(resolve,50));
 check(!$("studio-canvas").hidden, "candidate CAD loads");
 const loaded = name => studio.viewer.assembly.children.some(g=>g.children.some(m=>m.userData.cad===name));
+const shells = studio.viewer.assembly.children;
+check(shells.length===2 && shells.every(g=>["upper","bottom"].every(name=>g.children.some(m=>m.userData.cad===name))),
+      "both press-fit shell pairs");
 check(loaded("dpad-cap") && loaded("dpad-face") && loaded("dpad-press") && loaded("dpad-dome"), "assembled D-pad including the press plate and dome");
 check(!boot.cad_meshes.right["dpad-dome"], "retainer only on left");
 document.querySelector('[data-layer="dpad-press"]').click();
@@ -416,8 +420,7 @@ check($("status").textContent.includes("L_T0") && $("studio-warning").textConten
       "D-pad sweep conflicts with the thumb in both editors");
 }
 """.replace("__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace(
-    "__AA__",json.dumps(aa)).replace(
-    "__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
+    "__AA__",json.dumps(aa)).replace("__SHAFT__", f"{shaft:g}")
 }
 
 

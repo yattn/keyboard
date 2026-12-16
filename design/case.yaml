@@ -13,11 +13,18 @@ prototype_plate:
 # 機構試作寸法。
 mechanical_trial:
   pcb_edge_clearance_mm: 0.5 # 仮基板と内壁の組立余裕
-  pcb_cut_radius_mm: 0.4 # 単3切り欠き・センサー窓の仮の切削内角R。加工条件は確定前
+  pcb_cut_radius_mm: 0.4 # 単3・圧入部の切り欠き・センサー窓の仮の切削内角R。加工条件は確定前
   pcb_stop_gap_mm: 0.2 # 仮基板上面の浮き止めとの隙間
-  latch_pocket_y_mm: [18, 50] # 上面視の固定フック・解除ラッチの受け中心（右筐体の左端・右端）
-  latch_pocket_width_mm: 6.6
-  latch_pocket_depth_mm: 1.0 # 外周フック・ラッチの受け深さ。外面は貫通させない
+  press_fit:
+    shaft_mm: 3.2
+    insertion_mm: 2
+    depth_mm: 2.4
+    tip_chamfer_mm: 0.2
+    # 右の上面視。背面USB脇・背面小指側・手前親指側・手前小指側。左は鏡映。
+    centers_xy_mm: [[-40.4, 16], [85, 0.8], [-13, 106.5], [102.25, 86]]
+    usb_seat_below_deck_mm: 6.1 # 先頭だけUSBの挿入域より上で受ける
+    push_slot_mm: [3.8, 0.8] # 底面から上殻を押す工具穴。長辺を合わせる
+    usb_push_xy_mm: [-42.08, 27] # USB脇だけ電池蓋と重ならない側壁に置く
   bottom_wall_gap_mm: 0.25 # 着脱底板に一体形成した電池枠と上シェルの公称隙間
   outer_corner_radius_mm: 7 # 自動外形の側壁を含む外周R
   outer_top_edge_radius_mm: 1 # 上縁だけを丸め、側壁上の水平肉厚1mmを残す

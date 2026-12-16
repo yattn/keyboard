@@ -64,17 +64,12 @@ jobs:
           test -s generated/orbit-support/orbit40-integrated.stl
           test -s generated/orbit-support/orbit40-integrated.step
           sh scripts/run-container.sh python -m scripts.aa_contact_trial
-          sh scripts/run-container.sh python -m scripts.c4_hardseat_trial
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
-          root = Path("generated/cad")
-          for stem in (
-              "aa-contact-trial/aa-contact-dummy",
-              "hard-seat-trial/c4-rigid-seat-upper-roof-down", "hard-seat-trial/c4-rigid-seat-bottom",
-          ):
-              check(root/f"{stem}.stl")
-              assert (root/f"{stem}.step").stat().st_size
+          stem = Path("generated/cad/aa-contact-trial/aa-contact-dummy")
+          check(stem.with_suffix(".stl"))
+          assert stem.with_suffix(".step").stat().st_size
           PY
       - name: Generate C4 integration
         env:

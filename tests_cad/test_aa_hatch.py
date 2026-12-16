@@ -4,9 +4,8 @@ from math import sqrt
 from build123d import GeomType, Pos, Rot
 
 from scripts.aa_hatch import models
-from scripts.c4_latch import block
 from scripts.layout import ROOT, read_yaml
-from scripts.plate import volume_intersection
+from scripts.plate import block, volume_intersection
 
 
 class SlideHatchTests(unittest.TestCase):

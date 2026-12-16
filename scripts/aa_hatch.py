@@ -4,9 +4,8 @@ from math import degrees
 from build123d import Cylinder, Pos, Rot
 
 from scripts.c4_aa import strip, supports
-from scripts.c4_latch import block
 from scripts.layout import number, read_yaml
-from scripts.plate import check_solid, empty, settings, volume_intersection
+from scripts.plate import block, check_solid, empty, settings, volume_intersection
 
 
 def models(design):
@@ -23,7 +22,7 @@ def models(design):
     slide, jaw = d["slide_mm"], d["jaw_length_mm"]
     width, slot, tooth = d["leaf_width_mm"], d["slot_mm"], d["tooth_mm"]
     low, high = -hh-t/2, side+trial["lid_recess_margin_mm"]
-    # Keep the corner clear of the external case fastener and the existing
+    # Keep the lid corner clear of the perimeter and the
     # integrated terminal supports. +X opens both rigid sliding dovetails.
     corner = -hw-2*t+gap
     back, stop = -hw-slide-t/2, hw+gap
@@ -66,7 +65,7 @@ def models(design):
     frame -= block(right, tip, -flare, flare, -t, 2*t)
     nail = block(left-2*t, left, -3*t, 3*t, 0, 2*t)
     frame -= nail
-    # Leave a floor web beside the fixed case hook; the flared tip passes
+    # Leave a floor web beside the case wall; the flared tip passes
     # this corner during withdrawal, not the full width of the lid.
     ledge = -hh+2*gap
     frame += block(back, corner, low, ledge, 0, t)
@@ -84,10 +83,10 @@ def models(design):
         return strip(x0, x1, [(-y, z) for y, z in section] + list(reversed(section)))
 
     # Keep a full web at the top of the throat without leaving a hairline
-    # slit beside the fixed perimeter hook of the integrated bottom.
+    # slit in the integrated bottom.
     edge = neck+fit+t+s.web
     if edge >= -low:
-        raise ValueError("insufficient room beside perimeter hook")
+        raise ValueError("insufficient web beside lid dovetail")
     seats = []
     for x0, x1 in ((left, back), (front, right)):
         seat = block(x0, x1, low, high, 0, 2*t)-dovetail(x0, x1, neck+fit)

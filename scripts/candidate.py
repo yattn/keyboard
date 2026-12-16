@@ -289,9 +289,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "outer_corner_radius": trial["outer_corner_radius_mm"],
-                       "latch_pocket_y": trial["latch_pocket_y_mm"],
-                       "latch_pocket_width": trial["latch_pocket_width_mm"],
-                       "minimum_latch_wall": trial["latch_pocket_depth_mm"]+web,
+                       "minimum_wall": trial["outer_top_edge_radius_mm"]+web,
                        "pcb_edge_clearance": trial["pcb_edge_clearance_mm"],
                        "pcb_power_switch": power_switch_support(case),
                        "case_power_switch": power_switch_support(case, trial["pcb_edge_clearance_mm"]),
@@ -316,7 +314,8 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")
-    html = template.replace("__DESIGN_DATA__", data)
+    html = template.replace("__BOTTOM_SHAFT__", f"{trial['press_fit']['shaft_mm']:g}")
+    html = html.replace("__DESIGN_DATA__", data)
     for marker, name in (("__EDITOR_CSS__", "editor.css"),
                          ("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
                          ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):

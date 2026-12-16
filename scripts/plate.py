@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from build123d import Box, export_step, export_stl
+from build123d import Box, Pos, export_step, export_stl
 
 from scripts.layout import ROOT, number, read_yaml
 
@@ -33,6 +33,10 @@ def settings(design):
     if len({f"{v:.2f}" for v in s.coupons}) != len(s.coupons):
         raise ValueError("coupon filenames would collide")
     return s
+
+
+def block(x0, x1, y0, y1, z0, z1):
+    return Pos((x0+x1)/2,(y0+y1)/2,(z0+z1)/2)*Box(x1-x0,y1-y0,z1-z0)
 
 
 def volume_intersection(a, b):

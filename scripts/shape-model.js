@@ -290,7 +290,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         warnings.push("センサー保持部の上下離隔が不足");
     }
     if(dims.margin<=minimumMargin)warnings.push(`外周余白は${minimumMargin}mm超が必要`);
-    if(dims.wall<boot.minimum_latch_wall-1e-6)warnings.push(`底板ラッチの受けには側壁厚 ${boot.minimum_latch_wall} mm 以上が必要`);
+    if(dims.wall<boot.minimum_wall-1e-6)warnings.push(`上縁を丸めるには側壁厚 ${boot.minimum_wall} mm 以上が必要`);
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
   }
   const dpad=candidate.parts.find(p=>p.kind==="dpad");
@@ -333,27 +333,20 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
         warnings.push("手動PCB外形が十字キーの接点支持面を含みません");
       if(manual.pcb&&!clears(pcb,profile))warnings.push("手動PCB外形と内壁の組立余裕が不足");
       const radius=manual.case?0:Math.max(0,(boot.outer_corner_radius??wall)-wall);
-      const backsPockets=outer=>{
-        const {x0,x1}=bounds(outer),spare=wall-boot.minimum_latch_wall,half=boot.latch_pocket_width/2;
-        return boot.latch_pocket_y.every((y,i)=>
-          [-half,half].every(dy=>inside([i?x1-spare:x0+spare,y+dy],outer)));
-      };
       let designed=sharp;
       if(radius){
         const core=insetConvex(profile,profile,radius);
         if(core.length>=3){
-          const rounded=roundOffset(core,radius),outer=roundOffset(core,radius+wall);
+          const rounded=roundOffset(core,radius);
           const available=radius-pcbGap;
           const limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
           const cut=manual.pcb?pcb:insetConvex(pcb,limit);
-          if(backsPockets(outer)&&cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
+          if(cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
              [...footprintHull,...regions.flat(),...cut].every(p=>inside(p,rounded))){
-            designed=outer;profile=rounded;pcb=cut;
+            designed=roundOffset(core,radius+wall);profile=rounded;pcb=cut;
           }
         }
       }
-      if(designed===sharp&&wall>=boot.minimum_latch_wall-1e-6&&!backsPockets(sharp))
-        warnings.push("底板ラッチの受けを覆う外壁の厚みが不足");
       const volume=boot.build_volume||[180,180,180];
       if(bounds(designed).width>volume[0]+1e-6||bounds(designed).depth>volume[1]+1e-6||
         base.some(p=>!inside(p,sharp))||pcb.some(p=>!inside(p,profile)))
@@ -383,12 +376,6 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
   for(const h of model.halves){
     h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side];
     if(e&&electronics){
-      if(boot.latch_pocket_y&&e.usb_access_mm){
-        const port=electronicsBoxes(electronics,e,boot.electronics_floor,dims.height,boot.mirror_axis,h.side).find(p=>p.name==="usb");
-        const x=h.side==="right"?h.x0+wall/2:h.x1-wall/2;
-        if(designer.overlap(port,{x,y:boot.latch_pocket_y[0],angle:0,width:wall,height:boot.latch_pocket_width}))
-          warnings.push((h.side==="right"?"右":"左")+"USB挿入範囲と底板フックのXY包絡が重なります");
-      }
       // Match the through opening in ref-hatch, not the larger external lid recess.
       const p=electronics.battery,[width,height]=e.battery_opening_mm;
       const pose=h.side==="right"?p:{...p,x:boot.mirror_axis-p.x,angle:-p.angle};

@@ -64,10 +64,6 @@ run = "sh scripts/run-container.sh python -m scripts.pages --pcb generated/pcb-d
 description = "底板の電池交換試験用に単3の樹脂ダミーを生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.aa_contact_trial"
 
-[tasks."cad:bottom-trial"]
-description = "短い爪の底板固定を確認する無通電の外枠2点を生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_hardseat_trial"
-
 [tasks."pcb:plan"]
 description = "暫定基板とZMKで共有する接続表を生成"
 run = "sh scripts/run-container.sh python -m scripts.pcb_plan"
