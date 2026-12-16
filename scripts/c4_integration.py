@@ -22,6 +22,7 @@ from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import check_solid, empty, save, settings, volume_intersection
 from scripts.c4_dpad import MountedDpad
+from scripts.dpad_geometry import print_pose
 
 
 def prism(points, z, height):
@@ -574,7 +575,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         result[f"c4-{side}-upper"] = upper
         result[f"c4-{side}-bottom"] = bottom
         bb = upper.bounding_box()
-        report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
+        report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, bb.max.Z],
                         "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
                         "exact_cad_outer_area_mm2": outer_face.area,
                         "placement": placement, "pcb_edges_xy_mm": edges}
@@ -612,6 +613,9 @@ def _generate(data, output):
         placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
         placed.label = name
         assembly_parts.append(placed)
+    for kind in ("cap", "face", "press", "dome"):
+        placed = shapes[f"c4-left-dpad-{kind}"]
+        save(print_pose(kind, placed), output/f"print-dpad-{kind}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")

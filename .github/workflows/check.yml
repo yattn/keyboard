@@ -65,7 +65,6 @@ jobs:
           test -s generated/orbit-support/orbit40-integrated.step
           sh scripts/run-container.sh python -m scripts.aa_contact_trial
           sh scripts/run-container.sh python -m scripts.c4_hardseat_trial
-          sh scripts/run-container.sh python -m scripts.dpad_common
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
@@ -73,8 +72,6 @@ jobs:
           for stem in (
               "aa-contact-trial/aa-contact-dummy",
               "hard-seat-trial/c4-rigid-seat-upper-roof-down", "hard-seat-trial/c4-rigid-seat-bottom",
-              "dpad-plate-key/dpad-plate-upper", "dpad-plate-key/dpad-plate-cap",
-              "dpad-plate-key/dpad-plate-pin", "dpad-plate-key/dpad-face", "dpad-plate-key/dpad-base",
           ):
               check(root/f"{stem}.stl")
               assert (root/f"{stem}.step").stat().st_size
@@ -87,7 +84,7 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,dpad-pin,ref-membrane}; do
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,dpad-press,dpad-dome,ref-membrane} print-dpad-{cap,face,press,dome}; do
             test -s "generated/c4-dpad/$part.stl"
             test -s "generated/c4-dpad/$part.step"
           done

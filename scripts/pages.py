@@ -28,7 +28,8 @@ PARTS = {
     "ref-fpc-entry": (None, "#00ed8a"),
     "dpad-cap": ("#ff9a00", None),
     "dpad-face": ("#ffbc55", None),
-    "dpad-pin": ("#e64e84", None),
+    "dpad-press": ("#e64e84", None),
+    "dpad-dome": ("#d2a4ff", None),
     "ref-membrane": ("#60bd90", None),
 }
 

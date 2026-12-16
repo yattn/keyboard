@@ -15,7 +15,10 @@ integration = Path(sys.argv[2]) if len(sys.argv)>2 else Path("generated/c4-dpad"
 generation = sha256((integration/"integration-report.json").read_bytes()).hexdigest()
 models = pages/"cad-models"/generation
 for source in integration.glob("*.stl"):
-    assert (models/source.name).read_bytes() == source.read_bytes(), source.name
+    if source.name.startswith("print-dpad-"):
+        assert not (models/source.name).exists(), source.name  # print files are not editor meshes
+    else:
+        assert (models/source.name).read_bytes() == source.read_bytes(), source.name
 for name in ("c4-clearance-assembly.step", "keyboard-shape.json", "integration-report.json"):
     assert (models/name).read_bytes() == (integration/name).read_bytes(), name
 
@@ -389,11 +392,11 @@ for (let i=0; i<100 && $("studio-canvas").hidden; i++)
   await new Promise(resolve=>setTimeout(resolve,50));
 check(!$("studio-canvas").hidden, "candidate CAD loads");
 const loaded = name => studio.viewer.assembly.children.some(g=>g.children.some(m=>m.userData.cad===name));
-check(loaded("dpad-cap") && loaded("dpad-face") && loaded("dpad-pin"), "assembled D-pad including T pin");
-check(!boot.cad_meshes.right["dpad-pin"], "retainer only on left");
-document.querySelector('[data-layer="dpad-pin"]').click();
-check(!loaded("dpad-pin") && loaded("dpad-cap"), "independent T pin inspection");
-document.querySelector('[data-layer="dpad-pin"]').click();
+check(loaded("dpad-cap") && loaded("dpad-face") && loaded("dpad-press") && loaded("dpad-dome"), "assembled D-pad including the press plate and dome");
+check(!boot.cad_meshes.right["dpad-dome"], "retainer only on left");
+document.querySelector('[data-layer="dpad-press"]').click();
+check(!loaded("dpad-press") && loaded("dpad-cap"), "independent press plate inspection");
+document.querySelector('[data-layer="dpad-press"]').click();
 const capMesh=studio.viewer.assembly.children.flatMap(g=>g.children).find(m=>m.userData.cad==="dpad-cap");
 const size=new Shape3D.Box3().setFromObject(capMesh,true).getSize(new Shape3D.Vector3());
 check(Math.abs(size.x-boot.dpad.cap_diameter_mm)<.1, "2D/3D diameter equals actual CAD");

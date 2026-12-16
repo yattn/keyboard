@@ -16,11 +16,11 @@ function createStudioView(boot, edit) {
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
     "dpad-cap": "十字キー円盤（組立姿勢）", "dpad-face": "十字型操作面（組立姿勢）",
-    "dpad-pin": "十字キーT字ピン（組立姿勢）", "ref-membrane": "交換ラバーの参考包絡",
+    "dpad-press": "十字押圧板（組立姿勢）", "dpad-dome": "固定ドーム（組立姿勢）", "ref-membrane": "交換ラバーの参考包絡",
     "ref-top-pins": "BMP上面ピン", "ref-ball": "球",
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
-  const dpadLayers = ["dpad-cap", "dpad-face", "dpad-pin"];
+  const dpadLayers = ["dpad-cap", "dpad-face", "dpad-press", "dpad-dome"];
   const layers = new Set(["upper", "bottom", "lid", "ref-caps", "ref-ball", ...dpadLayers]);
   let previousLayers;
   const layerInputs = new Map();

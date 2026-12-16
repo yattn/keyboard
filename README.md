@@ -12,12 +12,12 @@
 
 | 成果物 | 用途 |
 |---|---|
-| c4-integration-cad | 十字キーと底板一体の単3電池ケースを組み込んだ無通電の干渉確認用組立候補。本体印刷用ではない |
+| c4-integration-cad | 十字キーと底板一体の単3電池ケースを組み込んだ無通電の干渉確認用組立候補。十字キー別部品の印刷姿勢も同梱。本体印刷用ではない |
 | c4-editors | 同じ組立候補を登録した設計エディター（2D・3D・生成CAD・暫定PCB） |
-| prototype-cad | 短い爪の底板外枠（`hard-seat-trial/`）、T字ピン付き十字キー（`dpad-plate-key/`）、単3樹脂ダミー、MX固定の試験片 |
+| prototype-cad | 短い爪の底板外枠（`hard-seat-trial/`）、単3樹脂ダミー、MX固定の試験片 |
 | orbit-support-cad | 球支持・センサー保持部の試験片 |
 
-[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キー単体試験](docs/dpad-trial.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [短スライド式電池蓋](docs/aa-hatch-trial.md) · [単3端子の寸法確認](docs/aa-contact-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
+[筐体の印刷と組立](docs/c4-integration.md) · [MX固定試験](docs/prototype-plate.md) · [十字キーの筐体統合案](docs/c4-dpad.md) · [短スライド式電池蓋](docs/aa-hatch-trial.md) · [単3端子の寸法確認](docs/aa-contact-trial.md) · [球支持試験](docs/orbit40-support.md) · [薄肉ケースモック](docs/print-mock.md)
 
 ## ローカル開発
 

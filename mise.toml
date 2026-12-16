@@ -68,10 +68,6 @@ run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh pyt
 description = "短い爪の底板固定を確認する無通電の外枠2点を生成"
 run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.c4_hardseat_trial"
 
-[tasks."cad:dpad-common"]
-description = "MXと共通のPCB面でT字ピン付き十字キーを試す無通電治具を生成"
-run = "KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh python -m scripts.dpad_common"
-
 [tasks."pcb:plan"]
 description = "暫定基板とZMKで共有する接続表を生成"
 run = "sh scripts/run-container.sh python -m scripts.pcb_plan"

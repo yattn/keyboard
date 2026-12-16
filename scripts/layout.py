@@ -49,8 +49,8 @@ def dpad_landing_radius(d, web):
 
 
 def dpad_projection(d):
-    """Total height above the bearing rim, including the separate face."""
-    return d["cap_protrusion_mm"] + d["face_socket_depth_mm"] + d["face_thickness_mm"]
+    """Total height above the surrounding deck, including the separate face."""
+    return d["cap_top_mm"] - d["trial_deck_mm"] + d["face_thickness_mm"]
 
 
 def dpad_face_outline(d):
