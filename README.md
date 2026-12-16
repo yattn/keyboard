@@ -8,7 +8,7 @@
 
 [底板固定の現物評価と本体への反映・再検証](docs/c4-integration.md#印刷と組立)が済むまで本体は印刷しない。
 
-[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の**対象コミット**で成功した実行から成果物を取得する。公開エディターはmainの登録案。PRの試験片はmainや別の生成回と混ぜず、[底板](https://github.com/yattn/keyboard/issues/81)・[十字キー](https://github.com/yattn/keyboard/issues/110)の指定版を確認する。
+[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の**対象コミット**で成功した実行から成果物を取得する。公開エディターはmainの登録案。[底板の試験片](https://github.com/yattn/keyboard/issues/81)はmainや別の生成回と混ぜない。[十字キーは別体ドーム式を採用](https://github.com/yattn/keyboard/issues/140)し、単体の再印刷は不要。
 
 | 成果物 | 用途 |
 |---|---|

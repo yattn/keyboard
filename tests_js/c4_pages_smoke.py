@@ -364,7 +364,7 @@ studio.select("2d");
 $("electronics-visible").click();
 {
 const fixtureLinks = Array.from($("assembly-note").querySelectorAll("a"), a => a.href);
-check(!$("assembly-note").hidden && [81,110,52].every(number =>
+check(!$("assembly-note").hidden && [81,140,52].every(number =>
   fixtureLinks.some(url => url.endsWith("/issues/"+number))) && $("save-previous").hidden, "prototype guidance, fresh browser");
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const aa = __AA__, opening = aa.opening_mm;
