@@ -501,10 +501,12 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             for tool in cover:
                 empty(upper, tool, "assembled bowl obstructs sensor or optical beam")
             empty(cup_part, board, "cup meets fit board")
-            # The new material must not alter the existing PCB-plane keepout.
+            # New material may occupy the existing PCB window, but must
+            # never require enlarging it or touch the registered board.
             added_cup = cup_part-optic
             if added_cup is not None:
-                empty(added_cup, slab, "cup change reaches PCB plane")
+                empty(added_cup, slab-pcb_cut, "cup change exceeds existing PCB keepout")
+                empty(added_cup, references["pcb"], "cup change meets PCB")
             empty(cup_part, sphere, "cup meets main ball")
             for dz in (0, .1, .25, .5, .75, 1, 1.5, 2, 2.5, 3, 5, 8, 12, h):
                 moving_cup = Pos(Z=-dz)*cup_part
