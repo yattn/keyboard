@@ -210,8 +210,15 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
             raise ValueError("cup receiver outside solid roof")
         upper = (upper+receiver).clean()
         result = (result+patch).clean()
-    # Add the lateral fill last. Fusing it before the rim sectors can
-    # cause OpenCascade to misclassify the original bowl in a later cut.
+    # Check preservation in two consecutive unions. Comparing the final
+    # side-filled shape directly to the unmounted bowl can misclassify
+    # the entire original solid in OpenCascade. The sum of the two
+    # missing volumes bounds any loss of the original material.
+    check_solid(result,None,s)
+    missing = bowl-result
+    removed = 0.0 if missing is None else sum(part.volume for part in missing.solids())
+    if removed > 1e-5:
+        raise ValueError(f"original cup material removed: {removed:.9g} mm^3")
     # Fill the remaining lateral gap along the guide width, outside the
     # cone. The inset overlaps the existing bowl for a solid union; it
     # does not change the internal spherical surface.
@@ -234,16 +241,12 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
                 empty(part,tool,"cup fill obstructs reserved space")
     missing_base = result-filled
     removed_base = 0.0 if missing_base is None else sum(part.volume for part in missing_base.solids())
-    if removed_base > 1e-5:
-        raise ValueError(f"original mounted cup material removed: {removed_base:.9g} mm^3")
+    if removed + removed_base > 1e-5:
+        raise ValueError(f"cup material removed across unions: {removed + removed_base:.9g} mm^3")
     result = filled
 
     upper = check_solid(upper,None,s)
     result = check_solid(result,None,s)
-    missing = bowl-result
-    removed = 0.0 if missing is None else sum(part.volume for part in missing.solids())
-    if removed > 1e-5:
-        raise ValueError(f"original cup material removed: {removed:.9g} mm^3")
     empty(upper,result,"cup meets upper shell")
     empty(result,stop_path,"sensor stop exit meets cup")
     empty(upper,stop_path,"sensor stop exit meets upper shell")
