@@ -189,28 +189,6 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
     added_volume = 0.0 if added is None else sum(part.volume for part in added.solids())
     if added_volume <= 1e-6:
         raise ValueError("cup bridge does not fill a gap")
-    # Fill the remaining lateral gap along the guide width, outside the
-    # cone. The inset overlaps the existing bowl for a solid union; it
-    # does not change the internal spherical surface.
-    side_profile = [(0,floor),(left+join,floor),(left+join,g["height"]),
-                    (r0+slope*mid,mid),(r0+slope*pcb_top+2*join,pcb_top),
-                    (radius,deck_z),(0,deck_z)]
-    side_fill = trim(guide_prism(side_profile)
-                     - pose*cone(r0-join,radius-join,0,deck_z))
-    if volume_intersection(side_fill,result) <= 1e-6:
-        raise ValueError("cup side fill lacks attachment")
-    filled = check_solid((result+side_fill).clean(),None,s)
-    side_added = filled-result
-    side_added_volume = 0.0 if side_added is None else sum(part.volume for part in side_added.solids())
-    if side_added_volume <= 1e-6:
-        raise ValueError("cup side fill does not fill a gap")
-    # Boolean differences can contain multiple independent solids.
-    for additions in (added,side_added):
-        for part in additions.solids():
-            for tool in reserved:
-                empty(part,tool,"cup fill obstructs reserved space")
-    result = filled
-
     # The ramp grows by one mm per mm of rise. The short cylindrical band
     # has nominal zero clearance to the receiver; retention is physical.
     rb = radius-(band-start)
@@ -232,6 +210,34 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
             raise ValueError("cup receiver outside solid roof")
         upper = (upper+receiver).clean()
         result = (result+patch).clean()
+    # Add the lateral fill last. Fusing it before the rim sectors can
+    # cause OpenCascade to misclassify the original bowl in a later cut.
+    # Fill the remaining lateral gap along the guide width, outside the
+    # cone. The inset overlaps the existing bowl for a solid union; it
+    # does not change the internal spherical surface.
+    side_profile = [(0,floor),(left+join,floor),(left+join,g["height"]),
+                    (r0+slope*mid,mid),(r0+slope*pcb_top+2*join,pcb_top),
+                    (radius,deck_z),(0,deck_z)]
+    side_fill = trim(guide_prism(side_profile)
+                     - pose*cone(r0-join,radius-join,0,deck_z))
+    if volume_intersection(side_fill,result) <= 1e-6:
+        raise ValueError("cup side fill lacks attachment")
+    filled = check_solid((result+side_fill).clean(),None,s)
+    side_added = filled-result
+    side_added_volume = 0.0 if side_added is None else sum(part.volume for part in side_added.solids())
+    if side_added_volume <= 1e-6:
+        raise ValueError("cup side fill does not fill a gap")
+    # Boolean differences can contain multiple independent solids.
+    for additions in (added,side_added):
+        for part in additions.solids():
+            for tool in reserved:
+                empty(part,tool,"cup fill obstructs reserved space")
+    missing_base = result-filled
+    removed_base = 0.0 if missing_base is None else sum(part.volume for part in missing_base.solids())
+    if removed_base > 1e-5:
+        raise ValueError(f"original mounted cup material removed: {removed_base:.9g} mm^3")
+    result = filled
+
     upper = check_solid(upper,None,s)
     result = check_solid(result,None,s)
     missing = bowl-result
