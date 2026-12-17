@@ -75,9 +75,10 @@ def schematic(side, data, path, *, dpad_trial=False):
         entries.append(f'(text {quote(text)} (at {x} {y} 0) (effects (font (size {size} {size})) '
                        f'(justify left)) (uuid "{uid(side, (x, y))}"))')
 
-    def symbol(lib, ref, value, footprint, x, y, angle, pins, at=None):
+    def symbol(lib, ref, value, footprint, x, y, angle, pins, at=None, *, in_bom=True):
+        yes_no = "yes" if in_bom else "no"
         entries.append(f'(symbol (lib_id "{lib}") (at {x:.2f} {y:.2f} {angle}) '
-                       f'(unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) '
+                       f'(unit 1) (exclude_from_sim no) (in_bom {yes_no}) (on_board yes) (dnp no) '
                        f'(uuid "{uid(side,ref)}")')
         tx, ty = at or (x, y-5.08)
         for i, (name, val) in enumerate((("Reference", ref), ("Value", value), ("Footprint", footprint))):
@@ -105,7 +106,7 @@ def schematic(side, data, path, *, dpad_trial=False):
                {"1": n["diode_cathode"], "2": n["diode_anode"]})
         footprint = MX if item["switch"] == "mx" else DPAD_TRIAL if dpad_trial else None
         symbol("Switch:SW_Push", sw, item["id"], f"C4:{footprint}" if footprint else "",
-               x+22.86, y, 0, {"1": n["switch_a"], "2": n["switch_b"]})
+               x+22.86, y, 0, {"1": n["switch_a"], "2": n["switch_b"]}, in_bom=item["switch"] != "rubber")
         port(n["diode_anode"], x-12.70, x-2.54, y, d+"row")
         port(n["diode_cathode"], x+2.54, x+17.78, y, d+"junction")
         port(n["switch_b"], x+38.10, x+27.94, y, sw+"col")
@@ -364,7 +365,7 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
         if trial:
             pcb_routes.verify_contacts(reloaded, data["inputs"], dpad)
-        pcb_preview.verify(path, reloaded, footprints, unplaced, MX)
+        pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes))
         check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.

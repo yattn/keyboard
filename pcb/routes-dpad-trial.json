@@ -1,6 +1,6 @@
 {
   "placement_sha256": "bb8ccbaa5d06529f718e28e17a0f762aeb8cdfca32e1d8b817dbf4d06aa81f68",
-  "footprint_sha256": "38049fae7f32d83a8b897dde3ca32f66bfe2e541b65c2050b0667a9e3a5ab04e",
+  "footprint_sha256": "08c97e2cf5dc73595d42dcd28387c2d3413de637c5abdba1ebd6d049b53eab23",
   "routes": {
     "COL0": [
       ["F.Cu",[48.0,76.75],[48.0,77.375],[46.875,78.5],[43.0,78.5]],

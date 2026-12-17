@@ -22,13 +22,15 @@ def rows(path, key):
     return index
 
 
-def verify(path, board, footprints, unplaced, mx):
+def verify(path, board, footprints, unplaced, mx, electrodes):
     # The key centre is *not* a top-side pick point for the underside socket.
     paste = {"top": set(), "bottom": set()}
     masks = {"F.Mask": pcb.F_Mask, "B.Mask": pcb.B_Mask}
     copper = {"F.Cu": set(), "B.Cu": set()}
     sockets = set()
     for ref, fp in footprints.items():
+        if fp.IsExcludedFromBOM() != (ref in electrodes):
+            raise ValueError(f"{ref}: unexpected footprint BOM setting")
         if fp.GetFPIDAsString() == "C4:"+mx:
             sockets.add(ref)
             if not fp.IsExcludedFromPosFiles():
@@ -92,9 +94,10 @@ def verify(path, board, footprints, unplaced, mx):
         pos = rows(out/"pos.csv", "Ref")
         if paste["top"] & paste["bottom"]:
             raise ValueError("a single component has paste on both sides")
-        if set(bom) != set(footprints).union(unplaced) or set(pos) != (paste["top"] | paste["bottom"])-sockets:
+        if set(bom) != set(footprints).union(unplaced) - electrodes or set(pos) != (paste["top"] | paste["bottom"])-sockets:
             raise ValueError("unexpected schematic BOM or solder placement references")
-        for ref, fp in footprints.items():
+        for ref in footprints.keys() - electrodes:
+            fp = footprints[ref]
             if (bom[ref]["Footprint"] != fp.GetFPIDAsString() or bom[ref]["Qty"] != "1"
                     or bom[ref]["Value"] != fp.GetValue() or bom[ref]["DNP"]):
                 raise ValueError(f"{ref}: BOM differs from board")

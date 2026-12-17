@@ -5,7 +5,7 @@
   (descr "G-Switch 6-way FPC, lower contact, P0.50, H1.00. Body centre; entry +Y. GT-F0501SR10-XXXXX01 Rev A0, 2022-12-28")
   (attr smd)
   (property "Reference" "REF**" (at 0 -3.65) (layer "F.SilkS")
-    (effects (font (size 0.8 0.8) (thickness 0.12))))
+    (effects (font (size 1 1) (thickness 0.15))))
   (property "Value" "GT-F0501SR10-06S1101" (at 0 3.1) (layer "F.Fab") (hide yes)
     (effects (font (size 0.8 0.8) (thickness 0.12))))
   (property "Datasheet" "https://www.dg-switch.com/uploads/soft/231226/GT-F0501SR10-XXXXX01.pdf" (at 0 0) (layer "F.Fab") (hide yes)
