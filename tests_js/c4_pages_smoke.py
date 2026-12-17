@@ -186,9 +186,10 @@ await new Promise((resolve,reject)=>{
   else if(++tries>100){clearInterval(timer);reject(Error("studio CAD load"));}
  },50);
 });
+const cupLayer = document.querySelector('[data-layer="cup"]');
 check(!document.querySelector('[data-layer="plate"]') &&
       document.querySelector('[data-layer="upper"]') &&
-      !document.querySelector('[data-layer="cup"]'), "no detachable bowl layer");
+      cupLayer && cupLayer.checked && !cupLayer.disabled, "detachable bowl layer enabled in CAD");
 const registeredSTL = Object.values(boot.cad_meshes).flatMap(half=>Object.values(half).map(part=>new URL(part.url, location.href).href));
 const downloads = [...$("studio-downloads").querySelectorAll("a")].map(a=>a.href).filter(url=>url.endsWith(".stl"));
 check(!$("studio-layers").hidden && JSON.stringify(downloads.sort())===JSON.stringify(registeredSTL.sort()),
@@ -209,7 +210,8 @@ check(JSON.stringify(snapshot()) === before, "view layers are not design edits")
 document.querySelector('[data-studio-view="2d"]').click();
 check(document.querySelector('[data-layer="ref-bmp"]').checked &&
  document.querySelectorAll('[data-electronics-view="controller"]').length===2,"CAD layer preserved in 2D");
-check(document.querySelector('[data-layer="fit-board"]').disabled,"CAD-only layers unavailable in 2D");
+check(document.querySelector('[data-layer="fit-board"]').disabled && cupLayer.disabled,
+      "CAD-only layers unavailable in 2D");
 check(!document.querySelector('[data-layer="ref-pcb"]').disabled,"PCB envelope available in 2D");
 document.querySelector('[data-layer="ref-caps"]').click();
 check(!document.querySelector(capSelector),"2D cap layer hidden");
@@ -398,7 +400,13 @@ check(shells.length===2 && shells.every(g=>["upper","bottom"].every(name=>g.chil
       "both press-fit shell pairs");
 check(loaded("dpad-cap") && loaded("dpad-face") && loaded("dpad-press") && loaded("dpad-dome"), "assembled D-pad including the press plate and dome");
 check(!boot.cad_meshes.right["dpad-dome"], "retainer only on left");
-check(loaded("cup") && !boot.cad_meshes.left.cup, "detachable cup only on right");
+check(loaded("cup") && boot.cad_meshes.right.cup && !boot.cad_meshes.left.cup &&
+      !shells[0].children.some(m=>m.userData.cad==="cup") &&
+      shells[1].children.some(m=>m.userData.cad==="cup"), "detachable cup only on right");
+cupLayer.click();
+check(!loaded("cup") && loaded("upper"), "cup can be hidden independently");
+cupLayer.click();
+check(loaded("cup") && loaded("upper"), "cup visibility restored");
 document.querySelector('[data-layer="dpad-press"]').click();
 check(!loaded("dpad-press") && loaded("dpad-cap"), "independent press plate inspection");
 document.querySelector('[data-layer="dpad-press"]').click();
