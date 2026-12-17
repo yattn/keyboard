@@ -495,7 +495,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         if side == "right":
             shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,
-                cup, deck_z, pcb_top, s, cover, sensor_service)
+                cup, deck_z, pcb_top, s, cover, sensor_service, ball_pose*stop)
             # Preserve the existing assembled interference and service checks.
             upper = (shell + cup_part).clean()
             for tool in cover:

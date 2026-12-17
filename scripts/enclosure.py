@@ -112,7 +112,7 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
     }
 
 
-def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, service):
+def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, service, stop):
     """Three self-supporting rim sectors and a bridge outside the functional voids."""
     mount = orbit["cup_mount"]
     angles = mount["angles_deg"]
@@ -137,7 +137,12 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
 
     # Preserve the inner sphere, sensor slide/beam, and full bearing pockets.
     clearance = pose*Pos(Z=g["ball_center_z"])*Sphere(cup["bowl_inner_radius_mm"])
-    reserved = [clearance, *cover, *service]
+    # The sensor's bottom-mounted stop rises with the optical assembly.
+    # Preserve its entire downward exit, not only its seated envelope.
+    stop_top = stop.faces().filter_by(Axis.Z).sort_by(Axis.Z)[-1]
+    stop_path = extrude(stop_top, amount=h, dir=(0,0,-1))
+    empty(bowl, stop_path, "sensor stop exit meets original cup")
+    reserved = [clearance, *cover, *service, stop_path]
     for x,y in seats(g):
         access = (Pos(x,y,g["contact_z"])*Sphere(g["bearing"])
                   + Pos(x,y,0)*cylinder(g["bearing"],g["contact_z"],h))
@@ -212,6 +217,8 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
     if removed > 1e-5:
         raise ValueError(f"original cup material removed: {removed:.9g} mm^3")
     empty(upper,result,"cup meets upper shell")
+    empty(result,stop_path,"sensor stop exit meets cup")
+    empty(upper,stop_path,"sensor stop exit meets upper shell")
     for tool in (*cover,*service):
         empty(upper,tool,"cup mount obstructs sensor or optical beam")
         empty(result,tool,"cup mount obstructs sensor or optical beam")

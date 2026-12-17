@@ -424,6 +424,9 @@ class C4IntegrationTests(unittest.TestCase):
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))
         self.assertAlmostEqual(taller["case_height_mm"], data["dimensions"]["height"])
+        self.assertAlmostEqual(volume_intersection(shapes["c4-right-cup"],
+                                                  shapes["c4-right-bottom"]), 0)
+        self.assertGreater(taller["trackball_cup"]["mount"]["bridge_added_mm3"], 0)
         data["dimensions"]["height"] = 15
         with self.assertRaises(ValueError):
             models(shape=data)
