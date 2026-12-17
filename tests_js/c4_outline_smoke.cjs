@@ -111,9 +111,10 @@ cases.push(["controller -80 degrees", {angle:-80}, {}, true],
            ["wall change", {}, {}, true, null, null, 2.1]);
 const low=S.previewModel(boot,standard.candidate,{...standard.dimensions,height:18},standard.electronics,{});
 if(!low.warnings.some(w=>w.includes("センサー保持部")))throw Error("sensor height warning missing");
-for(const height of [18.05,18.06]){
+// The current insulated, tilted terminal envelope plus plate is 18.166937 mm.
+for(const height of [18.16,18.17]){
  const preview=S.previewModel(boot,standard.candidate,{...standard.dimensions,height},standard.electronics,{});
- if(preview.warnings.some(w=>w.includes("単3端子"))!==(height===18.05))throw Error("AA fold clearance boundary");
+ if(preview.warnings.some(w=>w.includes("単3端子"))!==(height===18.16))throw Error("AA terminal clearance boundary");
 }
 for(const battery of [{angle:95},{y:52}]){
  const e={...standard.electronics,battery:{...standard.electronics.battery,...battery}};
