@@ -21,11 +21,24 @@ class SlideHatchTests(unittest.TestCase):
         cls.hw, cls.hh = (v/2 for v in opening)
 
     def test_print_face_and_closed_hatch(self):
-        # The integrated frame also has two bridges above the terminal channels.
-        for part, count in ((self.frame, 3), (self.lid, 1)):
+        # Only the anchored contact-guide crosspieces may face downward
+        # above the frame's print plane. This does not replace real slicing.
+        for part in (self.frame, self.lid):
             down = [f for f in part.faces() if f.normal_at().Z < -1/sqrt(2)-1e-6]
-            self.assertEqual(len(down), count)
             self.assertEqual(sum(abs(f.bounding_box().max.Z) < 1e-6 for f in down), 1)
+            bridges = [f for f in down if f.bounding_box().min.Z > 1e-6]
+            if part is self.lid:
+                self.assertEqual(len(bridges), 0)
+                continue
+            self.assertTrue(bridges)
+            for face in bridges:
+                self.assertAlmostEqual(face.bounding_box().min.Z, self.report["terminal_bridge_z_mm"])
+                self.assertAlmostEqual(face.bounding_box().max.Z, self.report["terminal_bridge_z_mm"])
+                self.assertGreater(abs(face.center().X), self.hw)
+            for sign in (-1, 1):
+                area = sum(f.area for f in bridges if sign*f.center().X > 0)
+                self.assertGreater(area, 0)
+                self.assertLessEqual(area, 25)
         opening = block(-self.hw, self.hw, -self.hh, self.hh, 0, self.t)
         self.assertAlmostEqual(volume_intersection(opening, self.frame), 0)
         for dx in (-self.fit, self.gap):

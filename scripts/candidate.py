@@ -8,7 +8,7 @@ from math import hypot
 from pathlib import Path
 import re
 
-from scripts.layout import (ROOT, Part, aa_pcb_notch, aa_terminal_heights, dpad_face_outline,
+from scripts.layout import (ROOT, Part, aa_pcb_notch, aa_terminal_top, dpad_face_outline,
                             dpad_landing_radius, dpad_projection, number, overlaps,
                             power_switch_support, read_yaml)
 
@@ -282,7 +282,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     dpad = read_yaml(design / "dpad-test.yaml")
     contacts = read_yaml(design / "aa-contact-test.yaml")
     notch = aa_pcb_notch(e, trial, number(contacts["panel_mm"], "panel_mm", True))
-    seats = aa_terminal_heights(e, trial, orbit["sensor_case_floor_mm"], contacts)
+    terminal_top = aa_terminal_top(e, orbit["sensor_case_floor_mm"], contacts)
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "previous_revision": PREVIOUS_REVISION,
                        "build_volume": case["printer_build_volume_mm"],
@@ -296,7 +296,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "fit_board_switch_clearance": trial["fit_board_switch_clearance_mm"],
                        "min_web": web,
                        "battery_pcb_notch": notch,
-                       "battery_terminal_top": max(z for _, z in seats.values()),
+                       "battery_terminal_top": terminal_top,
                        "battery_lid_web": recess+web,
                        "orbit": orbit, "dpad": {"cap_diameter_mm": dpad["cap_diameter_mm"],
                                                 "surface_envelope_mm": dpad["surface_envelope_mm"],

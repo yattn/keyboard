@@ -1,5 +1,5 @@
 import unittest
-from math import hypot, sqrt
+from math import hypot
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
@@ -27,43 +27,25 @@ class IntegratedAATests(unittest.TestCase):
         cls.pcb_top = cls.h-cls.e["pcb_top_below_plate_mm"]
         cls.pcb_bottom = cls.pcb_top-cls.e["pcb_thickness_mm"]
 
-    def test_lid_clearance_and_open_rear_channels(self):
+    def test_lid_clearance_and_open_contact_guides(self):
         frame, lid = self.parts["frame"], self.parts["lid"]
         r = self.report
         self.assertFalse(r["terminal_fit_verified"] or r["insulation_verified"])
         self.assertEqual(r["opening_mm"], self.e["battery_opening_mm"])
         self.assertGreater(r["pcb_notch_mm"][0], self.c["inside_mm"]+2*self.c["panel_mm"])
-        a, slot = self.c["inside_mm"]/2, self.c["guide_mm"]/2
-        b = a+self.c["panel_mm"]
-        end = self.e["battery_hatch_mm"][0]/2
         terminals = self.parts["terminals"]
         empty(terminals, lid, "terminal space meets lid")
         empty(terminals, frame, "terminal space meets panel")
+        self.assertAlmostEqual(r["terminal_slot_mm"], .9)
+        self.assertAlmostEqual(r["terminal_nominal_spring_length_mm"], 4.4)
+        self.assertGreater(terminals.bounding_box().min.Z-lid.bounding_box().max.Z, .25)
+        for step in range(29):
+            empty(Pos(Z=step*.5)*terminals, frame, "AA terminal insertion binds")
+        self.assertGreater(volume_intersection(Pos(X=.25)*terminals, frame), 0)
+        self.assertGreater(volume_intersection(Pos(X=-.25)*terminals, frame), 0)
         x = lid.bounding_box().min.X-read_yaml(ROOT/"design"/"aa-hatch.yaml")["seat_gap_mm"]
         nail = block(x-2*self.floor, x, -3*self.floor, 3*self.floor, 0, 2*self.floor)
         self.assertAlmostEqual(volume_intersection(nail, self.parts["service"]), nail.volume)
-        bridge = r["terminal_bridge_z_mm"]
-        for sign, kind in ((-1, "spring"), (1, "button")):
-            top = r["terminal_seat_z_mm"][kind]
-            low = top-self.c[kind+"_depth_mm"]
-            self.assertGreaterEqual(low-lid.bounding_box().max.Z+1e-6,
-                                    self.e["battery_insulation_space_mm"])
-            wall = block(*sorted((sign*a, sign*b)), -slot, slot, bridge, top)
-            rear = block(*sorted((sign*b, sign*end)), -slot, slot, low, self.h)
-            self.assertAlmostEqual(volume_intersection(frame, wall), wall.volume)
-            self.assertAlmostEqual(volume_intersection(frame, rear), 0)
-            fold = top+self.c[kind+"_sheet_mm"]
-            self.assertAlmostEqual(r["terminal_fold_top_z_mm"][kind], fold)
-            for lo, hi, z0, z1 in ((a, end, top, fold), (b, end, low, top)):
-                space = block(*sorted((sign*lo, sign*hi)), -slot, slot, z0, z1)
-                self.assertAlmostEqual(volume_intersection(terminals, space), space.volume)
-        # Only two short, anchored bridges beyond 45 degrees, one per end.
-        roofs = [f for f in frame.faces() if f.normal_at().Z < -1/sqrt(2)-1e-6
-                 and f.bounding_box().min.Z > 1e-6]
-        self.assertEqual(len(roofs), 2)
-        for roof in roofs:
-            self.assertAlmostEqual(roof.area, 2*slot*self.c["panel_mm"])
-            self.assertAlmostEqual(roof.bounding_box().min.Z, bridge)
 
     def test_dummy_seats_between_integrated_walls(self):
         cell = aa_dummy(ROOT/"design")
@@ -74,24 +56,25 @@ class IntegratedAATests(unittest.TestCase):
         axis = self.floor+self.e["battery_insulation_space_mm"]+diameter/2
         seated = Pos(-length/2, 0, axis)*Rot(Y=90)*cell
         frame = self.parts["frame"]
-        # Bare end walls, not spring compression or electrical contact.
-        gap = (self.c["inside_mm"]-length)/2
+        # Keep the full existing removal opening.
+        gap = (self.e["battery_opening_mm"][0]-length)/2
+        stop = self.report["terminal_guide_front_x_mm"]-length/2
         for sign in (-1, 1):
             self.assertAlmostEqual(volume_intersection(Pos(X=sign*gap)*seated, frame), 0)
-            self.assertGreater(volume_intersection(Pos(X=sign*(gap+.1))*seated, frame), 0)
+            self.assertGreater(volume_intersection(Pos(X=sign*(stop+.2))*seated, frame), 0)
 
     def test_excluded_terminal_fits(self):
-        # Keystone 289+228 layout Fig. 3 and drawing 289 Rev. A.
+        # Existing frame length and lid motion remain hard bounds.
         self.assertAlmostEqual(self.report["terminal_inside_upper_mm"], 56.4)
         with TemporaryDirectory() as tmp:
             design = Path(tmp)/"design"
             copytree(ROOT/"design", design)
             for change, error in (
-                    ({"max_width_mm": 9.52 - .13}, "clearance across the rear guide"),
+                    ({"plate_width_mm": 14}, "clearance above moving lid"),
                     ({"inside_mm": 56.9}, "too little space behind contacts"),
                     ({"inside_mm": self.report["opening_mm"][0]}, "invalid integrated AA seat"),
-                    ({"panel_mm": 1.5}, "invalid integrated AA seat"),
-                    ({"panel_mm": 1.8}, "invalid integrated AA seat")):
+                    ({"sheet_mm": 1.0}, "invalid integrated AA seat"),
+                    ({"panel_mm": 1.8}, "too little space behind contacts")):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
                     (design/"aa-contact-test.yaml").write_text(yaml.safe_dump({**self.c, **change}))
                     models(design)
@@ -112,7 +95,7 @@ class IntegratedAATests(unittest.TestCase):
         # The separate sensor model shares base material with the floor;
         # its base isn't a collision unless it touches an actual AA feature.
         common_base = block(12, 15, 0, 5, 0, self.floor)
-        obstruction = block(-1, 1, 27.1, 28.5, self.pcb_bottom, self.pcb_top)
+        obstruction = block(-1, 1, 28.6, 29.7, self.pcb_bottom, self.pcb_top)
         for side, sign in (("right", 1), ("left", -1)):
             pose = Rot(Z=-90*sign)
             with self.assertRaisesRegex(ValueError, "AA tray meets"):
@@ -130,7 +113,8 @@ class IntegratedAATests(unittest.TestCase):
             # board notch. Bound the complete section, not just a seated slice.
             end_walls = self.parts["frame"] & block(-nw,nw,-nh,nh,self.pcb_bottom-.5,self.h)
             r = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]["pcb_cut_radius_mm"]
-            for item in (end_walls, self.parts["terminals"]):
+            terminal_band = self.parts["terminals"] & block(-nw, nw, -2*nh, 2*nh, self.pcb_bottom-.5, self.h)
+            for item in (end_walls, terminal_band):
                 bounds = placed(item,side,pose).bounding_box()
                 dx = nh/2-max(bounds.max.X,-bounds.min.X)
                 dy = nw/2-max(bounds.max.Y,-bounds.min.Y)

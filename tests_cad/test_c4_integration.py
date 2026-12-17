@@ -95,7 +95,8 @@ class C4IntegrationTests(unittest.TestCase):
             gap = trial["lid_side_clearance_mm"]
             for attempt in (Pos(Y=-2*gap), Pos(Z=-2*gap)):
                 self.assertGreater(volume_intersection(attempt*lid, shell), 1e-6)
-            self.assertEqual(aa["terminal_fold_headroom_upper_mm"], {"spring": .35, "button": .74})
+            self.assertGreater(aa["terminal_headroom_upper_mm"], .20)
+            self.assertAlmostEqual(aa["terminal_inside_mm"], 56.4)
             self.assertTrue(place["dummy_exchange_sweep_clear"])
             for check in ("terminal_fit_verified", "insulation_verified", "release_force_verified", "print_verified"):
                 self.assertFalse(aa[check])
