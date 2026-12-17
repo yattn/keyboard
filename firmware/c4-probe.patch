@@ -580,10 +580,58 @@ limitations under the License.
  #if IS_ENABLED(CONFIG_ZMK_POINTING)
 --- a/zmk/app/src/usb.c
 +++ b/zmk/app/src/usb.c
-@@ -72,6 +72,10 @@
-     } else {
-         is_configured = false;
+@@ -37,9 +37,7 @@
+     case USB_DC_SUSPEND:
+     case USB_DC_CONFIGURED:
+     case USB_DC_RESUME:
+-    case USB_DC_CLEAR_HALT:
+-    case USB_DC_SOF:
+-        return ZMK_USB_CONN_HID;
++        return is_configured ? ZMK_USB_CONN_HID : ZMK_USB_CONN_POWERED;
+
+     case USB_DC_DISCONNECTED:
+     case USB_DC_UNKNOWN:
+@@ -51,14 +49,27 @@
+ }
+
+ bool zmk_usb_is_hid_ready(void) {
+-    return zmk_usb_get_conn_state() == ZMK_USB_CONN_HID && is_configured;
++    return zmk_usb_get_conn_state() == ZMK_USB_CONN_HID;
+ }
+
+ void usb_status_cb(enum usb_dc_status_code status, const uint8_t *params) {
+-    // Start-of-frame events are too frequent and noisy to notify, and they're
+-    // not used within ZMK
+-    if (status == USB_DC_SOF) {
++    switch (status) {
++    case USB_DC_INTERFACE:
++    case USB_DC_SET_HALT:
++    case USB_DC_CLEAR_HALT:
++    case USB_DC_SOF:
++        // Interface/endpoint events do not change the device configuration.
+         return;
++    case USB_DC_CONFIGURED:
++        // Zephyr also reports SET_CONFIGURATION(0) with this status.
++        is_configured = params && *params != 0;
++        break;
++    case USB_DC_SUSPEND:
++    case USB_DC_RESUME:
++        break;
++    default:
++        is_configured = false;
++        break;
      }
+
+ #if IS_ENABLED(CONFIG_ZMK_USB_BOOT)
+@@ -67,11 +78,10 @@
+     }
+ #endif
+     usb_status = status;
+-    if (zmk_usb_get_conn_state() == ZMK_USB_CONN_HID) {
+-        is_configured |= usb_status == USB_DC_CONFIGURED;
+-    } else {
+-        is_configured = false;
+-    }
 +#if IS_ENABLED(CONFIG_ZMK_USB)
 +    // Reset/disconnect must flush pending input even when notifications coalesce.
 +    zmk_usb_hid_status_changed();
