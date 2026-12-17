@@ -176,8 +176,11 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
     profile = [(left,floor),(outer_x+join,floor),(outer_x+join,outer_z+join),
                (end_x+join,end_z+join),(r0+slope*pcb_top+join,pcb_top),
                (r0+slope*mid-join,mid),(left,g["height"])]
-    face = Face(Wire.make_polygon([(x,-bb.min.X,z) for x,z in profile], close=True))
-    bridge = trim(pose*extrude(face, amount=bb.size.X, dir=(0,-1,0)))
+    def guide_prism(profile):
+        face = Face(Wire.make_polygon([(x,-bb.min.X,z) for x,z in profile], close=True))
+        return pose*extrude(face, amount=bb.size.X, dir=(0,-1,0))
+
+    bridge = trim(guide_prism(profile))
     if volume_intersection(bridge,bowl) <= 1e-6:
         raise ValueError("cup bridge lacks attachment")
     result = (bowl+bridge).clean()
@@ -186,8 +189,27 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
     added_volume = 0.0 if added is None else sum(part.volume for part in added.solids())
     if added_volume <= 1e-6:
         raise ValueError("cup bridge does not fill a gap")
-    for tool in reserved:
-        empty(added,tool,"cup bridge obstructs reserved space")
+    # Fill the remaining lateral gap along the guide width, outside the
+    # cone. The inset overlaps the existing bowl for a solid union; it
+    # does not change the internal spherical surface.
+    side_profile = [(0,floor),(left+join,floor),(left+join,g["height"]),
+                    (r0+slope*mid,mid),(r0+slope*pcb_top+2*join,pcb_top),
+                    (radius,deck_z),(0,deck_z)]
+    side_fill = trim(guide_prism(side_profile)
+                     - pose*cone(r0-join,radius-join,0,deck_z))
+    if volume_intersection(side_fill,result) <= 1e-6:
+        raise ValueError("cup side fill lacks attachment")
+    filled = check_solid((result+side_fill).clean(),None,s)
+    side_added = filled-result
+    side_added_volume = 0.0 if side_added is None else sum(part.volume for part in side_added.solids())
+    if side_added_volume <= 1e-6:
+        raise ValueError("cup side fill does not fill a gap")
+    # Boolean differences can contain multiple independent solids.
+    for additions in (added,side_added):
+        for part in additions.solids():
+            for tool in reserved:
+                empty(part,tool,"cup fill obstructs reserved space")
+    result = filled
 
     # The ramp grows by one mm per mm of rise. The short cylindrical band
     # has nominal zero clearance to the receiver; retention is physical.
@@ -226,5 +248,6 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
         "type": "rim sector press fit", "angles_deg": angles, "arc_deg": width,
         "contact_radius_mm": radius, "contact_height_mm": deck_z-band,
         "roof_remaining_mm": h-deck_z-join, "bridge_added_mm3": added_volume,
+        "side_fill_added_mm3": side_added_volume,
         "retention_force_verified": False, "rotation_retention_verified": False,
     }

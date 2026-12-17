@@ -217,6 +217,7 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertEqual(len(mount["angles_deg"]),3)
         self.assertAlmostEqual(mount["contact_height_mm"],.75)
         self.assertGreater(mount["bridge_added_mm3"],0)
+        self.assertGreater(mount["side_fill_added_mm3"],0)
         self.assertFalse(mount["retention_force_verified"])
         self.assertFalse(mount["rotation_retention_verified"])
         self.assertTrue(mount["nominal_vertical_exit_poses_clear"])
@@ -427,6 +428,7 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(volume_intersection(shapes["c4-right-cup"],
                                                   shapes["c4-right-bottom"]), 0)
         self.assertGreater(taller["trackball_cup"]["mount"]["bridge_added_mm3"], 0)
+        self.assertGreater(taller["trackball_cup"]["mount"]["side_fill_added_mm3"], 0)
         data["dimensions"]["height"] = 15
         with self.assertRaises(ValueError):
             models(shape=data)
