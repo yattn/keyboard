@@ -32,16 +32,14 @@ def placement_sha256(board, edges):
     return sha256(json.dumps([sorted(pads), sorted(cuts)]).encode()).hexdigest()
 
 
-def route(board, side, edges, *, dpad_footprint=None, review=False):
+def route(board, side, edges, *, dpad_footprint=None):
     path = "routes-dpad-trial.json" if dpad_footprint else f"routes-{side}.json"
     data = json.loads((ROOT/"pcb"/path).read_text())
     if dpad_footprint and data["footprint_sha256"] != sha256(dpad_footprint.read_bytes()).hexdigest():
         raise ValueError("D-pad pad geometry changed; reevaluate before replaying trial copper")
     actual = placement_sha256(board, edges)
     if data["placement_sha256"] != actual:
-        if not review:
-            raise ValueError(f"{side}: placement changed ({actual}); reroute before replaying copper")
-        print(f"REVIEW ONLY {path}: changed placement {actual}", flush=True)
+        raise ValueError(f"{side}: placement changed ({actual}); reroute before replaying copper")
 
     def trace(net, layer, start, end):
         track = pcb.PCB_TRACK(board)
@@ -84,7 +82,6 @@ def route(board, side, edges, *, dpad_footprint=None, review=False):
                     raise ValueError(f"{side}: incomplete trace on {name}")
                 for start, end in zip(points, points[1:]):
                     trace(net, LAYERS[layer], start, end)
-    return path, actual
 
 
 def verify_contacts(board, inputs, dpad):

@@ -10,22 +10,19 @@ class PowerCircuitTests(unittest.TestCase):
         for side, switch, run, boot in (("left", "SW101", "1", "3"), ("right", "SW201", "3", "1")):
             with self.subTest(side=side):
                 pins = connections(side)
-                jack = "J101" if side == "left" else "J202"
-                self.assertEqual(pins[jack, "1"], "BAT+")
-                self.assertEqual(pins[jack, "2"], "BAT_NEG")
-                self.assertEqual(pins[jack, "MP"], "GND")
+                self.assertEqual(pins["BT1", "1"], "BAT+")
+                self.assertEqual(pins["BT1", "2"], "BAT_NEG")
                 self.assertEqual(pins[switch, "2"], "GND")
-                self.assertEqual(pins[switch, run], pins[jack, "2"])
+                self.assertEqual(pins[switch, run], pins["BT1", "2"])
                 self.assertEqual(pins[switch, boot], "BOOT")
-                self.assertEqual(len(pins), 6)
+                self.assertEqual(len(pins), 5)
 
     def test_complete_carrier_nets(self):
         # Independent of the generator's SWITCH, PAW and sensor tables.
         for side, sw, run, boot in (("left", "SW101", "1", "3"), ("right", "SW201", "3", "1")):
             pins = {("U1", p): "ground" for p in ("3", "4", "23", "26")}
-            jack = "J101" if side == "left" else "J202"
             pins.update({(sw, "2"): "ground", (sw, run): "negative", (sw, boot): "boot",
-                         (jack, "1"): "positive", (jack, "2"): "negative", (jack, "MP"): "ground",
+                         ("BT1", "1"): "positive", ("BT1", "2"): "negative",
                          ("U1", "25"): "positive", ("U1", "22"): "boot",
                          ("U1", "21"): "vcc", ("U1", "24"): "5v"})
             if side == "right":
@@ -39,7 +36,7 @@ class PowerCircuitTests(unittest.TestCase):
                 with self.subTest(side=side, short=(a, b)), self.assertRaises(ValueError):
                     verify_isolation(side, {p: b if n == a else n for p, n in pins.items()})
 
-            for ref, numbers in [(sw, "123"), (jack, ("1", "2", "MP")), ("J201", "123456" if side == "right" else "")]:
+            for ref, numbers in [(sw, "123"), ("J201", "123456" if side == "right" else "")]:
                 for a, b in combinations(numbers, 2):
                     with self.subTest(ref=ref, swap=(a, b)), self.assertRaises(ValueError):
                         verify_isolation(side, pins | {(ref, a): pins[ref, b], (ref, b): pins[ref, a]})

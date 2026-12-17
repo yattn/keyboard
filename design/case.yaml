@@ -40,13 +40,6 @@ mechanical_trial:
   power_switch_locators_mm: [6.8, 0.9, 0.75, 0.5] # pitch, hole diameter, max pin diameter, nominal projection
   power_switch_pad_y_mm: [1.85, 4.30] # near and far edges relative to pin centres
   power_switch_access_width_mm: 7 # fingernail access envelope
-  # JST SH SM02B-SRSS-TB, mirrored underside. Datum is footprint origin.
-  battery_connector_xy_mm: [5.95, 8.5]
-  # Width, X-local limits (right-side coordinates), height incl. 0.25 margin.
-  # Plug depth 6.25, withdrawal reservation 3 mm; not measured cable bend.
-  battery_connector_service_mm: [4.5, -7.825, 1.925, 3.15]
-  # Conservative land rectangle: signal and two mechanical solder pads.
-  battery_connector_land_mm: [5.55, 4.8]
   # Right-only GT-F0501SR10-06S1101, top-side, cable toward sensor window.
   fpc_connector_xy_mm: [52, 76]
   # Width, rear/front offset and provisional height. Rear covers the signal lands.

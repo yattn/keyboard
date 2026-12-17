@@ -95,9 +95,6 @@ def make_plan(shape, electrical, case):
             "angle": -controller["angle"] if side == "left" else controller["angle"]}
         plan["sides"][side]["power_switch_xy_mm"] = [
             x_coord(t["power_switch_x_mm"]), t["power_switch_body_y_mm"]+t["power_switch_body_mm"][1]/2]
-        bx, by = t["battery_connector_xy_mm"]
-        plan["sides"][side]["battery_connector"] = {
-            "x": x_coord(bx), "y": by, "angle": 90 if side == "right" else -90}
         if side == "right":
             plan["sides"][side]["fpc_connector_xy_mm"] = case["mechanical_trial"]["fpc_connector_xy_mm"]
     plan["transform"] = matrix_transform(plan["sides"])

@@ -47,8 +47,7 @@ check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case
   check(drawCount("[data-pcb-outline]")===2&&drills>260&&drawCount("[data-pcb-hole]")===drills,"KiCad boards and drills");
   check(copper("front")===2&&copper("back")===2&&drawCount('[data-pcb-part="U1"]')===2,"both faces and actual BMP placements");
   check(drawing.querySelector('[data-pcb-part="J201"]')&&$("status").textContent.includes("通電不可"),"right FPC and non-production status");
-  for (const ref of ["J101","J202"])
-   check(drawCount('[data-pcb-part="'+ref+'"][data-pcb-face="back"]')===1,"AA connector on back");
+  check($("pcb-checks").textContent.includes("BT1"),"battery contacts are not yet placed");
   for(const i of [23,24,25,26]){
    check(drawCount('[data-pcb-part="D'+i+'"][data-pcb-face="back"]')===1,"D-pad diode on back");
    check(!drawCount('[data-pcb-part="SW'+i+'"]')&&$("pcb-checks").textContent.includes("SW"+i),"do not show trial contacts as wired");
