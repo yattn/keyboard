@@ -1,7 +1,7 @@
 """Printed shell and cup for the split enclosure. Dimensions are nominal, in mm."""
 from math import cos, radians, sin, sqrt
 
-from build123d import Axis, Box, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude, revolve
+from build123d import Axis, Box, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, chamfer, extrude, fillet
 
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
@@ -112,28 +112,53 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
     }
 
 
-def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, service, stop):
-    """Three self-supporting rim sectors and a bridge outside the functional voids."""
+def cup_mount_dimensions(orbit, trial, pcb_top):
+    mount = orbit["cup_mount"]
+    shaft = trial["press_fit"]["shaft_mm"]
+    seat = pcb_top + mount["seat_above_pcb_mm"]
+    radius = mount["pin_radius_mm"]
+    outer = radius + shaft/2 + mount["seat_lip_mm"]
+    return seat, radius, shaft, outer
+
+
+def cup_mount_reliefs(pose, orbit, trial, pcb_bottom, pcb_top, web):
+    """Board reliefs follow the same 45-degree roots, with existing router clearance."""
+    mount = orbit["cup_mount"]
+    seat, _, shaft, outer = cup_mount_dimensions(orbit, trial, pcb_top)
+    margin = trial["pcb_edge_clearance_mm"]
+    corner = trial["pcb_cut_radius_mm"]
+    inner = mount["root_inner_radius_mm"]
+    end = outer-(seat-pcb_top)+margin
+    span = shaft+2*margin
+    if not (seat-pcb_top > web and inner < end and 0 < corner <= margin):
+        raise ValueError("invalid cup mount PCB relief")
+    slot = Pos((inner+end)/2,0,(pcb_bottom+pcb_top)/2)*Box(
+        end-inner,span,pcb_top-pcb_bottom)
+    slot = fillet(slot.edges().filter_by(Axis.Z).group_by(Axis.X)[-1],corner)
+    return [pose*Rot(Z=angle)*slot for angle in mount["angles_deg"]]
+
+
+def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, trial, s, cover, service, stop):
+    """Blind vertical square pins, tapered integral roots, preserved sensor fill."""
     mount = orbit["cup_mount"]
     angles = mount["angles_deg"]
-    width = mount["arc_deg"]
     radius = cup["rim_outer_radius_mm"]
     h = g["case_height"]
-    band = deck_z-mount["band_height_mm"]
-    start = band-mount["ramp_height_mm"]
-    wall = mount["receiver_wall_mm"]
-    skin = mount["ramp_skin_mm"]
-    extra = mount["receiver_extra_deg"]
+    fit = trial["press_fit"]
+    seat, pin_radius, shaft, outer = cup_mount_dimensions(orbit, trial, pcb_top)
+    length, depth, lead = (fit[k] for k in ("insertion_mm","depth_mm","tip_chamfer_mm"))
+    half = shaft/2+s.web
     join = mount["boolean_overlap_mm"]
-    if not (len(angles) == len(set(angles)) == 3 and 0 < width < width+extra < 120
-            and 0 < start < band < deck_z and band > pcb_top
-            and 0 < skin < wall and wall >= s.web
+    inner = mount["root_inner_radius_mm"]
+    floor_inner = mount["root_floor_inner_mm"]
+    if not (len(angles) == len(set(angles)) == 3 and 0 < lead < length < depth
+            and pcb_top+s.web < seat < deck_z and h-seat-depth >= s.web-1e-6
+            and 0 < floor_inner < inner < pin_radius-shaft/2
             and 0 < join < h-deck_z-s.web):
-        raise ValueError("invalid cup rim press fit")
+        raise ValueError("invalid cup press fit or roof thickness")
 
-    def sector(profile, angle, span):
-        face = Face(Wire.make_polygon([(r, 0, z) for r,z in profile], close=True))
-        return pose*Rot(Z=angle-span/2)*revolve(face, axis=Axis.Z, revolution_arc=span)
+    def box(x0,x1,y0,y1,z0,z1):
+        return Pos((x0+x1)/2,(y0+y1)/2,(z0+z1)/2)*Box(x1-x0,y1-y0,z1-z0)
 
     # Preserve the inner sphere, sensor slide/beam, and full bearing pockets.
     clearance = pose*Pos(Z=g["ball_center_z"])*Sphere(cup["bowl_inner_radius_mm"])
@@ -189,27 +214,47 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
     added_volume = 0.0 if added is None else sum(part.volume for part in added.solids())
     if added_volume <= 1e-6:
         raise ValueError("cup bridge does not fill a gap")
-    # The ramp grows by one mm per mm of rise. The short cylindrical band
-    # has nominal zero clearance to the receiver; retention is physical.
-    rb = radius-(band-start)
-    if rb <= skin:
-        raise ValueError("cup rim ramp too narrow")
+    # Radial growth is 1:1 from the floor. Across the root, the shaft
+    # width is retained through the PCB, then expands 1:1 to the full seat.
+    root_bottom = outer-(seat-floor)
+    if not floor_inner < root_bottom < outer:
+        raise ValueError("invalid cup root floor")
+    radial = extrude(Face(Wire.make_polygon(
+        [(floor_inner,half,floor),(root_bottom,half,floor),
+         (outer,half,seat),(inner,half,seat)],close=True)),
+        amount=2*half,dir=(0,-1,0))
+    transverse = extrude(Face(Wire.make_polygon(
+        [(0,-shaft/2,floor),(0,shaft/2,floor),(0,shaft/2,seat-s.web),
+         (0,half,seat),(0,-half,seat),(0,-shaft/2,seat-s.web)],close=True)),
+        amount=outer,dir=(1,0,0))
+    root_blank = radial & transverse
+    centres = []
     for angle in angles:
-        patch = trim(sector([(rb-skin,start),(rb,start),(radius,band),
-                             (radius,deck_z),(radius-skin,deck_z)],angle,width))
-        if volume_intersection(patch,bowl) <= 1e-6:
-            raise ValueError("cup rim ramp lacks attachment")
-        receiver = sector([(radius,band),(radius+wall,band),
-                           (radius+wall,deck_z+join),(radius,deck_z+join)],
-                          angle,width+extra)
-        roof = sector([(radius,deck_z),(radius+wall,deck_z),
-                       (radius+wall,deck_z+join),(radius,deck_z+join)],
-                      angle,width+extra)
+        loc = pose*Rot(Z=angle)
+        root = trim(loc*root_blank)
+        if volume_intersection(root,bowl) <= 1e-6:
+            raise ValueError("cup pin root lacks attachment")
+        foot = loc*box(pin_radius-shaft/2,pin_radius+shaft/2,
+                       -shaft/2,shaft/2,seat-lead,seat)
+        if abs(volume_intersection(root,foot)-foot.volume) > 1e-5:
+            raise ValueError("cup pin lacks full root")
+        pin = box(pin_radius-shaft/2,pin_radius+shaft/2,-shaft/2,shaft/2,seat,seat+length)
+        pin = loc*chamfer(pin.edges().group_by(Axis.Z)[-1],lead)
+        boss = loc*box(pin_radius-half,pin_radius+half,-half,half,seat,deck_z+join)
+        roof = loc*box(pin_radius-half,pin_radius+half,-half,half,deck_z,h)
         missing_roof = roof-upper
         if missing_roof is not None and sum(part.volume for part in missing_roof.solids()) > 1e-5:
             raise ValueError("cup receiver outside solid roof")
-        upper = (upper+receiver).clean()
-        result = (result+patch).clean()
+        bore = loc*box(pin_radius-shaft/2,pin_radius+shaft/2,
+                       -shaft/2,shaft/2,seat-join,seat+depth)
+        receiver = boss-bore
+        for tool in reserved:
+            empty(pin,tool,"cup pin obstructs reserved space")
+            empty(receiver,tool,"cup receiver obstructs reserved space")
+        upper = (upper+boss-bore).clean()
+        result = (result+root+pin).clean()
+        center = foot.center()
+        centres.append([center.X,center.Y])
     # Check preservation in two consecutive unions. Comparing the final
     # side-filled shape directly to the unmounted bowl can misclassify
     # the entire original solid in OpenCascade. The sum of the two
@@ -254,9 +299,9 @@ def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, servi
         empty(upper,tool,"cup mount obstructs sensor or optical beam")
         empty(result,tool,"cup mount obstructs sensor or optical beam")
     return upper,result,{
-        "type": "rim sector press fit", "angles_deg": angles, "arc_deg": width,
-        "contact_radius_mm": radius, "contact_height_mm": deck_z-band,
-        "roof_remaining_mm": h-deck_z-join, "bridge_added_mm3": added_volume,
+        "type": "blind square press fit", "angles_deg": angles, "centres_xy_mm": centres,
+        "shaft_mm": shaft, "insertion_mm": length, "depth_mm": depth, "seat_z_mm": seat,
+        "roof_remaining_mm": h-seat-depth, "bridge_added_mm3": added_volume,
         "side_fill_added_mm3": side_added_volume,
         "retention_force_verified": False, "rotation_retention_verified": False,
     }

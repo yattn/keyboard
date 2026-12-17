@@ -9,7 +9,7 @@ from pathlib import Path
 
 from build123d import Axis, Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude, fillet
 
-from scripts.enclosure import cup_and_sensor, cylinder, mount_cup, shell_blank
+from scripts.enclosure import cup_and_sensor, cup_mount_reliefs, cylinder, mount_cup, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
@@ -346,6 +346,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     corner = trial["pcb_cut_radius_mm"]
     deck_cut = ball_pose*cylinder(cup["circular_top_radius_mm"], deck_z-1, h+1)
     pcb_cut = pcb_window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top, s.web, corner)
+    for relief in cup_mount_reliefs(ball_pose, orbit, trial, pcb_bottom, pcb_top, s.web):
+        if volume_intersection(pcb_cut,relief) <= 1e-6:
+            raise ValueError("cup mount relief is not connected to the ball window")
+        pcb_cut = (pcb_cut+relief).clean()
     slab = Pos(ball.x, -ball.y, (pcb_top+pcb_bottom)/2)*Box(100, 100, pcb_top-pcb_bottom)
     for object_ in (unit, sphere):
         if abs(volume_intersection(object_, slab) - volume_intersection(object_, pcb_cut)) > 1e-5:
@@ -495,13 +499,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         if side == "right":
             shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,
-                cup, deck_z, pcb_top, s, cover, sensor_service, ball_pose*stop)
+                cup, deck_z, pcb_top, trial, s, cover, sensor_service, ball_pose*stop)
             # Preserve the existing assembled interference and service checks.
             upper = (shell + cup_part).clean()
             for tool in cover:
                 empty(upper, tool, "assembled bowl obstructs sensor or optical beam")
             empty(cup_part, board, "cup meets fit board")
-            # Check the entire cup against the unchanged PCB window.
+            # Check the entire cup against the PCB window and its mount reliefs.
             # A Boolean difference of several independent additions may
             # return a ShapeList; the actual cup is one validated solid.
             for obstacle in (slab-pcb_cut).solids():

@@ -190,12 +190,13 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
             # The board and its printed template share the same router arcs:
-            # two at AA, four at the posts, plus two at the right sensor window.
+            # two at AA, four at the posts, plus two at the sensor window
+            # and six at the three right cup-mount reliefs.
             r = trial["pcb_cut_radius_mm"]
             for part in (pcb, board):
                 arcs = [edge for edge in part.edges() if edge.geom_type == GeomType.CIRCLE
                         and abs(edge.radius-r) < 1e-6 and abs(edge.center().Z-pcb_top) < 1e-6]
-                self.assertEqual(len(arcs), 6 if side == "left" else 8)
+                self.assertEqual(len(arcs), 6 if side == "left" else 14)
             cell = shapes[f"c4-{side}-ref-battery"]
             self.assertAlmostEqual(volume_intersection(cell,pcb),0)
             self.assertAlmostEqual(volume_intersection(cell,shapes[f"c4-{side}-bottom"]),0)
@@ -214,9 +215,25 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(volume_intersection(shell,bowl),0)
         self.assertAlmostEqual(volume_intersection(bowl,shapes["c4-right-fit-board"]),0)
         mount = cup["mount"]
-        self.assertEqual(mount["type"], "rim sector press fit")
-        self.assertEqual(len(mount["angles_deg"]),3)
-        self.assertAlmostEqual(mount["contact_height_mm"],.75)
+        self.assertEqual(mount["type"], "blind square press fit")
+        self.assertEqual(len(mount["centres_xy_mm"]),3)
+        self.assertEqual(mount["angles_deg"],[85,210,330])
+        fit = trial["press_fit"]
+        for name in ("shaft_mm","insertion_mm","depth_mm"):
+            self.assertEqual(mount[name],fit[name])
+        shaft, length, depth = (fit[k] for k in ("shaft_mm","insertion_mm","depth_mm"))
+        lead = fit["tip_chamfer_mm"]
+        seat = mount["seat_z_mm"]
+        for angle,(x,y) in zip(mount["angles_deg"],mount["centres_xy_mm"]):
+            loc = Pos(x,y,0)*Rot(Z=angle)
+            # Verify the actual straight shaft, full root, and free space
+            # beyond the tip, not only the reported nominal dimensions.
+            for lo,hi in ((seat-lead,seat),(seat,seat+length-lead)):
+                probe = loc*Pos(Z=(lo+hi)/2)*Box(shaft,shaft,hi-lo)
+                self.assertAlmostEqual(volume_intersection(bowl,probe),probe.volume,places=5)
+            probe = loc*Pos(Z=seat+(length+depth)/2)*Box(shaft,shaft,depth-length)
+            self.assertAlmostEqual(volume_intersection(shell,probe),0,places=6)
+            self.assertAlmostEqual(volume_intersection(bowl,probe),0,places=6)
         self.assertGreater(mount["bridge_added_mm3"],0)
         self.assertGreater(mount["side_fill_added_mm3"],0)
         self.assertFalse(mount["retention_force_verified"])
