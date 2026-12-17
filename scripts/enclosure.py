@@ -1,7 +1,7 @@
 """Printed shell and cup for the split enclosure. Dimensions are nominal, in mm."""
 from math import cos, radians, sin, sqrt
 
-from build123d import Axis, Box, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, chamfer, extrude
+from build123d import Axis, Box, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude, revolve
 
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
@@ -112,66 +112,112 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
     }
 
 
-def mount_cup(upper, bowl, pose, orbit, g, fit, deck_z, pcb_top, s, cover, service):
-    """Separate the right cup with three blind, integral square press fits."""
+def mount_cup(upper, bowl, pose, orbit, g, cup, deck_z, pcb_top, s, cover, service):
+    """Three self-supporting rim sectors and a bridge outside the functional voids."""
     mount = orbit["cup_mount"]
     angles = mount["angles_deg"]
-    radius = mount["pin_radius_mm"]
-    inner = mount["tab_inner_radius_mm"]
-    low = pcb_top + mount["pcb_clearance_mm"]
-    seat = low + mount["tab_thickness_mm"]
-    shaft, length, depth = (fit[k] for k in ("shaft_mm", "insertion_mm", "depth_mm"))
-    lead = fit["tip_chamfer_mm"]
-    half = shaft/2 + s.web
+    width = mount["arc_deg"]
+    radius = cup["rim_outer_radius_mm"]
     h = g["case_height"]
-    if not (len(angles) == len(set(angles)) == 3 and 0 < lead < length < depth
-            and 0 < inner < radius-half and pcb_top < low < seat < deck_z
-            and h-seat-depth >= s.web-1e-6 and mount["tab_thickness_mm"] >= s.web):
-        raise ValueError("invalid cup press-fit or roof thickness")
+    band = deck_z-mount["band_height_mm"]
+    start = band-mount["ramp_height_mm"]
+    wall = mount["receiver_wall_mm"]
+    skin = mount["ramp_skin_mm"]
+    extra = mount["receiver_extra_deg"]
+    join = mount["boolean_overlap_mm"]
+    if not (len(angles) == len(set(angles)) == 3 and 0 < width < width+extra < 120
+            and 0 < start < band < deck_z and band > pcb_top
+            and 0 < skin < wall and wall >= s.web
+            and 0 < join < h-deck_z-s.web):
+        raise ValueError("invalid cup rim press fit")
 
-    def box(x0, x1, y0, y1, z0, z1):
-        return Pos((x0+x1)/2, (y0+y1)/2, (z0+z1)/2)*Box(x1-x0, y1-y0, z1-z0)
+    def sector(profile, angle, span):
+        face = Face(Wire.make_polygon([(r, 0, z) for r,z in profile], close=True))
+        return pose*Rot(Z=angle-span/2)*revolve(face, axis=Axis.Z, revolution_arc=span)
 
-    clearance = pose*Pos(Z=g["ball_center_z"])*Sphere(g["radius"]+orbit["sphere_clearance_at_rim_mm"])
-    result = bowl
-    centres = []
+    # Preserve the inner sphere, sensor slide/beam, and full bearing pockets.
+    clearance = pose*Pos(Z=g["ball_center_z"])*Sphere(cup["bowl_inner_radius_mm"])
+    reserved = [clearance, *cover, *service]
+    for x,y in seats(g):
+        access = (Pos(x,y,g["contact_z"])*Sphere(g["bearing"])
+                  + Pos(x,y,0)*cylinder(g["bearing"],g["contact_z"],h))
+        pocket = Pos(x,y,0)*cylinder(g["pocket"],g["height"]-g["depth"],h+s.web)
+        reserved.extend((pose*access, pose*pocket))
+
+    def trim(shape):
+        for tool in reserved:
+            shape -= tool
+        return shape
+
+    # Close the non-functional bottom gap between the nearest bearing
+    # support and the sensor guide. The profile follows existing geometry
+    # rather than sampled STL coordinates; the service envelopes cut it back.
+    blank,_ = holder_parts(orbit)
+    bb = blank.bounding_box()
+    a = radians(orbit["sensor_tilt_deg"])
+    distance = g["radius"]+orbit["sensor_roof_gap_mm"]
+    thick = orbit["sensor_holder_depth_mm"]
+    end_x = distance*sin(a)+bb.min.Y*cos(a)
+    end_z = g["ball_center_z"]-distance*cos(a)+bb.min.Y*sin(a)
+    outer_x = (distance+thick)*sin(a)+bb.min.Y*cos(a)
+    outer_z = g["ball_center_z"]-(distance+thick)*cos(a)+bb.min.Y*sin(a)
+    floor = orbit["sensor_case_floor_mm"]
+    left = g["contact_r"]+s.web
+    mid = g["height"]+s.web
+    slope = cup["wall_run_per_rise"]
+    r0 = radius-slope*deck_z
+    if not floor < outer_z < end_z < pcb_top or not floor < g["height"] < mid < pcb_top:
+        raise ValueError("invalid bridge height")
+    profile = [(left,floor),(outer_x+join,floor),(outer_x+join,outer_z+join),
+               (end_x+join,end_z+join),(r0+slope*pcb_top+join,pcb_top),
+               (r0+slope*mid-join,mid),(left,g["height"])]
+    face = Face(Wire.make_polygon([(x,-bb.min.X,z) for x,z in profile], close=True))
+    bridge = trim(pose*extrude(face, amount=bb.size.X, dir=(0,-1,0)))
+    if volume_intersection(bridge,bowl) <= 1e-6:
+        raise ValueError("cup bridge lacks attachment")
+    result = (bowl+bridge).clean()
+    check_solid(result,None,s)
+    added = result-bowl
+    added_volume = 0.0 if added is None else sum(part.volume for part in added.solids())
+    if added_volume <= 1e-6:
+        raise ValueError("cup bridge does not fill a gap")
+    for tool in reserved:
+        empty(added,tool,"cup bridge obstructs reserved space")
+
+    # The ramp grows by one mm per mm of rise. The short cylindrical band
+    # has nominal zero clearance to the receiver; retention is physical.
+    rb = radius-(band-start)
+    if rb <= skin:
+        raise ValueError("cup rim ramp too narrow")
     for angle in angles:
-        loc = pose*Rot(Z=angle)
-        tab = loc*box(inner, radius+half, -half, half, low, seat)
-        tab -= clearance
-        for tool in (*cover, *service):
-            tab -= tool
-        check_solid(tab, None, s)
-        if volume_intersection(tab, bowl) <= 1e-6:
-            raise ValueError("cup tab lacks attachment")
-        boss = loc*box(radius-half, radius+half, -half, half, seat, deck_z+.2)
-        # A complete patch of existing roof must cover the blind bore.
-        roof = loc*box(radius-half, radius+half, -half, half, deck_z, h)
-        if abs(volume_intersection(upper, roof)-roof.volume) > 1e-5:
-            raise ValueError("cup press-fit boss outside solid roof")
-        bore = loc*box(radius-shaft/2, radius+shaft/2,
-                       -shaft/2, shaft/2, seat-.1, seat+depth)
-        pin = box(radius-shaft/2, radius+shaft/2,
-                  -shaft/2, shaft/2, seat, seat+length)
-        pin = loc*chamfer(pin.edges().group_by(Axis.Z)[-1], lead)
-        upper = (upper + boss - bore).clean()
-        result = (result + tab + pin).clean()
-        center = (loc*box(radius-.5, radius+.5, -.5, .5, seat, seat+1)).center()
-        centres.append([center.X, center.Y])
-    upper = check_solid(upper, None, s)
-    result = check_solid(result, None, s)
-    # Measure missing material directly. Reintegrating the common solid's
-    # curved faces can shift its calculated volume even for an intact bowl.
-    missing = bowl - result
+        patch = trim(sector([(rb-skin,start),(rb,start),(radius,band),
+                             (radius,deck_z),(radius-skin,deck_z)],angle,width))
+        if volume_intersection(patch,bowl) <= 1e-6:
+            raise ValueError("cup rim ramp lacks attachment")
+        receiver = sector([(radius,band),(radius+wall,band),
+                           (radius+wall,deck_z+join),(radius,deck_z+join)],
+                          angle,width+extra)
+        roof = sector([(radius,deck_z),(radius+wall,deck_z),
+                       (radius+wall,deck_z+join),(radius,deck_z+join)],
+                      angle,width+extra)
+        missing_roof = roof-upper
+        if missing_roof is not None and sum(part.volume for part in missing_roof.solids()) > 1e-5:
+            raise ValueError("cup receiver outside solid roof")
+        upper = (upper+receiver).clean()
+        result = (result+patch).clean()
+    upper = check_solid(upper,None,s)
+    result = check_solid(result,None,s)
+    missing = bowl-result
     removed = 0.0 if missing is None else sum(part.volume for part in missing.solids())
     if removed > 1e-5:
         raise ValueError(f"original cup material removed: {removed:.9g} mm^3")
-    empty(upper, result, "cup meets upper shell")
-    for tool in (*cover, *service):
-        empty(upper, tool, "cup mount obstructs sensor or optical beam")
-        empty(result, tool, "cup mount obstructs sensor or optical beam")
-    return upper, result, {
-        "centres_xy_mm": centres, "shaft_mm": shaft, "insertion_mm": length,
-        "depth_mm": depth, "seat_z_mm": seat, "tab_low_z_mm": low,
-        "roof_remaining_mm": h-seat-depth, "retention_force_verified": False,
+    empty(upper,result,"cup meets upper shell")
+    for tool in (*cover,*service):
+        empty(upper,tool,"cup mount obstructs sensor or optical beam")
+        empty(result,tool,"cup mount obstructs sensor or optical beam")
+    return upper,result,{
+        "type": "rim sector press fit", "angles_deg": angles, "arc_deg": width,
+        "contact_radius_mm": radius, "contact_height_mm": deck_z-band,
+        "roof_remaining_mm": h-deck_z-join, "bridge_added_mm3": added_volume,
+        "retention_force_verified": False, "rotation_retention_verified": False,
     }

@@ -495,14 +495,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         if side == "right":
             shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,
-                trial["press_fit"], deck_z, pcb_top, s, cover, sensor_service)
+                cup, deck_z, pcb_top, s, cover, sensor_service)
             # Preserve the existing assembled interference and service checks.
             upper = (shell + cup_part).clean()
             for tool in cover:
                 empty(upper, tool, "assembled bowl obstructs sensor or optical beam")
             empty(cup_part, board, "cup meets fit board")
+            # The new material must not alter the existing PCB-plane keepout.
+            added_cup = cup_part-optic
+            if added_cup is not None:
+                empty(added_cup, slab, "cup change reaches PCB plane")
             empty(cup_part, sphere, "cup meets main ball")
-            for dz in (0, .1, .25, .5, 1, 1.5, 2, 2.5, 3, 5, 8, 12, h):
+            for dz in (0, .1, .25, .5, .75, 1, 1.5, 2, 2.5, 3, 5, 8, 12, h):
                 moving_cup = Pos(Z=-dz)*cup_part
                 empty(moving_cup, shell, "cup vertical exit meets upper shell")
                 empty(moving_cup, references["switches"], "cup vertical exit meets MX")
