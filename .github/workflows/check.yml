@@ -79,7 +79,7 @@ jobs:
           set --
           if [ -n "$CAD_SHAPE" ]; then set -- --input "$CAD_SHAPE"; fi
           sh scripts/run-container.sh python -m scripts.c4_integration "$@"
-          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-left-{dpad-cap,dpad-face,dpad-press,dpad-dome,ref-membrane} print-dpad-{cap,face,press,dome}; do
+          for part in c4-{left,right}-{upper,bottom,lid,fit-board} c4-right-cup c4-left-{dpad-cap,dpad-face,dpad-press,dpad-dome,ref-membrane} print-dpad-{cap,face,press,dome}; do
             test -s "generated/c4-dpad/$part.stl"
             test -s "generated/c4-dpad/$part.step"
           done

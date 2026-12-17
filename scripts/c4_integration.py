@@ -9,7 +9,7 @@ from pathlib import Path
 
 from build123d import Axis, Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude, fillet
 
-from scripts.enclosure import cup_and_sensor, cylinder, shell_blank
+from scripts.enclosure import cup_and_sensor, cylinder, mount_cup, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
@@ -487,15 +487,29 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             empty(low, removal, f"{side}: PCB support obstructs battery exchange")
             bottom += low
             upper += high
+        cup_part = None
         if side == "right":
-            # The rim, lens seat and optical opening now share one datum.
-            upper = (upper + optic).clean()
-            for tool in cover:
-                empty(upper, tool, "integral bowl obstructs sensor or optical beam")
             bottom += ball_pose*stop
         else:
             upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
+        if side == "right":
+            shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,
+                trial["press_fit"], deck_z, pcb_top, s, cover, sensor_service)
+            # Preserve the existing assembled interference and service checks.
+            upper = (shell + cup_part).clean()
+            for tool in cover:
+                empty(upper, tool, "assembled bowl obstructs sensor or optical beam")
+            empty(cup_part, board, "cup meets fit board")
+            empty(cup_part, sphere, "cup meets main ball")
+            for dz in (0, .1, .25, .5, 1, 1.5, 2, 2.5, 3, 5, 8, 12, h):
+                moving_cup = Pos(Z=-dz)*cup_part
+                empty(moving_cup, shell, "cup vertical exit meets upper shell")
+                empty(moving_cup, references["switches"], "cup vertical exit meets MX")
+            mount["nominal_vertical_exit_poses_clear"] = True
+            cup["mount"] = mount
+        else:
+            shell = upper
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
@@ -572,7 +586,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":
                 result["c4-right-ref-ball"] = sphere
-        result[f"c4-{side}-upper"] = upper
+        result[f"c4-{side}-upper"] = shell
+        if cup_part is not None:
+            result["c4-right-cup"] = cup_part
         result[f"c4-{side}-bottom"] = bottom
         bb = upper.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, bb.max.Z],

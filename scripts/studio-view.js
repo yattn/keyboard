@@ -11,7 +11,7 @@ function createStudioView(boot, edit) {
   const inputs = new Map();
   let mode = "2d", side = "both", viewer, model, loading, failed = false, cadError = false, previousAxis, electronicDrag;
   const names = {
-    upper: "上面一体シェル（右は球受け込み）", bottom: "底板（単3電池ケース一体）", lid: "電池蓋（短スライド式）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
+    upper: "上面一体シェル", cup: "右球受け（別体圧入）", bottom: "底板（単3電池ケース一体）", lid: "電池蓋（短スライド式）", "fit-board": "樹脂位置確認板", "ref-pcb": "PCB包絡",
     "ref-battery": "電池", "ref-bmp": "BMP Boost", "ref-sockets": "ソケット",
     "ref-usb-access": "USB挿入範囲", "ref-hatch": "底面の電池交換口",
     "ref-switches": "MX本体", "ref-caps": "キーキャップ",
@@ -21,10 +21,10 @@ function createStudioView(boot, edit) {
     "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
   const dpadLayers = ["dpad-cap", "dpad-face", "dpad-press", "dpad-dome"];
-  const layers = new Set(["upper", "bottom", "lid", "ref-caps", "ref-ball", ...dpadLayers]);
+  const layers = new Set(["upper", "bottom", "lid", "cup", "ref-caps", "ref-ball", ...dpadLayers]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry",
+  const cadOnly = new Set(["cup","lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry",
                            ...dpadLayers,"ref-membrane"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
@@ -105,7 +105,7 @@ function createStudioView(boot, edit) {
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
-      for(const name of ["upper","lid","ref-caps",...dpadLayers])layers.delete(name);
+      for(const name of ["upper","lid","cup","ref-caps",...dpadLayers])layers.delete(name);
     }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });

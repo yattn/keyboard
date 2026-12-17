@@ -1,10 +1,11 @@
 """Printed shell and cup for the split enclosure. Dimensions are nominal, in mm."""
 from math import cos, radians, sin, sqrt
 
-from build123d import Axis, Box, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, extrude
+from build123d import Axis, Box, Cone, Cylinder, Face, Pos, Rot, Sphere, Wire, chamfer, extrude
 
 from scripts.orbit_sensor import holder_parts, holder_pose
 from scripts.orbit_support import seats
+from scripts.plate import check_solid, empty, volume_intersection
 
 
 def cylinder(r, lo, hi):
@@ -108,4 +109,65 @@ def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):
         "bowl_minimum_floor_mm": round(zc-inner_r,6), "rim_outer_radius_mm": rim_radius,
         "wall_run_per_rise": round(m,6), "optical_port_mm": [ray_width, aperture],
         "cover_minimum_mm_outside_opening": web, "support_seats": len(seats(g)),
+    }
+
+
+def mount_cup(upper, bowl, pose, orbit, g, fit, deck_z, pcb_top, s, cover, service):
+    """Separate the right cup with three blind, integral square press fits."""
+    mount = orbit["cup_mount"]
+    angles = mount["angles_deg"]
+    radius = mount["pin_radius_mm"]
+    inner = mount["tab_inner_radius_mm"]
+    low = pcb_top + mount["pcb_clearance_mm"]
+    seat = low + mount["tab_thickness_mm"]
+    shaft, length, depth = (fit[k] for k in ("shaft_mm", "insertion_mm", "depth_mm"))
+    lead = fit["tip_chamfer_mm"]
+    half = shaft/2 + s.web
+    h = g["case_height"]
+    if not (len(angles) == len(set(angles)) == 3 and 0 < lead < length < depth
+            and 0 < inner < radius-half and pcb_top < low < seat < deck_z
+            and h-seat-depth >= s.web-1e-6 and mount["tab_thickness_mm"] >= s.web):
+        raise ValueError("invalid cup press-fit or roof thickness")
+
+    def box(x0, x1, y0, y1, z0, z1):
+        return Pos((x0+x1)/2, (y0+y1)/2, (z0+z1)/2)*Box(x1-x0, y1-y0, z1-z0)
+
+    clearance = pose*Pos(Z=g["ball_center_z"])*Sphere(g["radius"]+orbit["sphere_clearance_at_rim_mm"])
+    result = bowl
+    centres = []
+    for angle in angles:
+        loc = pose*Rot(Z=angle)
+        tab = loc*box(inner, radius+half, -half, half, low, seat)
+        tab -= clearance
+        for tool in (*cover, *service):
+            tab -= tool
+        check_solid(tab, None, s)
+        if volume_intersection(tab, bowl) <= 1e-6:
+            raise ValueError("cup tab lacks attachment")
+        boss = loc*box(radius-half, radius+half, -half, half, seat, deck_z+.2)
+        # A complete patch of existing roof must cover the blind bore.
+        roof = loc*box(radius-half, radius+half, -half, half, deck_z, h)
+        if abs(volume_intersection(upper, roof)-roof.volume) > 1e-5:
+            raise ValueError("cup press-fit boss outside solid roof")
+        bore = loc*box(radius-shaft/2, radius+shaft/2,
+                       -shaft/2, shaft/2, seat-.1, seat+depth)
+        pin = box(radius-shaft/2, radius+shaft/2,
+                  -shaft/2, shaft/2, seat, seat+length)
+        pin = loc*chamfer(pin.edges().group_by(Axis.Z)[-1], lead)
+        upper = (upper + boss - bore).clean()
+        result = (result + tab + pin).clean()
+        center = (loc*box(radius-.5, radius+.5, -.5, .5, seat, seat+1)).center()
+        centres.append([center.X, center.Y])
+    upper = check_solid(upper, None, s)
+    result = check_solid(result, None, s)
+    if abs(volume_intersection(result, bowl)-bowl.volume) > 1e-5:
+        raise ValueError("original cup material removed")
+    empty(upper, result, "cup meets upper shell")
+    for tool in (*cover, *service):
+        empty(upper, tool, "cup mount obstructs sensor or optical beam")
+        empty(result, tool, "cup mount obstructs sensor or optical beam")
+    return upper, result, {
+        "centres_xy_mm": centres, "shaft_mm": shaft, "insertion_mm": length,
+        "depth_mm": depth, "seat_z_mm": seat, "tab_low_z_mm": low,
+        "roof_remaining_mm": h-seat-depth, "retention_force_verified": False,
     }

@@ -12,6 +12,7 @@ from scripts.layout import ROOT
 PARTS = {
     "upper": ("#ff9a35", "#32baff"),
     "bottom": ("#bc79f2", "#36e58f"),
+    "cup": (None, "#ff9a00"),
     "lid": ("#ffb15a", "#ffb15a"),
     "fit-board": ("#aaaaaa", "#aaaaaa"),
     "ref-pcb": ("#00bd64", "#00bd64"),

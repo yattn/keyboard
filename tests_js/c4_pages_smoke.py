@@ -398,6 +398,7 @@ check(shells.length===2 && shells.every(g=>["upper","bottom"].every(name=>g.chil
       "both press-fit shell pairs");
 check(loaded("dpad-cap") && loaded("dpad-face") && loaded("dpad-press") && loaded("dpad-dome"), "assembled D-pad including the press plate and dome");
 check(!boot.cad_meshes.right["dpad-dome"], "retainer only on left");
+check(loaded("cup") && !boot.cad_meshes.left.cup, "detachable cup only on right");
 document.querySelector('[data-layer="dpad-press"]').click();
 check(!loaded("dpad-press") && loaded("dpad-cap"), "independent press plate inspection");
 document.querySelector('[data-layer="dpad-press"]').click();

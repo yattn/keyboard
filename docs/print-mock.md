@@ -4,7 +4,7 @@
 
 **実筐体には `shell-*.stl` を使わない。** `yattn/keyboard` の対象コミットで `docs/c4-integration.md`（印刷と組立）と `docs/c4-dpad.md`（左の十字キー）を参照する。印刷承認後、底板の4点圧入は右の実筐体で無通電評価し、左は右の合格後に印刷する。
 
-右上殻は天面を下にする。対象コミットの Layout check 成果物 `c4-integration-cad` の `c4-right-upper.stl` はX軸回りに180°回転する。右評価用ZIPの `04-print-right-upper-roof-down.stl` は回転済みなので再反転しない。
+右上殻は天面を下にする。対象コミットの Layout check 成果物 `c4-integration-cad` の `c4-right-upper.stl` はX軸回りに180°回転する。右球受けは別体の `c4-right-cup.stl` を使い、対象版の印刷手順に従う。旧一体版のZIPは使用しない。
 
 ## 生成
 

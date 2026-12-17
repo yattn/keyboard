@@ -38,6 +38,7 @@ class C4IntegrationTests(unittest.TestCase):
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins", "power-switch")}
         parts.update(f"c4-left-dpad-{kind}" for kind in ("cap", "face", "press", "dome"))
+        parts.add("c4-right-cup")
         refs.update(("c4-left-ref-membrane", "c4-right-ref-ball", "c4-right-ref-fpc-entry"))
         self.assertEqual(set(shapes), parts | refs)
         self.assertEqual(report["left"]["switch_count"], 22)
@@ -206,7 +207,17 @@ class C4IntegrationTests(unittest.TestCase):
         cup = report["trackball_cup"]
         ball = shapes["c4-right-ref-ball"].center()
         r = cup["circular_top_radius_mm"]
-        deck = shapes["c4-right-upper"]
+        shell = shapes["c4-right-upper"]
+        bowl = shapes["c4-right-cup"]
+        self.assertEqual(len(bowl.solids()), 1)
+        self.assertAlmostEqual(volume_intersection(shell,bowl),0)
+        self.assertAlmostEqual(volume_intersection(bowl,shapes["c4-right-fit-board"]),0)
+        mount = cup["mount"]
+        self.assertEqual(len(mount["centres_xy_mm"]),3)
+        self.assertFalse(mount["retention_force_verified"])
+        self.assertTrue(mount["nominal_vertical_exit_poses_clear"])
+        self.assertGreaterEqual(mount["roof_remaining_mm"],case["prototype_plate"]["min_web_mm"])
+        deck = (shell + bowl).clean()
         center = Pos(ball.X,ball.Y,h-.05)
         aperture = center*Cylinder(r,.1)
         ring = center*(Cylinder(r+.8,.1)-Cylinder(r,.2))
@@ -214,8 +225,8 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(volume_intersection(ring,deck),ring.volume,places=4)
         self.assertTrue(cup["upward_ball_path_clear"] and cup["lower_sensor_service_path_clear"])
         self.assertEqual(cup["support_seats"],3)
-        # The bowl cannot shift independently of the upper shell. Probe the
-        # module, its lens and the full optical field at both slide limits.
+        # Preserve the optical field in the nominal assembled position;
+        # actual cup retention is a separate physical check.
         orbit = read_yaml(design/"orbit40-test.yaml")
         g = geometry(orbit, dims)
         for sx, sy in seats(g):
@@ -245,7 +256,7 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(cup["bowl_minimum_floor_mm"], case["prototype_plate"]["min_web_mm"])
         self.assertLessEqual(cup["wall_run_per_rise"],1)
         fpc = shapes["c4-right-ref-fpc-entry"]
-        for kind in ("bottom","upper","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
+        for kind in ("bottom","upper","cup","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
         dp = next(p for p in data["candidate"]["parts"] if p["kind"] == "dpad")
         dd = read_yaml(design/"dpad-test.yaml")
