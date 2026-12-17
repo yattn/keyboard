@@ -115,6 +115,11 @@ jobs:
           CAD_SHAPE: ${{ inputs.shape }}
         run: |
           sh scripts/run-container.sh python -m scripts.pcb_plan --input generated/c4-dpad/keyboard-shape.json
+          # Temporary route review. Ordinary replay remains strict below.
+          if [ -z "$CAD_SHAPE" ]; then
+            sh scripts/kicad-probe.sh --review-routes
+            sh scripts/kicad-probe.sh --review-routes --dpad-trial
+          fi
           sh scripts/kicad-probe.sh
           if [ -z "$CAD_SHAPE" ]; then
             for side in left right; do test -s "generated/pcb-draft/matrix-$side.drc.json"; done

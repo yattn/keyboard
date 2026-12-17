@@ -2,21 +2,24 @@
 
 
 SWITCH = {"left": ("SW101", "1", "3"), "right": ("SW201", "3", "1")}
+BATTERY = {"left": "J101", "right": "J202"}
 
 
 def connections(side):
     """Connect the two throws in opposite order for mirrored operation (Torabo LP M/L)."""
     sw, on, off = SWITCH[side]
-    return {("BT1", "1"): "BAT+", ("BT1", "2"): "BAT_NEG",
+    jack = BATTERY[side]
+    return {(jack, "1"): "BAT+", (jack, "2"): "BAT_NEG", (jack, "MP"): "GND",
             (sw, "2"): "GND", (sw, on): "BAT_NEG", (sw, off): "BOOT"}
 
 
 def verify_isolation(side, pins):
     """Check whole KiCad nets, not just continuity of intended pairs."""
     sw, on, off = SWITCH[side]
-    ground = {("U1", p) for p in ("3", "4", "23", "26")} | {(sw, "2")}
+    jack = BATTERY[side]
+    ground = {("U1", p) for p in ("3", "4", "23", "26")} | {(sw, "2"), (jack, "MP")}
     expected = [ground, {("U1", "21")}, {("U1", "24")},  # VCC and 5V each NC
-                {("U1", "25"), ("BT1", "1")}, {("BT1", "2"), (sw, on)},
+                {("U1", "25"), (jack, "1")}, {(jack, "2"), (sw, on)},
                 {("U1", "22"), (sw, off)}]
     if side == "right":
         # Same-face cable: module 1..6 (power, CS, motion, SDIO, clock, GND)

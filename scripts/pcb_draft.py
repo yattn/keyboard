@@ -21,6 +21,9 @@ MX = "SW_Hotswap_Kailh_MX_1.00u"
 DIODE = "D_SOD-123"
 DPAD_TRIAL = "SW_Carbon_Comb_Trial"
 FPC = "GT-F0501SR10-06S1101"
+AA_FP = "JST_SH_SM02B-SRSS-TB_1x02-1MP_P1.00mm_Horizontal"
+AA_PART = "SM02B-SRSS-TB"
+AA_SYMBOL = "Connector_Generic_MountingPin:Conn_01x02_MountingPin"
 # J201 on the right carrier, not the opposite end of the same-side FPC.
 PAW = {"1": "GND", "2": "PAW_SCLK", "3": "PAW_SDIO", "4": "PAW_MOTION",
        "5": "PAW_CS", "6": "PAW_POWER", "MP": "GND"}
@@ -52,7 +55,7 @@ def schematic(side, data, path, *, dpad_trial=False):
                f'(title_block (title "C4 {side} / circuit draft - do not fabricate or power"))',
                '(lib_symbols', library_symbol("C4", "BMP_Boost"),
                library_symbol("Device", "D_Small"), library_symbol("Switch", "SW_Push"),
-               library_symbol("Device", "Battery_Cell"), library_symbol("Switch", "SW_SPDT"),
+               library_symbol(*AA_SYMBOL.split(":")), library_symbol("Switch", "SW_SPDT"),
                library_symbol("power", "PWR_FLAG")]
     if side == "right":
         entries.append(library_symbol("C4", "PAW_FPC"))
@@ -138,20 +141,23 @@ def schematic(side, data, path, *, dpad_trial=False):
     note(200.66, 130.81, "AA POWER   /   USB STARTUP", 2.54)
     power = pcb_power.connections(side)
     sw, on, off = pcb_power.SWITCH[side]
-    symbol("Device:Battery_Cell", "BT1", "1 x AA", "", 266.70, 160.02, 0,
-           {p: power["BT1", p] for p in ("1", "2")}, (278.13, 156.21))
+    jack = pcb_power.BATTERY[side]
+    symbol(AA_SYMBOL, jack, AA_PART, f"Connector_JST:{AA_FP}", 266.70, 160.02, 0,
+           {p: power[jack, p] for p in ("1", "2", "MP")}, (278.13, 156.21))
+    note(271.78, 168.91, "External AA: pin 1 +, pin 2 isolated return")
     symbol("Switch:SW_SPDT", sw, "K3-1280S-F1", "C4:SW_K3-1280S-F1", 232.41, 185.42, 0,
            {p: power[sw, p] for p in ("1", "2", "3")}, (232.41, 173.99))
     ret_y, boot_y = (182.88, 187.96) if on == "1" else (187.96, 182.88)
-    wire(266.70, 266.70, 154.94, "cellpos", 147.32)
-    port("BAT+", 288.29, 266.70, 147.32, "bat")
-    wire(266.70, 266.70, 162.56, "cellneg", ret_y)
-    port("BAT_NEG", 237.49, 266.70, ret_y, "return")
+    port("BAT+", 246.38, 261.62, 160.02, "bat")
+    port("BAT_NEG", 246.38, 261.62, 162.56, "battery_return")
+    port("GND", 287.02, 266.70, 170.18, "mount")
+    wire(266.70, 266.70, 167.64, "mount_drop", 170.18)
+    port("BAT_NEG", 254.00, 237.49, ret_y, "return")
     port("BOOT", 254.00, 237.49, boot_y, "boot")
     port("GND", 208.28, 227.33, 185.42, "gnd")
     # The cell and switch have passive pins. Identify the AA source and switched
     # return for ERC only; these flags do not supply or qualify the sensor rail.
-    for ref, x, y in (("#FLG01", 266.70, 147.32), ("#FLG02", 208.28, 185.42)):
+    for ref, x, y in (("#FLG01", 246.38, 160.02), ("#FLG02", 208.28, 185.42)):
         entries.append(f'(symbol (lib_id "power:PWR_FLAG") (at {x} {y} 0) (unit 1) '
                        f'(in_bom no) (on_board no) (uuid "{uid(side,ref)}") '
                        f'(property "Reference" "{ref}" (at {x} {y} 0) (effects (font (size 1 1)) (hide yes))) '
@@ -203,6 +209,11 @@ def verify_carrier(side, data, xml):
     pcb_power.verify_isolation(side, pins)
     sw = pcb_power.SWITCH[side][0]
     footprints = [(sw, "SW_K3-1280S-F1", ["1", "2", "3"])]
+    jack = pcb_power.BATTERY[side]
+    fp = pcb.FootprintLoad(str(LIB/"footprints"/"Connector_JST.pretty"), AA_FP)
+    if (fp is None or xml.findtext(f"./components/comp[@ref='{jack}']/footprint") != f"Connector_JST:{AA_FP}"
+            or sorted(p.GetNumber() for p in fp.Pads()) != ["1", "2", "MP", "MP"]):
+        raise ValueError(f"{side}: wrong AA connector footprint")
     if side == "right":
         footprints.append(("J201", FPC, ["1", "2", "3", "4", "5", "6", "MP", "MP"]))
     for i, item in enumerate(data["inputs"], 1):
@@ -222,7 +233,7 @@ def point(x, y):
     return pcb.VECTOR2I(pcb.FromMM(x), pcb.FromMM(y))
 
 
-def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
+def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial, review=False):
     board = pcb.BOARD()
     board.GetDesignSettings().SetBoardThickness(pcb.FromMM(thickness))
     if trial:
@@ -310,13 +321,18 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
     if sensor_xy is not None:
         # C4 top-side mount and +Y entry toward the sensor cutout, at the CAD datum.
         add("C4", FPC, "J201", FPC, *sensor_xy, 0)
+    jack = pcb_power.BATTERY[side]
+    c = data["battery_connector"]
+    add("Connector_JST", AA_FP, jack, AA_PART, c["x"], c["y"], c["angle"], back=True)
+    fingerprints = []
     if routed:
-        pcb_routes.route(board, side, edges)
+        fingerprints.append(pcb_routes.route(board, side, edges, review=review))
     if trial:
         for ref, args in electrodes.items():
             add("C4", DPAD_TRIAL, ref, *args)
-        pcb_routes.route(board, side, edges, dpad_footprint=C4_LIB/f"{DPAD_TRIAL}.kicad_mod")
-    omitted = ["BT1"] if trial else ["BT1", *electrodes]
+        fingerprints.append(pcb_routes.route(board, side, edges,
+                            dpad_footprint=C4_LIB/f"{DPAD_TRIAL}.kicad_mod", review=review))
+    omitted = [] if trial else list(electrodes)
     unplaced = sorted(pins.keys() - expected.keys())
     if unplaced != sorted(omitted):
         raise ValueError(f"{side}: unexpected unplaced symbols: {unplaced}")
@@ -343,6 +359,18 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
             or any(not p.IsOnLayer(pcb.B_Cu) or p.IsOnLayer(pcb.F_Cu)
                    or p.GetPosition().y <= sw.GetPosition().y for p in pads)):
         raise ValueError(f"{side}: power switch placement or pin order changed")
+    fp = footprints[jack]
+    sign = 1 if side == "right" else -1
+    pads = {p.GetNumber(): p for p in fp.Pads() if p.GetNumber() != "MP"}
+    if (fp.GetLayer() != pcb.B_Cu or fp.GetPosition() != point(c["x"], c["y"])
+            or fp.GetOrientationDegrees() % 360 != (180-c["angle"]) % 360
+            or any(not p.IsOnLayer(pcb.B_Cu) or p.IsOnLayer(pcb.F_Cu) for p in fp.Pads())
+            or pads["1"].GetPosition() != point(c["x"]+sign*2, c["y"]+sign*.5)
+            or pads["2"].GetPosition() != point(c["x"]+sign*2, c["y"]-sign*.5)
+            or sorted((p.GetPosition().x, p.GetPosition().y) for p in fp.Pads() if p.GetNumber()=="MP")
+                != sorted((point(c["x"]-sign*1.875,c["y"]+dy).x,
+                           point(c["x"]-sign*1.875,c["y"]+dy).y) for dy in (-1.8,1.8))):
+        raise ValueError(f"{side}: AA connector position, polarity or mounting tabs changed")
     if sensor_xy is not None:
         fp = footprints["J201"]
         pads = sorted((p for p in fp.Pads() if p.GetNumber() != "MP"), key=lambda p: p.GetPosition().x)
@@ -362,11 +390,16 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
         # Only the explicitly unplaced schematic parts are absent, never filter net conflicts.
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
+            if review:
+                print(json.dumps(drc, ensure_ascii=False, indent=2), flush=True)
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
         if trial:
             pcb_routes.verify_contacts(reloaded, data["inputs"], dpad)
         pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes))
         check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
+        if review:
+            for name, fingerprint in fingerprints:
+                print(f"VERIFIED ROUTE CANDIDATE {name}: {fingerprint}", flush=True)
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.
     return count, unplaced, {**pcb_view.board_view(reloaded), "drc": check,
@@ -378,6 +411,8 @@ def main():
     parser.add_argument("--integration", type=Path, default=ROOT/"generated/c4-dpad")
     parser.add_argument("--plan", type=Path, default=ROOT/"generated/pcb-plan")
     parser.add_argument("--output", type=Path, default=ROOT/"generated/pcb-draft")
+    parser.add_argument("--review-routes", action="store_true",
+                        help="Review changed copper with full ERC/DRC in a separate non-production directory")
     parser.add_argument("--dpad-trial", action="store_true",
                         help="Generate the photo-estimate D-pad trial separately from the PCB viewer")
     args = parser.parse_args()
@@ -397,7 +432,12 @@ def main():
     routed = pcb_geometry(shape) == pcb_geometry(registered)
     if args.dpad_trial and (not routed or args.output.resolve() != ROOT/"generated/pcb-draft"):
         parser.error("--dpad-trial requires the registered PCB geometry and uses generated/dpad-pcb-trial")
-    out = ROOT/"generated/dpad-pcb-trial" if args.dpad_trial else args.output
+    if args.review_routes:
+        if not routed or args.output.resolve() != ROOT/"generated/pcb-draft":
+            parser.error("route review requires the registered geometry and uses a separate output")
+        out = ROOT/"generated"/("dpad-route-review" if args.dpad_trial else "pcb-route-review")
+    else:
+        out = ROOT/"generated/dpad-pcb-trial" if args.dpad_trial else args.output
     out.mkdir(parents=True, exist_ok=True)
     # Never publish a previous successful pair after a failed rebuild.
     (out/"pcb-view.json").unlink(missing_ok=True)
@@ -412,8 +452,8 @@ def main():
                  "paw-right.md"):
         shutil.copyfile(ROOT/"pcb"/name, out/name)
     major = pcb.GetBuildVersion().split(".")[0]
-    for kind, ext, var, libs in (("fp", "pretty", "FOOTPRINT", ["Diode_SMD"]),
-                                 ("sym", "kicad_sym", "SYMBOL", ["Device", "Switch", "power"])):
+    for kind, ext, var, libs in (("fp", "pretty", "FOOTPRINT", ["Diode_SMD", "Connector_JST"]),
+                                 ("sym", "kicad_sym", "SYMBOL", ["Device", "Switch", "power", "Connector_Generic_MountingPin"])):
         paths = {"C4": f"${{KIPRJMOD}}/C4.{ext}"}
         for lib in libs:
             paths[lib] = f"${{KICAD{major}_{var}_DIR}}/{lib}.{ext}"
@@ -448,7 +488,7 @@ def main():
         pcb_path = path.with_suffix(".kicad_pcb")
         count, absent, boards[side], antenna = placement(
             side, data, xml, geometry[side]["pcb_edges_xy_mm"], plan["pcb_thickness_mm"],
-            pcb_path, routed, dpad=dpad, trial=trial)
+            pcb_path, routed, dpad=dpad, trial=trial, review=args.review_routes)
         path.with_suffix(".kicad_prl").unlink(missing_ok=True)
         report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
                                  "mx_placements": count, "unplaced_inputs": sum(ref.startswith("SW") for ref in absent),
@@ -467,12 +507,12 @@ def main():
                 for item in pending]
     dpad_pending = ("D-pad electrode fit, finish and contact resistance" if args.dpad_trial
                     else "D-pad electrodes and their connections")
-    report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits", "battery contacts",
+    report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits", "battery contact fit, cable, insulation and polarity",
                              dpad_pending, "final board outline and cutouts",
                              "BMP antenna clearance and BLE performance", "physical fit", "product ERC/DRC"]
     if not routed:
         report["unresolved"].append("custom shape: placement only; reroute and run DRC")
-    if not args.dpad_trial:
+    if not args.dpad_trial and not args.review_routes:
         view = json.dumps({"routed": routed, "sides": boards}, separators=(",", ":")).encode()
         report["pcb_view_sha256"] = sha256(view).hexdigest()
         (out/"pcb-view.json").write_bytes(view)
