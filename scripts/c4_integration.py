@@ -529,8 +529,32 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         service = place_aa(aa[0]["service"], side, pose)
         empty(service, bottom, "bottom obstructs AA hatch release")
         empty(service, upper, "upper shell obstructs AA hatch release")
+        # Provisional JST SH footprint datum, mirrored on the underside.
+        # Check land support and unplug space independently of copper routing.
+        bx, by = trial["battery_connector_xy_mm"]
+        sign = 1 if side == "right" else -1
+        bx = bx if sign == 1 else axis-bx
+        lw, lh = trial["battery_connector_land_mm"]
+        land = box_at(bx, by, lw, lh, pcb_bottom, pcb_top)
+        if (land-references["pcb"]).volume > 1e-6:
+            raise ValueError(f"{side}: AA connector lands lack PCB support")
+        sw, start, end, depth = trial["battery_connector_service_mm"]
+        connector_service = box_at(bx+sign*(start+end)/2, by, end-start, sw,
+                                   pcb_bottom-depth, pcb_bottom)
+        connector_body = box_at(bx-sign*.45, by, 4.25, 4.0,
+                                pcb_bottom-2.9, pcb_bottom)
+        for label, obstacle in {**references, "bottom": bottom, "upper": upper,
+                                "AA terminals": terminals, "AA removal": removal}.items():
+            for solid in obstacle.solids():
+                empty(connector_service, solid, f"{side}: AA connector service meets {label}")
+        placement["battery_connector"] = {
+            "footprint_origin_xy_mm": [bx, by],
+            "footprint_angle_deg": 90*sign,
+            "nominal_service_clear": True,
+            "cable_fit_verified": False}
         moving = ("pcb","bmp","sockets","power-switch","top-pins")
         departure = {key: references[key] for key in moving}
+        departure["aa-connector"] = connector_body
         if side == "right":
             departure["fpc-entry"] = references["fpc-entry"]
         held = {"sensor": cover[0], "lens": cover[1]} if side == "right" else {}

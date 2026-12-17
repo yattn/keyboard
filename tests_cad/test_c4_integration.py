@@ -69,6 +69,10 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(report[side]["size_mm"][0], x1-x0, places=3)
             self.assertAlmostEqual(report[side]["size_mm"][1], y1-y0, places=3)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
+            connector = report[side]["placement"]["battery_connector"]
+            self.assertTrue(connector["nominal_service_clear"])
+            self.assertFalse(connector["cable_fit_verified"])
+            self.assertEqual(connector["footprint_angle_deg"], 90 if side == "right" else -90)
             switch = shapes[f"c4-{side}-ref-power-switch"]
             self.assertAlmostEqual(volume_intersection(switch, shapes[f"c4-{side}-bottom"]), 0)
             x = report["mechanical_trial"]["power_switch_x_mm"]

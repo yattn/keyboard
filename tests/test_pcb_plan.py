@@ -100,6 +100,17 @@ class PCBPlanTests(unittest.TestCase):
         self.assertNotIn("fpc_connector_xy_mm", sides["left"])
         self.assertEqual(sides["right"]["fpc_connector_xy_mm"], xy)
 
+    def test_aa_connector_follows_case_datum(self):
+        case = copy.deepcopy(self.case)
+        case["mechanical_trial"]["battery_connector_xy_mm"] = [6.2, 8.75]
+        sides = make_plan(self.shape, self.electrical, case)["sides"]
+        self.assertEqual(sides["right"]["battery_connector"],
+                         {"x": 6.2, "y": 8.75, "angle": 90})
+        self.assertAlmostEqual(sides["left"]["battery_connector"]["x"],
+                               case["mirror_axis_mm"]-6.2)
+        self.assertEqual(sides["left"]["battery_connector"]["y"], 8.75)
+        self.assertEqual(sides["left"]["battery_connector"]["angle"], -90)
+
     def test_rear_controls_follow_common_placement(self):
         shape = copy.deepcopy(self.shape)
         c = shape["electronics"]["controller"]
