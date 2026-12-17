@@ -93,7 +93,10 @@ def supports(design, e, floor, trial, low, high):
         for side in (-1, 1):
             legs.append(block(*sorted((sign*length/4, sign*(length/4+2*t))),
                               *sorted((side*hh, side*(hh+t))), 3*t, axis))
-    clearance = Compound(children=[terminal, terminal.mirror(Plane.YZ)])
+    # Flatten the two contacts so containment and collision checks operate
+    # on the four physical envelope solids, not nested compounds.
+    clearance = Compound(children=[metal, lead, metal.mirror(Plane.YZ),
+                                   lead.mirror(Plane.YZ)])
     return legs, clearance, {
         "pcb_notch_mm": aa_pcb_notch(e, trial, panel),
         "terminal_top_z_mm": round(aa_terminal_top(e, floor, c), 6),
@@ -123,15 +126,21 @@ def install(parts, report, side, pose, floor, outside, bottom, battery, removal,
     walls = placed(frame-blank, side, pose)
     lid = placed(parts["lid"], side, pose)
     terminals = placed(parts["terminals"], side, pose)
-    for item in (cut, walls, lid, terminals):
-        if abs(item.volume-volume_intersection(item, outside)) > 1e-5:
-            raise ValueError("AA tray outside the case")
+    for label, item in (("cut", cut), ("walls", walls), ("lid", lid),
+                        ("terminals", terminals)):
+        # OCP common volume for nested or touching solids can be unreliable.
+        # Check the actual material outside the enclosure one solid at a time.
+        excess = sum(s.volume for solid in item.solids()
+                     for s in (solid-outside).solids())
+        if excess > 1e-5:
+            raise ValueError(f"AA tray outside the case: {label} ({excess:.6g} mm³)")
     # The right floor is still a blank under the sensor at this stage.
     # Only the AA additions must clear the untrimmed component envelopes.
     for item in obstacles:
         empty(lid, item, "AA lid meets component")
         empty(walls, item, "AA tray meets component")
-        empty(terminals, item, "AA terminal envelope meets component")
+        for terminal in terminals.solids():
+            empty(terminal, item, "AA terminal envelope meets component")
     bottom = (bottom-cut).fuse(*walls.solids()).clean()
     empty(removal, bottom, "AA tray obstructs downward exchange")
     empty(lid, bottom, "AA lid meets the bottom")
