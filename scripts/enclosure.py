@@ -160,8 +160,12 @@ def mount_cup(upper, bowl, pose, orbit, g, fit, deck_z, pcb_top, s, cover, servi
         centres.append([center.X, center.Y])
     upper = check_solid(upper, None, s)
     result = check_solid(result, None, s)
-    if abs(volume_intersection(result, bowl)-bowl.volume) > 1e-5:
-        raise ValueError("original cup material removed")
+    # Measure missing material directly. Reintegrating the common solid's
+    # curved faces can shift its calculated volume even for an intact bowl.
+    missing = bowl - result
+    removed = 0.0 if missing is None else sum(part.volume for part in missing.solids())
+    if removed > 1e-5:
+        raise ValueError(f"original cup material removed: {removed:.9g} mm^3")
     empty(upper, result, "cup meets upper shell")
     for tool in (*cover, *service):
         empty(upper, tool, "cup mount obstructs sensor or optical beam")
