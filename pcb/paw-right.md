@@ -9,3 +9,18 @@
 - [LPの3線SPI設定](https://github.com/sekigon-gonnoc/zmk-keyboard-torabo-tsuki-lp/blob/c3dfa3c963456b550845b29cf01f549531a0c05e/snippets/input-trackball/input-trackball.overlay)を基にP0.08を高駆動の `PAW_POWER` 候補とする。LP M/LのJ201.6は、ネット名がVCCでも実際にはLP U201.2（P0.08）であり、[BMP Boostの通常ヘッダ](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/README.md#L26-L63)21番のVCCにはつながらない。[公式拡張例](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/README.md#L102-L145)も同モジュールを別のGPIOで給電する。
 - モジュールの「3.3V」表記と動作電流0.27 mAは許容電圧・突入電流の保証ではない。[nRF52840のGPIO仕様](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/gpio.html)ではVDDが仮に2.4 Vなら、高駆動・3 mAの試験点の出力Highは2.0～2.4 V。現物の版と単3の使用範囲・電池なしUSBで、起動時の電圧・電流、信号レベル、停止時の逆給電をLPの同版と比較するまで直結を確定しない。
 - CS・MOTIONは負論理、SDIOは送受信共用、SCLKは設定上限2 MHz。[候補ドライバ](https://github.com/sekigon-gonnoc/zmk-driver-paw3222/blob/0e1835c57f88d215ce401b6d0901f361629621fc/src/paw3222.c#L699-L764)のデバイスサスペンドでは給電とMOTION割込みを止める。通常待機とは区別し、最初の球操作での復帰・入力の取りこぼしを現物で確認する（REQ-024）。
+
+## 無通電での照合表（#137・#138）
+
+番号は各コネクタの端子番号。基板を裏返しても読み替えない。生成時には保存後のJ201の基板面と端子順も検査するが、ケーブルの向きや実物の導通までは判定しない。
+
+| J201 | モジュール | 信号 | C4のBMP U1 |
+| --- | --- | --- | --- |
+| 1 | 6 | GND | 3・4・23・26、J201固定脚2個と共通 |
+| 2 | 5 | SCLK | 5 (P0.18) |
+| 3 | 4 | SDIO | 6 (P0.16) |
+| 4 | 3 | MOTION | 7 (P0.19) |
+| 5 | 2 | CS | 8 (P0.20) |
+| 6 | 1 | 給電候補 | 1 (P0.08) |
+
+標準案のSCLKは基板配線（`pcb/routes-right.json`）だけで120.51 mm。LP M/Lの54.86/59.28 mm（#137）より長いが、現配置では端子間の直線でも103.79 mmある。GNDも同じ面を並走し、どちらもBMPからJ201までビアなし。長さだけで再配線や動作保証はしない。実ケーブルを含めた波形・通信エラー、起動・休眠・復帰時の電圧降下と信号線（特にCS・SDIO）からの逆給電は別途通電承認後に確認する。ポインターのXY方向も実装姿勢で照合し、LPの反転設定をそのまま転用しない。

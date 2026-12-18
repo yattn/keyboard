@@ -7,14 +7,14 @@ from itertools import combinations
 from math import cos, hypot, pi, radians, sqrt
 from pathlib import Path
 
-from build123d import Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude
+from build123d import Axis, Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude, fillet
 
-from scripts.enclosure import cup_and_sensor, cylinder, shell_blank
+from scripts.enclosure import cup_and_sensor, cup_mount_reliefs, cylinder, mount_cup, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
-from scripts.c4_latch import coupon, fasten, removal_poses
-from scripts.aa_hatch_trial import models as aa_models
+from scripts.c4_press_fit import board_relief, fasten
+from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa
 from scripts.c4_seats import board_seats
 from scripts.case_outline import case_plan, mirror
@@ -22,6 +22,7 @@ from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import check_solid, empty, save, settings, volume_intersection
 from scripts.c4_dpad import MountedDpad
+from scripts.dpad_geometry import print_pose
 
 
 def prism(points, z, height):
@@ -29,7 +30,7 @@ def prism(points, z, height):
     return extrude(face, amount=height, dir=(0, 0, 1))
 
 
-def window(ball, radius, bounds, z0, z1, web):
+def pcb_window(ball, radius, bounds, z0, z1, web, corner):
     """Connected circular ball clearance and rectangular sensor-side relief."""
     h = z1-z0
     center = (z0+z1)/2
@@ -40,7 +41,8 @@ def window(ball, radius, bounds, z0, z1, web):
     # Merge the relief with the ball opening instead of leaving a fragile sliver.
     x0 = min(x0, radius-web)
     slot = Pos(ball.x+(x0+x1)/2, -ball.y+(y0+y1)/2, center)*Box(x1-x0, y1-y0, h)
-    return circle + slot
+    # Only the two far corners are inside corners of the milled board.
+    return circle + fillet(slot.edges().filter_by(Axis.Z).group_by(Axis.X)[-1], corner)
 
 
 def switch_box(p, width, z0, z1):
@@ -324,9 +326,6 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     electrical = read_yaml(design/"electronics.yaml")
     e = {**electrical["c4_placement"], **electronics_placement(data)}
     wall = d["wall"]
-    pocket_depth = trial["latch_pocket_depth_mm"]
-    if pocket_depth <= 0 or wall < pocket_depth+s.web-1e-6:
-        raise ValueError("perimeter latch requires a blind pocket and minimum outer web")
     if d["key"] < 7:
         raise ValueError("keycap envelope meets plate")
     pcb_top = h-e["pcb_top_below_plate_mm"]
@@ -344,8 +343,13 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     # The board clears the flared cup as well as the sphere and the angled sensor.
     pcb_radius = max(sqrt(max(0,(diameter/2)**2-distance**2)),
                      cup["rim_outer_radius_mm"]-(deck_z-pcb_top)*cup["wall_run_per_rise"])+.5
-    deck_cut = window(ball, cup["circular_top_radius_mm"], None, deck_z-1, h+1, s.web)
-    pcb_cut = window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top, s.web)
+    corner = trial["pcb_cut_radius_mm"]
+    deck_cut = ball_pose*cylinder(cup["circular_top_radius_mm"], deck_z-1, h+1)
+    pcb_cut = pcb_window(ball, pcb_radius, pcb_bounds, pcb_bottom, pcb_top, s.web, corner)
+    for relief in cup_mount_reliefs(ball_pose, orbit, trial, pcb_bottom, pcb_top, s.web):
+        if volume_intersection(pcb_cut,relief) <= 1e-6:
+            raise ValueError("cup mount relief is not connected to the ball window")
+        pcb_cut = (pcb_cut+relief).clean()
     slab = Pos(ball.x, -ball.y, (pcb_top+pcb_bottom)/2)*Box(100, 100, pcb_top-pcb_bottom)
     for object_ in (unit, sphere):
         if abs(volume_intersection(object_, slab) - volume_intersection(object_, pcb_cut)) > 1e-5:
@@ -363,21 +367,19 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                                     "rectangle_relative_xy_mm": pcb_bounds},
               "placement_assumptions_mm": e,
               "trackball_cup": cup, "final_fit_verified": False,
-              "case_closure": {"type": "perimeter hook and release latch",
-                               "pocket_depth_mm": pocket_depth,
-                               "coupon": "B2 opposed latches; not installed on the full case",
+              "case_closure": {"type": "blind square press fit",
                                "retention_force_verified": False},
               "mechanical_trial": trial,
               "unresolved": ["actual PCB and component dimensions", "battery and BMP Boost mounting",
                              "dummy-cell fit, terminal retention and insulation",
-                             "USB/FPC routing", "antenna keepout and RF performance", "printed clip force and fatigue", "ball retention and cleaning",
+                             "USB/FPC routing", "antenna keepout and RF performance", "press-fit retention and wear", "ball retention and cleaning",
                              "printability and physical tests",
                              "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"]}
-    aa = aa_models(design, integrated=True)
-    headroom = {k: round(deck_z-z, 6) for k, z in aa[1]["terminal_fold_top_z_mm"].items()}
-    if min(headroom.values()) <= 1e-6:
-        raise ValueError("no headroom for AA terminal fold below deck")
-    aa[1]["terminal_fold_headroom_upper_mm"] = headroom
+    aa = aa_models(design)
+    headroom = round(deck_z-aa[1]["terminal_top_z_mm"], 6)
+    if headroom <= 1e-6:
+        raise ValueError("no headroom for AA contact guide below deck")
+    aa[1]["terminal_headroom_upper_mm"] = headroom
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["exact_plan_wall_offset_mm"] = wall
@@ -409,7 +411,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         notch = pose*box_at(0, 0, hw, hl, pcb_bottom-1, pcb_top+1)
         for key in keys:
             empty(notch, switch_box(key, e["mx_body_width_mm"], pcb_bottom, pcb_top), "battery opening meets MX envelope")
-        pcb -= notch
+        # Keep the conservative rectangular clearance check also used by the editor.
+        pcb -= fillet(notch.edges().filter_by(Axis.Z), corner)
         pad = None
         if side == "right":
             pcb -= pcb_cut
@@ -417,6 +420,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             dp = next(p for p in parts if p.kind == "dpad")
             pad = MountedDpad(dp, read_yaml(design/"dpad-test.yaml"), h, floor, s,
                               pcb_top, pcb_bottom, trial["pcb_stop_gap_mm"])
+        pcb = board_relief(pcb, side, axis, trial, s.web, deck_z)
         check_solid(pcb, None, s)
         edges = pcb_edges(pcb)
         wall_shape = outside-cavity-floor_shape
@@ -487,21 +491,41 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             empty(low, removal, f"{side}: PCB support obstructs battery exchange")
             bottom += low
             upper += high
+        cup_part = None
         if side == "right":
-            # The rim, lens seat and optical opening now share one datum.
-            upper = (upper + optic).clean()
-            for tool in cover:
-                empty(upper, tool, "integral bowl obstructs sensor or optical beam")
             bottom += ball_pose*stop
         else:
             upper, bottom = pad.mount(upper, bottom, board)
-        upper, bottom, motion = fasten(upper, bottom, outside, side, floor, wall, trial)
+        upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
+        if side == "right":
+            shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,
+                cup, deck_z, pcb_top, trial, s, cover, sensor_service, ball_pose*stop)
+            # Preserve the existing assembled interference and service checks.
+            upper = (shell + cup_part).clean()
+            for tool in cover:
+                empty(upper, tool, "assembled bowl obstructs sensor or optical beam")
+            empty(cup_part, board, "cup meets fit board")
+            # Check the entire cup against the PCB window and its mount reliefs.
+            # A Boolean difference of several independent additions may
+            # return a ShapeList; the actual cup is one validated solid.
+            for obstacle in (slab-pcb_cut).solids():
+                empty(cup_part, obstacle, "cup exceeds existing PCB keepout")
+            empty(cup_part, references["pcb"], "cup meets PCB")
+            empty(cup_part, sphere, "cup meets main ball")
+            for dz in (0, .1, .25, .5, .75, 1, 1.5, 2, 2.5, 3, 5, 8, 12, h):
+                moving_cup = Pos(Z=-dz)*cup_part
+                empty(moving_cup, shell, "cup vertical exit meets upper shell")
+                empty(moving_cup, references["switches"], "cup vertical exit meets MX")
+            mount["nominal_vertical_exit_poses_clear"] = True
+            cup["mount"] = mount
+        else:
+            shell = upper
         for part in (bottom, upper, references["pcb"]):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
         terminals = place_aa(aa[0]["terminals"], side, pose)
         for part in (bottom, references["lid"], references["usb-access"], references["switches"]):
-            empty(terminals, part, "AA terminal fold or rear channel obstructed")
+            empty(terminals, part, "AA insulated terminal or solder tail obstructed")
         service = place_aa(aa[0]["service"], side, pose)
         empty(service, bottom, "bottom obstructs AA hatch release")
         empty(service, upper, "upper shell obstructs AA hatch release")
@@ -515,15 +539,18 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         for label, part in {**departure, **held}.items():
             empty(upper, part, f"upper shell meets {label}")
             empty(bottom, part, f"floor meets {label}")
-        # Check the whole rigid assembly, with a prescribed latch displacement.
-        for pose, stroke in removal_poses(motion):
-            rigid = pose*motion["rigid"]
-            moved_terminals = pose*terminals
-            head = pose*Pos(-motion["sign"]*stroke,0,0)*motion["head"]
+        # Lift the board's complete section relative to the descending
+        # bottom. This covers even the top of the terminal guides.
+        board_clearance = extrude(min(pcb.faces().filter_by(Axis.Z),key=lambda f:f.center().Z),
+                                  amount=h,dir=(0,0,1))
+        for item in (terminals,bottom):
+            empty(item,board_clearance,"bottom or AA terminal binds in PCB opening")
+        for dz in (0, .5, 1, 2, 3, 5, 8, 12, h):
+            moved = Pos(Z=-dz)*bottom
+            moved_terminals = Pos(Z=-dz)*terminals
             for label, obstacle in {"upper":upper,**departure,**held}.items():
                 empty(moved_terminals, obstacle, f"{side}: AA terminal clearance meets {label}")
-                empty(rigid, obstacle, f"{side}: floor release path meets {label}")
-                empty(head, obstacle, f"{side}: latch head release path meets {label}")
+                empty(moved, obstacle, f"{side}: vertical floor path meets {label}")
         for label, part in departure.items():
             for path in vertical_exit(part, h+1):
                 empty(path, upper, f"{side}: {label} vertical exit meets upper")
@@ -531,9 +558,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 for module in held.values():
                     empty(path, module, f"{side}: {label} vertical exit meets retained part")
         placement["nominal_electronics_vertical_sweeps_clear"] = True
-        placement["nominal_release_poses_clear"] = True
+        placement["nominal_vertical_floor_poses_clear"] = True
         lid = references.pop("lid")
-        empty(lid, bottom, "battery door meets final floor or latch")
+        empty(lid, bottom, "battery door meets final floor")
         result[f"c4-{side}-lid"] = check_solid(lid,None,s)
         caps = Compound(children=[
             Pos(key.x, -key.y, h+d["key"]-3.5)*Rot(Z=-key.angle)*Box(key.width, key.height, 7)
@@ -569,10 +596,12 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 result[f"c4-{side}-ref-{name}"] = shape
             if side == "right":
                 result["c4-right-ref-ball"] = sphere
-        result[f"c4-{side}-upper"] = upper
+        result[f"c4-{side}-upper"] = shell
+        if cup_part is not None:
+            result["c4-right-cup"] = cup_part
         result[f"c4-{side}-bottom"] = bottom
         bb = upper.bounding_box()
-        report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, h],
+        report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, bb.max.Z],
                         "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
                         "exact_cad_outer_area_mm2": outer_face.area,
                         "placement": placement, "pcb_edges_xy_mm": edges}
@@ -610,8 +639,9 @@ def _generate(data, output):
         placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
         placed.label = name
         assembly_parts.append(placed)
-    for label, part in zip(("upper-roof-down", "bottom"), coupon()):
-        save(part,output/f"c4-latch-coupon-b2-{label}")
+    for kind in ("cap", "face", "press", "dome"):
+        placed = shapes[f"c4-left-dpad-{kind}"]
+        save(print_pose(kind, placed), output/f"print-dpad-{kind}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")

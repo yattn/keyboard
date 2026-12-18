@@ -15,7 +15,10 @@ integration = Path(sys.argv[2]) if len(sys.argv)>2 else Path("generated/c4-dpad"
 generation = sha256((integration/"integration-report.json").read_bytes()).hexdigest()
 models = pages/"cad-models"/generation
 for source in integration.glob("*.stl"):
-    assert (models/source.name).read_bytes() == source.read_bytes(), source.name
+    if source.name.startswith("print-dpad-"):
+        assert not (models/source.name).exists(), source.name  # print files are not editor meshes
+    else:
+        assert (models/source.name).read_bytes() == source.read_bytes(), source.name
 for name in ("c4-clearance-assembly.step", "keyboard-shape.json", "integration-report.json"):
     assert (models/name).read_bytes() == (integration/name).read_bytes(), name
 
@@ -26,8 +29,10 @@ for name, view in (("shape.html", "3d"), ("cad.html", "cad")):
 assert not (pages/"cad-viewer.js").exists()
 
 report = json.loads((integration/"integration-report.json").read_bytes())
-aa = report["left"]["placement"]["integrated_aa_trial"]
-assert aa == report["right"]["placement"]["integrated_aa_trial"]
+assert report["case_closure"]["type"] == "blind square press fit"
+shaft = report["mechanical_trial"]["press_fit"]["shaft_mm"]
+aa = report["left"]["placement"]["aa_hatch"]
+assert aa == report["right"]["placement"]["aa_hatch"]
 scripts = {
     "index.html": """
 check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case outlines");
@@ -42,7 +47,11 @@ check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case
   check(drawCount("[data-pcb-outline]")===2&&drills>260&&drawCount("[data-pcb-hole]")===drills,"KiCad boards and drills");
   check(copper("front")===2&&copper("back")===2&&drawCount('[data-pcb-part="U1"]')===2,"both faces and actual BMP placements");
   check(drawing.querySelector('[data-pcb-part="J201"]')&&$("status").textContent.includes("通電不可"),"right FPC and non-production status");
-  check($("pcb-checks").textContent.includes("BT1")&&$("pcb-checks").textContent.includes("SW23"),"do not count unplaced as wired");
+  check($("pcb-checks").textContent.includes("BT1"),"battery contacts are not yet placed");
+  for(const i of [23,24,25,26]){
+   check(drawCount('[data-pcb-part="D'+i+'"][data-pcb-face="back"]')===1,"D-pad diode on back");
+   check(!drawCount('[data-pcb-part="SW'+i+'"]')&&$("pcb-checks").textContent.includes("SW"+i),"do not show trial contacts as wired");
+  }
   check(Boolean(drawCount('[data-pcb-kind="traces"]'))===boot.pcb.routed,"only routed board has copper traces");
   check($("pcb-checks").textContent.includes(boot.pcb.routed?"DRC 0件":"DRC未実施"),"real routed versus placement-only verification");
   document.querySelector('[data-pcb-layer="back"]').click();
@@ -92,10 +101,9 @@ const registered=JSON.parse(before), e=registered.electronics;
 const broken=structuredClone(registered);broken.electronics.controller.header_gap=8;
 importShape(broken);
 check(!$("electronics-visible").checked && $("studio-warning").textContent.includes("USB"),"electronic warning visible outside edit mode");
-importShape(registered);
-const thin=structuredClone(registered);thin.dimensions.wall=boot.minimum_latch_wall-.1;
+const thin=structuredClone(registered);thin.dimensions.wall=boot.minimum_wall-.1;
 importShape(thin);
-check($("studio-warning").textContent.includes("底板ラッチ"),"thin wall warns without losing the editable design");
+check($("studio-warning").textContent.includes("上縁"),"thin wall warns without losing the editable design");
 importShape(registered);
 const calibration=$("cal"), localCalibration=calibration.valueAsNumber===5?6:5;
 calibration.value=localCalibration;calibration.dispatchEvent(new Event("change"));
@@ -178,12 +186,14 @@ await new Promise((resolve,reject)=>{
   else if(++tries>100){clearInterval(timer);reject(Error("studio CAD load"));}
  },50);
 });
+const cupLayer = document.querySelector('[data-layer="cup"]');
 check(!document.querySelector('[data-layer="plate"]') &&
       document.querySelector('[data-layer="upper"]') &&
-      !document.querySelector('[data-layer="cup"]'), "no detachable bowl layer");
-check([...$("studio-downloads").querySelectorAll("a")].filter(a=>a.href.includes("c4-latch-coupon-b2-")).length===2,
-      "two matching latch coupon downloads");
-check(!$("studio-layers").hidden && $("studio-downloads").querySelectorAll("a").length > 20, "CAD layers and downloads");
+      cupLayer && cupLayer.checked && !cupLayer.disabled, "detachable bowl layer enabled in CAD");
+const registeredSTL = Object.values(boot.cad_meshes).flatMap(half=>Object.values(half).map(part=>new URL(part.url, location.href).href));
+const downloads = [...$("studio-downloads").querySelectorAll("a")].map(a=>a.href).filter(url=>url.endsWith(".stl"));
+check(!$("studio-layers").hidden && JSON.stringify(downloads.sort())===JSON.stringify(registeredSTL.sort()),
+      "one download per registered CAD mesh");
 check([...$("studio-downloads").querySelectorAll("a")].every(a=>a.href.includes("/cad-models/__GENERATION__/")),"all CAD downloads versioned");
 const stage3D=$("studio-stage");
 stage3D.style.width="296px";
@@ -200,7 +210,8 @@ check(JSON.stringify(snapshot()) === before, "view layers are not design edits")
 document.querySelector('[data-studio-view="2d"]').click();
 check(document.querySelector('[data-layer="ref-bmp"]').checked &&
  document.querySelectorAll('[data-electronics-view="controller"]').length===2,"CAD layer preserved in 2D");
-check(document.querySelector('[data-layer="fit-board"]').disabled,"CAD-only layers unavailable in 2D");
+check(document.querySelector('[data-layer="fit-board"]').disabled && cupLayer.disabled,
+      "CAD-only layers unavailable in 2D");
 check(!document.querySelector('[data-layer="ref-pcb"]').disabled,"PCB envelope available in 2D");
 document.querySelector('[data-layer="ref-caps"]').click();
 check(!document.querySelector(capSelector),"2D cap layer hidden");
@@ -355,12 +366,13 @@ check(!electronics.left_controller&&!$("studio-download-panel").hidden&&studio.e
 studio.select("2d");
 $("electronics-visible").click();
 {
-check(!$("left-bmp-preview") && !("left_bmp_preview" in boot) && !$("assembly-note").hidden, "integrated design replaces the old preset");
 const fixtureLinks = Array.from($("assembly-note").querySelectorAll("a"), a => a.href);
-check(["dpad-trial.md", "aa-hatch-trial.md", "aa-contact-trial.md"].every(name =>
-  fixtureLinks.some(url => url.endsWith("/docs/"+name))) && $("save-previous").hidden, "standalone tests, fresh browser");
+check(!$("assembly-note").hidden && [81,140,52].every(number =>
+  fixtureLinks.some(url => url.endsWith("/issues/"+number))) && $("save-previous").hidden, "prototype guidance, fresh browser");
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const aa = __AA__, opening = aa.opening_mm;
+check($("assembly-note").textContent.includes("__SHAFT__ mm角軸"), "press-fit dimension matches CAD");
+check(aa.slide_mm > 0 && $("assembly-note").textContent.includes("短スライド式"), "integrated sliding hatch");
 check(boot.battery_pcb_notch.join() === aa.pcb_notch_mm.join() &&
       boot.electronics_spec.battery_opening_mm.join() === opening.join(), "battery clearances match integrated CAD");
 for (const half of studio.model.halves) {
@@ -374,7 +386,6 @@ check(circle && Number(circle.getAttribute("r")) === boot.dpad.cap_diameter_mm/2
 const sweep = document.querySelector('[data-id="L_DPAD"] circle');
 check(Number(sweep.getAttribute("r")) === boot.dpad.surface_envelope_mm/2, "2D D-pad sweep");
 check(cadMatchesLayout(), "registered D-pad placement");
-check(JSON.stringify(boot.latch_pocket_y) === "__LATCH_POCKET_Y__", "candidate latch position matches CAD");
 function cadMatchesLayout() {
   return !!ShapeModel.cadOutlines(boot,data,dimensions,electronics,snapshot().outlines??{});
 }
@@ -384,12 +395,24 @@ for (let i=0; i<100 && $("studio-canvas").hidden; i++)
   await new Promise(resolve=>setTimeout(resolve,50));
 check(!$("studio-canvas").hidden, "candidate CAD loads");
 const loaded = name => studio.viewer.assembly.children.some(g=>g.children.some(m=>m.userData.cad===name));
-check(loaded("dpad-cap"), "actual D-pad cap mesh");
-check(loaded("dpad-face"), "actual D-pad face mesh");
+const shells = studio.viewer.assembly.children;
+check(shells.length===2 && shells.every(g=>["upper","bottom"].every(name=>g.children.some(m=>m.userData.cad===name))),
+      "both press-fit shell pairs");
+check(loaded("dpad-cap") && loaded("dpad-face") && loaded("dpad-press") && loaded("dpad-dome"), "assembled D-pad including the press plate and dome");
+check(!boot.cad_meshes.right["dpad-dome"], "retainer only on left");
+check(loaded("cup") && boot.cad_meshes.right.cup && !boot.cad_meshes.left.cup &&
+      !shells[0].children.some(m=>m.userData.cad==="cup") &&
+      shells[1].children.some(m=>m.userData.cad==="cup"), "detachable cup only on right");
+cupLayer.click();
+check(!loaded("cup") && loaded("upper"), "cup can be hidden independently");
+cupLayer.click();
+check(loaded("cup") && loaded("upper"), "cup visibility restored");
+document.querySelector('[data-layer="dpad-press"]').click();
+check(!loaded("dpad-press") && loaded("dpad-cap"), "independent press plate inspection");
+document.querySelector('[data-layer="dpad-press"]').click();
 const capMesh=studio.viewer.assembly.children.flatMap(g=>g.children).find(m=>m.userData.cad==="dpad-cap");
 const size=new Shape3D.Box3().setFromObject(capMesh,true).getSize(new Shape3D.Vector3());
 check(Math.abs(size.x-boot.dpad.cap_diameter_mm)<.1, "2D/3D diameter equals actual CAD");
-check(!document.querySelector('[data-layer="dpad-actuator"]'), "obsolete separate D-pad actuator removed");
 check($("studio-metrics").textContent.includes("接点未検証"), "unpowered candidate notice");
 const draft=snapshot();
 draft.candidate.parts.find(p=>p.id==="L_DPAD").x += .1;
@@ -406,8 +429,7 @@ check($("status").textContent.includes("L_T0") && $("studio-warning").textConten
       "D-pad sweep conflicts with the thumb in both editors");
 }
 """.replace("__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace(
-    "__AA__",json.dumps(aa)).replace(
-    "__LATCH_POCKET_Y__",json.dumps(report["mechanical_trial"]["latch_pocket_y_mm"],separators=(",",":")))
+    "__AA__",json.dumps(aa)).replace("__SHAFT__", f"{shaft:g}")
 }
 
 

@@ -1,8 +1,8 @@
 # 設計エディター
 
-[Web版](https://yattn.github.io/keyboard/)。2D・3D・生成CADは同じ編集状態を共有する。変更はブラウザに保存され、リポジトリには送信されない。
+[Web版](https://yattn.github.io/keyboard/)。2D・3D・生成CAD・PCBは同じ編集状態を共有する。変更はブラウザに保存され、リポジトリには送信されない。
 
-Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。**本体印刷用ではない。** 左右の底板に[差し込み式の蓋](aa-hatch-trial.md)の受けと端子の支持壁を一体化した。組立後の保持・端子の適合・絶縁は未確認。[端子ゲージ](aa-contact-trial.md)と[共通基板面の十字キー](dpad-trial.md)は別の試験片。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
+登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。[底板の4点圧入](c4-integration.md#印刷と組立)と基板の逃げは生成CADで確認する。印刷には対象版の承認が必要。 左右の底板に[短スライド式の蓋](aa-hatch-trial.md)の受けと端子の支持壁を一体化した。本体での操作・保持と端子の適合・絶縁は未確認。[単3端子の寸法確認](aa-contact-trial.md)は別途評価する。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
 
 同じ[標準設計](../design/keyboard-shape.json)を2D・3Dで編集するだけなら `mise run env`、`mise run calibrate` を実行し、`generated/calibration.html` を開く。
 
@@ -48,7 +48,7 @@ Web版の登録案は、直径38 mmの十字キーと電池側の左右連動BMP
 | 側壁厚 | 筐体の側壁の公称厚 |
 | 外周余白 | 部品包絡から外周まで、全方向共通 |
 
-2D・3Dでは十字キーの円盤、十字型操作面と配置を確認する。登録案の「生成CAD」では押圧部と交換ラバーの参考包絡もレイヤーで表示できる。
+2D・3Dでは十字キーの円盤、十字型操作面と配置を確認する。登録案の「生成CAD」では押圧板・固定ドームと交換ラバーの参考包絡もレイヤーで表示できる。
 
 「PCB」では、同じ設計から生成した左右のKiCad基板を上面視で確認する。「表」「裏」「両面」で銅箔を選び、実装外形・穴と筐体の外周を比較できる。裏面も上からの透視なので、キー配置や筐体と向きが揃う。ERCは回路図、DRCと未配線数は配置済み部分の結果。未配置部品は別に表示する。**製造・発注・通電不可。** 姿勢や画面倍率を変えても登録PCBを表示するが、配置・寸法を編集すると現在案の外形概略だけに切り替わる。編集案を再生成した場合も、新しい配置のみを表示し、旧配線や旧DRCは表示しない。
 
@@ -81,7 +81,7 @@ KEYBOARD_IMAGE=localhost/keyboard-dev:cad sh scripts/run-container.sh \
   python -m scripts.c4_integration --output generated/c4-next
 sh scripts/run-container.sh python -m scripts.pcb_plan \
   --input generated/c4-next/keyboard-shape.json --output generated/pcb-next-plan
-sh scripts/kicad-probe.sh scripts.pcb_draft \
+sh scripts/kicad-probe.sh \
   --integration generated/c4-next --plan generated/pcb-next-plan --output generated/pcb-next
 sh scripts/run-container.sh python -m scripts.pages \
   --integration generated/c4-next --pcb generated/pcb-next --output generated/pages-next

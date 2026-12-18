@@ -12,6 +12,7 @@ from scripts.layout import ROOT
 PARTS = {
     "upper": ("#ff9a35", "#32baff"),
     "bottom": ("#bc79f2", "#36e58f"),
+    "cup": (None, "#ff9a00"),
     "lid": ("#ffb15a", "#ffb15a"),
     "fit-board": ("#aaaaaa", "#aaaaaa"),
     "ref-pcb": ("#00bd64", "#00bd64"),
@@ -23,9 +24,14 @@ PARTS = {
     "ref-switches": ("#bcbfca", "#bcbfca"),
     "ref-caps": ("#f2f2f2", "#f2f2f2"),
     "ref-top-pins": ("#ffb15a", "#ffb15a"),
-    "ref-ball": ("#ff8b00", "#ff8b00"),
+    "ref-ball": (None, "#ff8b00"),
     "ref-power-switch": ("#ff6060", "#ff6060"),
-    "ref-fpc-entry": ("#00ed8a", "#00ed8a"),
+    "ref-fpc-entry": (None, "#00ed8a"),
+    "dpad-cap": ("#ff9a00", None),
+    "dpad-face": ("#ffbc55", None),
+    "dpad-press": ("#e64e84", None),
+    "dpad-dome": ("#d2a4ff", None),
+    "ref-membrane": ("#60bd90", None),
 }
 
 
@@ -77,16 +83,11 @@ def _stage(integration, output, pcb):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
         for key, colors in PARTS.items():
-            if side == "left" and key in ("ref-ball", "ref-fpc-entry"):
+            if colors[index] is None:
                 continue
             filename = f"c4-{side}-{key}.stl"
             meshes[side][key] = {"url": publish(filename), "color": colors[index]}
-    for key, color in (("dpad-cap", "#ff9a00"), ("dpad-face", "#ffbc55"), ("ref-membrane", "#60bd90")):
-        filename = f"c4-left-{key}.stl"
-        meshes["left"][key] = {"url": publish(filename), "color": color}
     downloads = {
-        "B2 嵌合試験片 上面 STL": publish("c4-latch-coupon-b2-upper-roof-down.stl"),
-        "B2 嵌合試験片 底板 STL": publish("c4-latch-coupon-b2-bottom.stl"),
         "登録組立STEP": publish("c4-clearance-assembly.step"),
         "登録設計JSON": design,
         "登録検証結果": publish("integration-report.json"),

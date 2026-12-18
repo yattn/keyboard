@@ -44,16 +44,36 @@ class MountedDpadTests(unittest.TestCase):
         upper, bottom = pad.mount(deck, base, board)
         self.assertAlmostEqual(pad.z, self.top)
         self.assertAlmostEqual(pad.membrane.bounding_box().min.Z, self.top)
-        self.assertAlmostEqual(pad.rocker["cap"].bounding_box().min.Z,
-                               self.top+self.d["trial_membrane_height_mm"]-self.d["common_foot_extension_mm"])
+        self.assertAlmostEqual(pad.rocker["press"].bounding_box().min.Z, self.top+3.8)
         self.assertAlmostEqual(pad.rocker["face"].bounding_box().max.Z, self.h+dpad_projection(self.d))
         self.assertAlmostEqual(volume_intersection(pad.landing, board), pad.landing.volume)
         self.assertAlmostEqual(pad.support.bounding_box().max.Z, self.low)
+        self.assertAlmostEqual(pad.rocker["dome"].bounding_box().min.Z, self.top+4.2)
         for fixed in (upper, bottom, board):
             for part in (*pad.rocker.values(), pad.membrane):
                 self.assertLess(volume_intersection(part, fixed), 1e-6)
         for name, part in (("upper", upper), ("bottom", bottom), ("board", board)):
             self.assertTrue(part.is_valid and part.is_manifold and len(part.solids()) == 1, name)
+        obstruction = offset*cylinder(1, self.floor, self.low)
+        self.assertAlmostEqual(volume_intersection(obstruction, pad.membrane), 0)
+        clear_switch = Pos(30, 0, 0)*obstruction
+        pad.check_membrane_exit(upper, clear_switch)
+        with self.assertRaisesRegex(ValueError, "exit meets switch"):
+            pad.check_membrane_exit(upper, obstruction)
         damage = offset*cylinder(1, self.low-1, self.top+1)
         with self.assertRaisesRegex(ValueError, "continuous PCB landing"):
             pad.mount(deck, base, board-damage)
+
+    def test_v1_piece_dimensions_and_printing_pose(self):
+        from scripts.dpad_geometry import geometry, print_pose
+        parts = geometry(self.d)
+        self.assertEqual(set(parts), {"cap", "face", "press", "dome"})
+        for name, volume, height in (
+            ("cap", 3329.610, 4.45), ("press", 648.637, 9.5), ("dome", 390.263, 6.1),
+        ):
+            part = parts[name]
+            self.assertAlmostEqual(part.volume, volume, places=3)
+            pose = print_pose(name, part).bounding_box()
+            self.assertAlmostEqual(pose.min.Z, 0, places=5)
+            self.assertAlmostEqual(pose.size.Z, height)
+            self.assertTrue(part.is_valid and part.is_manifold and len(part.solids()) == 1)

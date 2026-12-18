@@ -1,6 +1,7 @@
 """Replay C4 carrier copper in millimetres. Track/via sizes follow Torabo Tsuki LP M/L."""
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 
 import pcbnew as pcb
@@ -31,8 +32,11 @@ def placement_sha256(board, edges):
     return sha256(json.dumps([sorted(pads), sorted(cuts)]).encode()).hexdigest()
 
 
-def route(board, side, edges):
-    data = json.loads((ROOT/"pcb"/f"routes-{side}.json").read_text())
+def route(board, side, edges, *, dpad_footprint=None):
+    path = "routes-dpad-trial.json" if dpad_footprint else f"routes-{side}.json"
+    data = json.loads((ROOT/"pcb"/path).read_text())
+    if dpad_footprint and data["footprint_sha256"] != sha256(dpad_footprint.read_bytes()).hexdigest():
+        raise ValueError("D-pad pad geometry changed; reevaluate before replaying trial copper")
     actual = placement_sha256(board, edges)
     if data["placement_sha256"] != actual:
         raise ValueError(f"{side}: placement changed ({actual}); reroute before replaying copper")
@@ -46,15 +50,17 @@ def route(board, side, edges):
         track.SetNet(net)
         board.Add(track)
 
-    # Each fitted MX and its diode face each other on B.Cu. No absolute
-    # coordinates or tracks for the unplaced D-pad contacts are needed.
-    junctions = {}
-    for fp in board.GetFootprints():
-        for pad in fp.Pads():
-            if pad.GetNetname().endswith("_J"):
-                junctions.setdefault(pad.GetNetname(), []).append(pad.GetPosition())
-    for name, (start, end) in junctions.items():
-        trace(board.FindNet(name), pcb.B_Cu, start, end)
+    if not dpad_footprint:
+        # MX switch and cathode share one underside trace.
+        junctions = {}
+        for fp in board.GetFootprints():
+            for pad in fp.Pads():
+                if pad.GetNetname().endswith("_J"):
+                    junctions.setdefault(pad.GetNetname(), []).append(pad.GetPosition())
+        for name, pads in junctions.items():
+            if len(pads) == 1:  # D-pad cathode: no electrode until trial copper is added.
+                continue
+            trace(board.FindNet(name), pcb.B_Cu, *pads)
 
     for name, paths in data["routes"].items():
         net = board.FindNet("/"+name)
@@ -76,3 +82,52 @@ def route(board, side, edges):
                     raise ValueError(f"{side}: incomplete trace on {name}")
                 for start, end in zip(points, points[1:]):
                     trace(net, LAYERS[layer], start, end)
+
+
+def verify_contacts(board, inputs, dpad):
+    """#136: bound the entire assumed rubber misalignment, not only the four nominal centres."""
+    # Photo estimate for this test only; neither a production diameter nor a physical tolerance.
+    radius = 5.0/2
+    if not (0 <= dpad["sample_yaw_deg"] <= 180 and dpad["sample_offset_mm"] >= 0):
+        raise ValueError("invalid trial contact movement")
+    offset = math.sqrt(2)*dpad["sample_offset_mm"]
+    half_yaw = math.radians(dpad["sample_yaw_deg"])/2
+    for i, item in enumerate(inputs, 1):
+        if item["switch"] != "rubber":
+            continue
+        ref = f"SW{i}"
+        electrode = board.FindFootprintByReference(ref)
+        diode = board.FindFootprintByReference(f"D{i}")
+        xy = dpad["contact_centers_xy_mm"][item["id"].rsplit("_", 1)[1].lower()]
+        centre = pcb.VECTOR2I(*(pcb.FromMM(v) for v in xy))
+        if electrode.GetPosition() != centre or diode.GetLayer() != pcb.B_Cu:
+            raise ValueError(f"{ref}: contact centre or diode face changed")
+        pads = list(electrode.Pads())
+        if any(p.HasHole() or set(p.GetLayerSet().Seq()) != {pcb.F_Cu, pcb.F_Mask} for p in pads):
+            raise ValueError(f"{ref}: contacts must be exposed front copper only")
+        junction = "/"+item["id"]+"_J"
+        if ({p.GetNumber(): p.GetNetname() for p in pads} != {"1": junction, "2": f'/COL{item["column"]}'}
+                or {p.GetNumber(): p.GetNetname() for p in diode.Pads()}
+                != {"1": junction, "2": f'/ROW{item["row"]}'}):
+            raise ValueError(f"{ref}: expected ROW to anode, cathode to electrode 1, electrode 2 to COL")
+
+        # Disk enclosing all translations and rotations (maximum chord at either yaw limit).
+        sweep = radius + offset + 2*math.dist(xy, dpad["center_xy_mm"])*math.sin(half_yaw)
+        limit = math.ceil(sweep*pcb.FromMM(1))
+        hole = annulus = math.inf
+        for t in board.GetTracks():
+            if isinstance(t, pcb.PCB_VIA):
+                gap = pcb.ToMM((t.GetPosition()-centre).EuclideanNorm()) - sweep
+                hole = min(hole, gap-pcb.ToMM(t.GetDrillValue())/2)
+                annulus = min(annulus, gap-pcb.ToMM(t.GetWidth(pcb.F_Cu))/2)
+            elif t.GetLayer() == pcb.F_Cu and t.HitTest(centre, limit):
+                # A feed can consist of several segments. Reject unrelated nets.
+                if t.GetNetname() not in {p.GetNetname() for p in pads}:
+                    raise ValueError(f"{ref}: stray trace in trial contact envelope")
+        if min(hole, annulus) <= 0:
+            raise ValueError(f"{ref}: via in trial contact envelope: drill {hole:.4f}, copper {annulus:.4f} mm")
+        for fp in board.GetFootprints():
+            if fp.GetReference() != ref and any((p.HasHole() or p.IsOnLayer(pcb.F_Cu))
+                                                and p.HitTest(centre, limit) for p in fp.Pads()):
+                raise ValueError(f"{ref}: pad or hole in trial contact envelope")
+        print(f"{ref}: trial radius {sweep:.4f} mm; minimum via hole/copper bounds {hole:.4f}/{annulus:.4f} mm")

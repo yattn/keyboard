@@ -1,7 +1,0 @@
-# 無通電の蓋・受け試験片と底板一体候補。採用寸法ではない。
-tongue_width_mm: 11       # 固定爪の首幅
-button_width_mm: 5        # 可動爪の首幅
-beam_width_mm: 2.2        # 面内でしなる板ばねの幅
-seat_gap_mm: 0.08         # 閉じた蓋の位置決め面と固定爪の片側隙間
-trial_press_mm: 2.0        # 爪先の仮変位と回転。許容変形量ではない
-trial_yaw_deg: 14

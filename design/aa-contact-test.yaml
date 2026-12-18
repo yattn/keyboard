@@ -1,11 +1,15 @@
-# Keystone 209 / 228 無通電試験片。端板の高さは試験片と底板で別計算。
-inside_mm: 54.1          # 取付図 Fig. 1 の内寸 L（長さ50.3 mmの参考セル）
-panel_mm: 1.60          # 端子が挟む壁。実測で 1.52～1.78 mm
-guide_mm: 8.6           # 背面を開ける幅。幅上限8.17 mmに片側約0.2 mm
-spring_drop_mm: 5.6     # 209 の仮位置。折り返し外面から5.90、板厚0.30
-button_drop_mm: 6.1     # 228 の折り返し内面からボタン中心
-spring_sheet_mm: 0.30  # 209 公称板厚（曲げや浮きは含まない）
-button_sheet_mm: 0.25  # 228 同上
-max_width_mm: 8.17      # 幅が広い方（228）：7.92+0.25
-spring_depth_mm: 12.15  # 209 端板上端から下端：11.77+0.38
-button_depth_mm: 11.81  # 228 は全高11.43+0.38を上限として扱う
+# 到着品の写真・類似図面に基づく候補。現物適合と絶縁・荷重・造形は未確認。
+inside_mm: 56.4
+panel_mm: 1.60          # 既存PCB切欠きと支持壁背面の包絡を維持
+plate_width_mm: 12.0
+sheet_mm: 0.30
+tab_reach_mm: 13.0
+tab_width_mm: 3.0
+spring_free_mm: 10.0    # 類似品参考値、許容圧縮量ではない
+button_projection_mm: 1.5
+offset_z_mm: 1.15
+tilt_deg: 3.5           # 筐体中央側へ、耳をわずかに下向き
+insulation_mm: 0.20     # 片面の絶縁包絡。材質・施工は別確認
+slot_play_mm: 0.10
+lip_mm: 0.80            # 0.4 mmノズルで2線幅相当の候補
+lead_back_mm: 0.50      # 耳の背面側のはんだ・絶縁リード暫定包絡

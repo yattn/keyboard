@@ -2,7 +2,7 @@
 from dataclasses import replace
 from math import cos, sin, pi, radians, hypot
 from shapely.affinity import scale, translate
-from shapely.geometry import MultiPoint, Point, Polygon
+from shapely.geometry import MultiPoint, Polygon
 from shapely.geometry.polygon import orient
 from scripts.layout import corners, power_switch_support
 
@@ -125,38 +125,25 @@ def case_plan(parts, axis, d, e, case, manual=None):
         if pcb.difference(inner).area > 1e-6 or inner.boundary.distance(pcb) < pcb_gap*cos(pi/20)-1e-6:
             raise ValueError("manual PCB lacks case clearance")
 
-    def backs_pockets(outline):
-        # The edge of each blind pocket needs a full web. Both ends suffice
-        # on a convex outline; its inscribed chords err on the safe side.
-        x0, _, x1, _ = outline.bounds
-        spare = wall - trial["latch_pocket_depth_mm"] - case["prototype_plate"]["min_web_mm"]
-        half = trial["latch_pocket_width_mm"]/2
-        return all(outline.distance(Point(x, -y+dy)) <= 1e-8
-                   for x, y in zip((x0+spare, x1-spare), trial["latch_pocket_y_mm"], strict=True)
-                   for dy in (-half, half))
-
     radius = max(0,trial["outer_corner_radius_mm"]-wall) if "case" not in manual else 0
     core, outer = inner, sharp_outer
     if radius:
         rounded_core = inner.buffer(-radius,join_style=2,mitre_limit=100)
         if rounded_core.geom_type == "Polygon" and not rounded_core.is_empty:
             rounded = round_offset(rounded_core,radius)
-            trial_outer = round_offset(rounded_core,radius+wall)
             available = radius-pcb_gap
             pcb_limit = round_offset(rounded_core,available) if available>=0 else rounded_core.buffer(available,join_style=2)
             trial_pcb = pcb if "pcb" in manual else pcb.intersection(pcb_limit)
-            if (backs_pockets(trial_outer) and trial_pcb.geom_type=="Polygon" and not trial_pcb.is_empty
+            if (trial_pcb.geom_type=="Polygon" and not trial_pcb.is_empty
                     and all(region.difference(rounded).area<=1e-6 for region in (*regions,hull,trial_pcb))
                     and required_board.difference(trial_pcb).area<=1e-6
                     and rounded.boundary.distance(trial_pcb)>=pcb_gap*cos(pi/20)-1e-6):
                 inner, core, pcb = rounded, orient(rounded_core,1), orient(trial_pcb,1)
-                outer = trial_outer
+                outer = round_offset(rounded_core,radius+wall)
             else:
                 radius = 0
         else:
             radius = 0
-    if not radius and not backs_pockets(outer):
-        raise ValueError("case outline leaves insufficient outer web over a latch pocket")
     if pcb.difference(inner).area > 1e-6:
         raise ValueError("case profile does not contain PCB")
     x0, y0, x1, y1 = outer.bounds

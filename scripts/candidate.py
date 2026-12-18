@@ -8,7 +8,7 @@ from math import hypot
 from pathlib import Path
 import re
 
-from scripts.layout import (ROOT, Part, aa_pcb_notch, aa_terminal_heights, dpad_face_outline,
+from scripts.layout import (ROOT, Part, aa_pcb_notch, aa_terminal_top, dpad_face_outline,
                             dpad_landing_radius, dpad_projection, number, overlaps,
                             power_switch_support, read_yaml)
 
@@ -282,23 +282,21 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
     dpad = read_yaml(design / "dpad-test.yaml")
     contacts = read_yaml(design / "aa-contact-test.yaml")
     notch = aa_pcb_notch(e, trial, number(contacts["panel_mm"], "panel_mm", True))
-    seats = aa_terminal_heights(e, trial, orbit["sensor_case_floor_mm"], contacts)
+    terminal_top = aa_terminal_top(e, orbit["sensor_case_floor_mm"], contacts)
     data = json.dumps({"initial": default["candidate"], "catalog": {"keycaps": cat["keycaps"]},
                        "previous_revision": PREVIOUS_REVISION,
                        "build_volume": case["printer_build_volume_mm"],
                        "dimension_spec": dimension_spec(design), "default_dimensions": default["dimensions"],
                        "plate_thickness": case["prototype_plate"]["thickness_mm"],
                        "outer_corner_radius": trial["outer_corner_radius_mm"],
-                       "latch_pocket_y": trial["latch_pocket_y_mm"],
-                       "latch_pocket_width": trial["latch_pocket_width_mm"],
-                       "minimum_latch_wall": trial["latch_pocket_depth_mm"]+web,
+                       "minimum_wall": trial["outer_top_edge_radius_mm"]+web,
                        "pcb_edge_clearance": trial["pcb_edge_clearance_mm"],
                        "pcb_power_switch": power_switch_support(case),
                        "case_power_switch": power_switch_support(case, trial["pcb_edge_clearance_mm"]),
                        "fit_board_switch_clearance": trial["fit_board_switch_clearance_mm"],
                        "min_web": web,
                        "battery_pcb_notch": notch,
-                       "battery_terminal_top": max(z for _, z in seats.values()),
+                       "battery_terminal_top": terminal_top,
                        "battery_lid_web": recess+web,
                        "orbit": orbit, "dpad": {"cap_diameter_mm": dpad["cap_diameter_mm"],
                                                 "surface_envelope_mm": dpad["surface_envelope_mm"],
@@ -316,7 +314,8 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                       ensure_ascii=True).replace("<", "\\u003c")
     scripts = ROOT / "scripts"
     template = (scripts / "designer.html").read_text(encoding="utf-8")
-    html = template.replace("__DESIGN_DATA__", data)
+    html = template.replace("__BOTTOM_SHAFT__", f"{trial['press_fit']['shaft_mm']:g}")
+    html = html.replace("__DESIGN_DATA__", data)
     for marker, name in (("__EDITOR_CSS__", "editor.css"),
                          ("__MODEL_JS__", "designer-model.js"), ("__SHAPE_JS__", "shape-model.js"),
                          ("__STATE_JS__", "shape-state.js"), ("__UI_JS__", "designer-ui.js")):

@@ -1,4 +1,5 @@
 """BMP Boost carrier signal assignments and module/footprint validation."""
+from collections import Counter
 from pathlib import Path
 
 import pcbnew as pcb
@@ -45,7 +46,11 @@ def verify(xml, data):
                     or pad.GetPosition() != pcb.VECTOR2I(pcb.FromMM(x), pcb.FromMM(1.28)+pcb.FromMM(2.54)*row)
                     or pad.GetDrillSize() != pcb.VECTOR2I(pcb.FromMM(.85), pcb.FromMM(.85))):
                 raise ValueError(f"BMP header: incorrect pad {pin}")
-    zone, = fp.Zones()
+
+
+def antenna_copper(board, routed):
+    """The provisional antenna rule forbids pours, not signal tracks or pads."""
+    zone, = board.FindFootprintByReference("U1").Zones()
     # KiCad 10 renamed the same keepout flag exposed by KiCad 9.
     excludes_pours = getattr(zone, "GetDoNotAllowZoneFills", None)
     if excludes_pours is None:
@@ -53,3 +58,12 @@ def verify(xml, data):
     if not (zone.GetIsRuleArea() and excludes_pours()
             and all(zone.GetLayerSet().Contains(layer) for layer in (pcb.F_Cu, pcb.B_Cu))):
         raise ValueError("BMP antenna area must exclude pours on both copper layers")
+
+    area = zone.Outline()
+    pads = sorted(f"{pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}"
+                  for pad in board.GetPads() if pad.GetAttribute() != pcb.PAD_ATTRIB_NPTH
+                  and any(pad.IsOnLayer(layer) and area.Collide(pad.GetEffectiveShape(layer))
+                          for layer in (pcb.F_Cu, pcb.B_Cu)))
+    copper = Counter(item.GetNetname() for item in board.GetTracks()
+                     if area.Collide(item.GetEffectiveShape()))
+    return {"pads": pads, "tracks_and_vias_by_net": dict(sorted(copper.items())) if routed else None}

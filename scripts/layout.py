@@ -49,8 +49,8 @@ def dpad_landing_radius(d, web):
 
 
 def dpad_projection(d):
-    """Total height above the bearing rim, including the separate face."""
-    return d["cap_protrusion_mm"] + d["face_socket_depth_mm"] + d["face_thickness_mm"]
+    """Total height above the surrounding deck, including the separate face."""
+    return d["cap_top_mm"] - d["trial_deck_mm"] + d["face_thickness_mm"]
 
 
 def dpad_face_outline(d):
@@ -84,16 +84,13 @@ class Part:
             number(getattr(self, field), f"{self.id}.{field}", field in ("width", "height"))
 
 
-def aa_terminal_heights(e, trial, floor, contacts):
-    """Integrated panel top and minimum space for one nominal layer over it."""
-    gap = e["battery_insulation_space_mm"]
-    axis = floor + gap + e["battery_cell_mm"][1]/2
-    above_lid = 3*trial["lid_thickness_mm"] + gap
-    heights = {}
-    for kind in ("spring", "button"):
-        panel = max(axis+contacts[kind+"_drop_mm"], above_lid+contacts[kind+"_depth_mm"])
-        heights[kind] = panel, panel+contacts[kind+"_sheet_mm"]
-    return heights
+def aa_terminal_top(e, floor, contacts):
+    """Upper bound of the insulated, slightly tilted contact and guides."""
+    center = floor+e["battery_insulation_space_mm"]+e["battery_cell_mm"][1]/2+contacts["offset_z_mm"]
+    r = contacts["plate_width_mm"]/2
+    angle = radians(contacts["tilt_deg"])
+    return max(center+(r+contacts["insulation_mm"])*(cos(angle)+sin(angle)),
+               center+r+e["battery_insulation_space_mm"])
 
 
 def aa_pcb_notch(e, trial, panel):

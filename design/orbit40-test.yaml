@@ -10,6 +10,16 @@ support_center_above_rim_mm: 0.4
 sphere_clearance_at_rim_mm: 0.8
 min_web_mm: 1
 
+# The shaft, insertion and blind hole dimensions are shared with case.yaml.
+cup_mount:
+  pin_radius_mm: 25.3
+  angles_deg: [85, 210, 330]
+  seat_above_pcb_mm: 1.4 # leaves 1.2 mm nominal roof, above the PCB-side taper
+  root_inner_radius_mm: 17.8 # joins the bowl and starts relief inside the ball window
+  root_floor_inner_mm: 8.0 # radial overlap within the existing cup floor
+  seat_lip_mm: 0.2 # full shaft footprint before the radial slope
+  boolean_overlap_mm: 0.12 # join the fill and the receiver to existing solids
+
 sensor_tilt_deg: 58.5 # 床・上面の離隔を確保
 sensor_roof_gap_mm: 2 # 保持部天面と球面の距離（光学距離ではない）
 sensor_case_floor_mm: 1.2

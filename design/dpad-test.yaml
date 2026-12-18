@@ -1,11 +1,17 @@
-# REQ-038: 共通JSONの占有径は天板下の機構用。上の円盤とその傾動は別に確保する。
+# #140 サターンB・別体ドーム v1。高さの基準は共通PCB接点面（Z=0）。
 footprint_diameter_mm: 32.6
+surface_envelope_mm: 40  # 配置エディターの目安。実際の干渉は筐体CADで検査。
 cap_diameter_mm: 38
-surface_envelope_mm: 40
-cap_protrusion_mm: 6
-cap_thickness_mm: 3.2
-
-# 表側の別体十字。既存円盤を削らず、追加層だけに角穴を設ける。
+cap_top_mm: 13.4
+trial_deck_mm: 5.0
+dome_seat_mm: 6.2
+trial_membrane_height_mm: 4.0
+gauge_diameter_mm: 35
+contact_radius_mm: 8.8  # 採用ラバーの接点中心。導通・変形は実機で確認。
+foot_diameter_mm: 5.6  # 既存PCB支持の設計包絡。押圧板の幅ではない。
+guide_clearance_mm: 0.3
+plate_thickness_mm: 1.6
+post_width_mm: 4.8
 face_socket_depth_mm: 2.4
 face_pin_length_mm: 2.0
 face_pin_offset_mm: 8.0
@@ -13,36 +19,7 @@ face_thickness_mm: 1.2
 face_arm_width_mm: 10.0
 face_corner_radius_mm: 2.0
 face_edge_margin_mm: 0.4
-
-# 表側の十字を2本の角軸で円盤へ圧入する。
 peg_width_mm: 3.2
-socket_width_mm: 3.2
-
-foot_diameter_mm: 5.6
-contact_radius_mm: 8.8  # 写真等からの推定。接点実測値ではない。
-
-# 共通PCB面の単体試験。支点を浅くし、4個の丸い足先を天板に通す。
-common_bearing_diameter_mm: 4.0
-common_foot_opening_mm: 8.0
-common_tip_flat_mm: 2.0  # 球面先端を平らにし、点で押さない
-common_foot_extension_mm: 0.2  # 共通面0p0版の上下遊びに対する採用補正（2026-12-14）
-
-# 天板・台・案内。35 は現物を合わせたゲージの呼び寸法。
-gauge_diameter_mm: 35
-trial_membrane_height_mm: 4
-fixture_width_mm: 48
-plate_thickness_mm: 1.6
-post_width_mm: 4.8
-guide_clearance_mm: 0.3
-
-# 実測公差・作動ストロークではなく干渉検査の標本。
 trial_tilt_deg: 7
 trial_offset_mm: 0.15
-trial_yaw_deg: 1
-
-# 中央保持軸の無通電候補。本体採用値ではない。ラバー中央の実測が必要。
-retention_head_diameter_mm: 6.0
-retention_head_thickness_mm: 1.2
-retention_head_gap_mm: 0.6
-retention_stem_diameter_mm: 2.4
-retention_socket_end_gap_mm: 0.2
+trial_yaw_deg: 2
