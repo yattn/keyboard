@@ -17,7 +17,7 @@
 | c4-right-upper | 生STLはX軸回りに180°回転し、天面を下。印刷向きにした配布品は再回転しない。 | 15%／なし。Classicの「薄壁を検出」をオン。 |
 | c4-left-upper | 右と同じく天面を下。局所座面を接地させる。 | 15%／[天面の下のみ通常サポート](c4-dpad.md#設計と出力)。Classicの「薄壁を検出」をオン。 |
 | c4-right-cup | 開口・角軸を上にし、センサー保持部を塞がない。 | 100%／なしを開始候補とし、角軸版の実スライスで確定する。 |
-| c4-{right,left}-bottom | 外底面を下、角軸・端子の抜け止めを上。 | 15%／なし |
+| c4-{right,left}-bottom | 外底面を下、角軸・端子支持壁を上。 | 15%／なし |
 | c4-{right,left}-lid | 外面を下、爪を上。 | 15%／なし |
 | c4-{right,left}-fit-board | 平置き。樹脂の位置確認板であって実PCBではない。 | 15%／なし |
 | print-dpad-{cap,face,press,dome} | [十字キー部品別の向きと支持](c4-dpad.md#設計と出力)。 | 100%／固定ドームの外腕4本のみ支持 |
@@ -77,7 +77,7 @@
 
 - [AA/LR6寸法図](https://www.microbattery.com/pub/media/tech-specs/energizer/energizer-alkaline-battery-003-2014.pdf): 最大長50.5mm、直径14.5mm。底面に絶縁材用0.5mm、下方へ53×15.5mmの通過空間を確保。長手方向の1/4・3/4位置の側方リブ、端子の抜け止め、蓋座を底板に設ける。
 - [BMP Boost](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/tree/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost): 下面実装、2.5mmコンスルー。PCB上面はプレート上面から5mm、基板厚1.6mmを試作値とする。USB挿入包絡13×35×8mm。参考寸法: [Kailhソケット](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)、[KiSwitchフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)。
-- [統合案の電池ケース](c4-dpad.md)は[蓋の寸法](../design/aa-hatch.yaml)を左右で共有し、スライドの受けは底板、端子の支持壁は上殻に一体化する。底板を外さずに蓋を着脱できるか、保持力・繰り返し耐久性・絶縁は現物で評価する。
+- [統合案の電池ケース](c4-dpad.md)は[蓋の寸法](../design/aa-hatch.yaml)を左右で共有し、底板の端子支持壁は端板の下端を支える抜け止めで、ばねの反力は上殻の溝で受ける。底板を外さずに蓋を着脱できるか、保持力・繰り返し耐久性・絶縁は現物で評価する。
 - [K3-1280S-F1](https://img.iceasy.com/product/product/files/202108/123CC646CF72A23B462032535BCF4159.pdf): 本体9.1×3.5×3.5mm（±0.2）、突出・移動量各2±0.2mm。仮包絡9.5×3.9×3.7mm、操作開口幅7mm。背面から底板の合わせ目まで開き、底面には貫通しない。奥側の位置決めは部品図の穴径0.9mm・ピッチ6.8mmを使用。突起中心線を基準に手前1.85〜4.30mmの3ランドと、穴の周囲1mmの支持を位置確認板にも残す。穴と端子の対応・無調整での操作は実物で確認する。
 - [GT-F0501SR10-06S1101](https://www.dg-switch.com/uploads/soft/231226/GT-F0501SR10-XXXXX01.pdf): 6極・0.5mmピッチ、閉じた幅4.77±0.20mm、高さ1.00±0.15mm。位置確認板には後方ランドを含む幅5.2mm、奥行4.4mmの支持を残す。CADは基板上の仮空間3mmと直線入口4.1×4mmを基板窓まで確認する。センサー側の溝は傾斜しており、水平のまま続けて押し込まない。[右FPC接続案](../pcb/paw-right.md)の端末・曲げ・開閉と、基板を下げる間の余長を無通電で確かめる。ケーブルを挟んだまま閉めたり、引っ張って分解したりしない。
 
