@@ -410,8 +410,8 @@ class C4IntegrationTests(unittest.TestCase):
                              {**spec, **electronics_placement(data)}, case)["outer"]
         self.assertGreater(expanded.area, baseline.area)
         self.assertLess(expanded.bounds[0], baseline.bounds[0])
-        # A larger planar outline does not guarantee the integral AA walls fit.
-        with self.assertRaisesRegex(ValueError, "AA tray meets component"):
+        # Both the fixed tabs and the tray meet the side wall. The lid is checked first.
+        with self.assertRaisesRegex(ValueError, "AA lid meets component"):
             models(shape=data)
         data["electronics"]["controller"]["x"] -= 100
         with self.assertRaisesRegex(ValueError, "printer build volume"):
