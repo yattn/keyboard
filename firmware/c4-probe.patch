@@ -649,13 +649,11 @@ limitations under the License.
 
  #if IS_ENABLED(CONFIG_ZMK_POINTING_SMOOTH_SCROLLING)
  #include <zmk/pointing/resolution_multipliers.h>
-@@ -28,9 +29,94 @@
+@@ -28,9 +29,101 @@
 
  static const struct device *hid_dev;
 
 -static K_SEM_DEFINE(hid_sem, 1, 1);
--
--static void in_ready_cb(const struct device *dev) { k_sem_give(&hid_sem); }
 +// C4 uses numbered reports, not the boot protocol. A full press/release
 +// sweep must fit while the host is waking. Keep the DMA buffer immutable.
 +BUILD_ASSERT(!IS_ENABLED(CONFIG_ZMK_USB_BOOT));
@@ -666,7 +664,14 @@ limitations under the License.
 +    uint8_t bytes[CONFIG_HID_INTERRUPT_EP_MPS] __aligned(4);
 +    uint8_t len;
 +};
-+K_MSGQ_DEFINE(c4_pending, sizeof(struct hid_packet), 2 * ZMK_KEYMAP_LEN, 1);
++// The same tx_lock protects the queue, its tail and handoff to DMA.
++static struct hid_packet pending[2 * ZMK_KEYMAP_LEN];
++static size_t head, used;
++
++static struct hid_packet *queued(size_t offset) {
++    return &pending[(head + offset) % ARRAY_SIZE(pending)];
++}
++
 +static K_MUTEX_DEFINE(tx_lock);
 +static void drain(struct k_work *work);
 +static K_WORK_DELAYABLE_DEFINE(tx, drain);
@@ -678,7 +683,7 @@ limitations under the License.
 +void zmk_usb_hid_status_changed(void) {
 +    k_mutex_lock(&tx_lock, K_FOREVER);
 +    if (!zmk_usb_is_hid_ready()) {
-+        k_msgq_purge(&c4_pending);
++        used = 0;
 +        retry_ms = 1;
 +    }
 +    if (zmk_usb_get_status() != USB_DC_SUSPEND) {
@@ -695,9 +700,9 @@ limitations under the License.
 +        {{ZMK_HID_REPORT_ID_CONSUMER}, sizeof(struct zmk_hid_consumer_report)},
 +        {{ZMK_HID_REPORT_ID_MOUSE}, sizeof(struct zmk_hid_mouse_report)},
 +    };
-+    k_msgq_purge(&c4_pending);
++    used = 0;
 +    for (size_t i = 0; i < ARRAY_SIZE(releases); ++i) {
-+        k_msgq_put(&c4_pending, &releases[i], K_NO_WAIT);
++        *queued(used++) = releases[i];
 +    }
 +}
 +
@@ -706,7 +711,7 @@ limitations under the License.
 +    static unsigned next;
 +
 +    k_mutex_lock(&tx_lock, K_FOREVER);
-+    if (!zmk_usb_is_hid_ready() || !k_msgq_num_used_get(&c4_pending)) {
++    if (!zmk_usb_is_hid_ready() || !used) {
 +        goto out;
 +    }
 +    if (zmk_usb_get_status() == USB_DC_SUSPEND) {
@@ -722,15 +727,16 @@ limitations under the License.
 +        }
 +        goto out;
 +    }
-+
+
+-static void in_ready_cb(const struct device *dev) { k_sem_give(&hid_sem); }
 +    // nrfx refuses a second write while DMA is busy. Only retire an accepted
 +    // packet, never one identified by an old completion after a USB reset.
 +    struct hid_packet *p = &dma[next];
-+    k_msgq_peek(&c4_pending, p);
++    *p = *queued(0);
 +    int err = hid_int_ep_write(hid_dev, p->bytes, p->len, NULL);
 +    if (!err) {
-+        struct hid_packet sent;
-+        k_msgq_get(&c4_pending, &sent, K_NO_WAIT);
++        head = (head + 1) % ARRAY_SIZE(pending);
++        --used;
 +        next ^= 1;
 +        retry_ms = 1;
 +        goto out;
@@ -747,9 +753,56 @@ limitations under the License.
 
  #define HID_GET_REPORT_TYPE_MASK 0xff00
  #define HID_GET_REPORT_ID_MASK 0x00ff
-@@ -185,24 +271,24 @@
+@@ -100,6 +193,14 @@
+             *len = sizeof(*report);
+             break;
+         }
++        case ZMK_HID_REPORT_ID_MOUSE: {
++            // Relative movement is delivered by the interrupt endpoint only.
++            static struct zmk_hid_mouse_report state = {.report_id = ZMK_HID_REPORT_ID_MOUSE};
++            state.body.buttons = zmk_hid_get_mouse_report()->body.buttons;
++            *data = (uint8_t *)&state;
++            *len = sizeof(state);
++            break;
++        }
+         default:
+             LOG_ERR("Invalid report ID %d requested", setup->wValue & HID_GET_REPORT_ID_MASK);
+             return -EINVAL;
+@@ -184,25 +285,58 @@
+     .set_report = set_report_cb,
  };
 
++// Keep the wake event intact. Combine only adjacent relative reports with
++// identical buttons. If any axis would wrap, start a separate packet.
++static bool merge_motion(const struct hid_packet *packet) {
++    struct zmk_hid_mouse_report a, b;
++    if (used < 2 || packet->len != sizeof(b) || packet->bytes[0] != ZMK_HID_REPORT_ID_MOUSE ||
++        zmk_usb_get_status() != USB_DC_SUSPEND) {
++        return false;
++    }
++    struct hid_packet *tail = queued(used - 1);
++    if (tail->len != sizeof(a) || tail->bytes[0] != ZMK_HID_REPORT_ID_MOUSE) {
++        return false;
++    }
++    memcpy(&a, tail->bytes, sizeof(a));
++    memcpy(&b, packet->bytes, sizeof(b));
++    if (a.body.buttons != b.body.buttons) {
++        return false;
++    }
++    int x = a.body.d_x + b.body.d_x, y = a.body.d_y + b.body.d_y;
++    int sx = a.body.d_scroll_x + b.body.d_scroll_x, sy = a.body.d_scroll_y + b.body.d_scroll_y;
++    if (x < INT16_MIN || x > INT16_MAX || y < INT16_MIN || y > INT16_MAX ||
++        sx < INT16_MIN || sx > INT16_MAX || sy < INT16_MIN || sy > INT16_MAX) {
++        return false;
++    }
++    a.body.d_x = x;
++    a.body.d_y = y;
++    a.body.d_scroll_x = sx;
++    a.body.d_scroll_y = sy;
++    memcpy(tail->bytes, &a, sizeof(a));
++    return true;
++}
++
  static int zmk_usb_hid_send_report(const uint8_t *report, size_t len) {
 -    switch (zmk_usb_get_status()) {
 -    case USB_DC_SUSPEND:
@@ -773,19 +826,161 @@ limitations under the License.
 -
 -        if (err) {
 -            k_sem_give(&hid_sem);
--        }
++    }
++    if (!merge_motion(&packet)) {
++        if (used == ARRAY_SIZE(pending)) {
++            queue_releases();
++            LOG_WRN("USB input queue overflow");
+         }
 -
 -        return err;
--    }
-+    }
-+    if (k_msgq_put(&c4_pending, &packet, K_NO_WAIT)) {
-+        queue_releases();
-+        k_msgq_put(&c4_pending, &packet, K_NO_WAIT);
-+        LOG_WRN("USB input queue overflow");
-+    }
++        *queued(used++) = packet;
+     }
 +    k_mutex_unlock(&tx_lock);
 +    k_work_reschedule(&tx, K_NO_WAIT);
 +    return 0;
  }
 
  int zmk_usb_hid_send_keyboard_report(void) {
+--- a/zmk/app/src/split/bluetooth/central.c
++++ b/zmk/app/src/split/bluetooth/central.c
+@@ -61,7 +61,7 @@
+ #endif // IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_HID_INDICATORS)
+     uint16_t selected_physical_layout_handle;
+     uint8_t position_state[POSITION_STATE_DATA_LEN];
+-    uint8_t changed_positions[POSITION_STATE_DATA_LEN];
++    uint8_t latest_positions[POSITION_STATE_DATA_LEN];
+ };
+
+ #if IS_ENABLED(CONFIG_ZMK_INPUT_SPLIT)
+@@ -169,6 +169,45 @@
+     return &peripherals[idx];
+ }
+
++// position_state tracks only events accepted by the queue. Keep the latest
++// snapshot so the worker can finish a partial update even without another notify.
++static struct k_spinlock position_lock;
++
++static void queue_positions(struct peripheral_slot *slot) {
++    for (int i = 0; i < POSITION_STATE_DATA_LEN; ++i) {
++        uint8_t changed = slot->latest_positions[i] ^ slot->position_state[i];
++        for (int j = 0; changed && j < 8; ++j) {
++            if (!(changed & BIT(j))) {
++                continue;
++            }
++            struct peripheral_event_wrapper ev = {
++                .source = slot - peripherals,
++                .event = {.type = ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_KEY_POSITION_EVENT,
++                          .data.key_position_event = {
++                              .position = i * 8 + j,
++                              .pressed = (slot->latest_positions[i] & BIT(j)) != 0,
++                          }}};
++            if (k_msgq_put(&peripheral_event_msgq, &ev, K_NO_WAIT) != 0) {
++                return;
++            }
++            slot->position_state[i] ^= BIT(j);
++            changed &= ~BIT(j);
++        }
++    }
++}
++
++static void update_positions(struct peripheral_slot *slot, const void *data) {
++    k_spinlock_key_t key = k_spin_lock(&position_lock);
++    if (data) {
++        memcpy(slot->latest_positions, data, sizeof(slot->latest_positions));
++    } else {
++        memset(slot->latest_positions, 0, sizeof(slot->latest_positions));
++    }
++    queue_positions(slot);
++    k_spin_unlock(&position_lock, key);
++    k_work_submit(&peripheral_event_work);
++}
++
+ int release_peripheral_slot(int index) {
+     if (index < 0 || index >= ZMK_SPLIT_BLE_PERIPHERAL_COUNT) {
+         return -EINVAL;
+@@ -186,32 +225,9 @@
+         bt_conn_unref(slot->conn);
+         slot->conn = NULL;
+     }
++    update_positions(slot, NULL);
+     slot->state = PERIPHERAL_SLOT_STATE_OPEN;
+
+-    // Raise events releasing any active positions from this peripheral
+-    for (int i = 0; i < POSITION_STATE_DATA_LEN; i++) {
+-        for (int j = 0; j < 8; j++) {
+-            if (slot->position_state[i] & BIT(j)) {
+-                uint32_t position = (i * 8) + j;
+-                struct peripheral_event_wrapper ev = {
+-                    .source = index,
+-                    .event = {.type = ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_KEY_POSITION_EVENT,
+-                              .data = {.key_position_event = {
+-                                           .position = position,
+-                                           .pressed = false,
+-                                       }}}};
+-
+-                k_msgq_put(&peripheral_event_msgq, &ev, K_NO_WAIT);
+-                k_work_submit(&peripheral_event_work);
+-            }
+-        }
+-    }
+-
+-    for (int i = 0; i < POSITION_STATE_DATA_LEN; i++) {
+-        slot->position_state[i] = 0U;
+-        slot->changed_positions[i] = 0U;
+-    }
+-
+     // Clean up previously discovered handles;
+     slot->subscribe_params.value_handle = 0;
+     slot->run_behavior_handle = 0;
+@@ -364,28 +380,8 @@
+
+     LOG_DBG("[NOTIFICATION] data %p length %u", data, length);
+
+-    for (int i = 0; i < POSITION_STATE_DATA_LEN; i++) {
+-        slot->changed_positions[i] = ((uint8_t *)data)[i] ^ slot->position_state[i];
+-        slot->position_state[i] = ((uint8_t *)data)[i];
+-    }
+-    LOG_HEXDUMP_DBG(slot->position_state, POSITION_STATE_DATA_LEN, "data");
+-
+-    for (int i = 0; i < POSITION_STATE_DATA_LEN; i++) {
+-        for (int j = 0; j < 8; j++) {
+-            if (slot->changed_positions[i] & BIT(j)) {
+-                uint32_t position = (i * 8) + j;
+-                bool pressed = slot->position_state[i] & BIT(j);
+-                struct peripheral_event_wrapper ev = {
+-                    .source = peripheral_slot_index_for_conn(conn),
+-                    .event = {.type = ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_KEY_POSITION_EVENT,
+-                              .data = {.key_position_event = {
+-                                           .position = position,
+-                                           .pressed = pressed,
+-                                       }}}};
+-                k_msgq_put(&peripheral_event_msgq, &ev, K_NO_WAIT);
+-                k_work_submit(&peripheral_event_work);
+-            }
+-        }
++    if (length == sizeof(slot->latest_positions)) {
++        update_positions(slot, data);
+     }
+
+     return BT_GATT_ITER_CONTINUE;
+@@ -1287,9 +1283,14 @@
+
+ void peripheral_event_work_callback(struct k_work *work) {
+     struct peripheral_event_wrapper ev;
+-    while (k_msgq_get(&peripheral_event_msgq, &ev, K_NO_WAIT) == 0) {
+-        LOG_DBG("Trigger key position state change for %d",
+-                ev.event.data.key_position_event.position);
+-        zmk_split_transport_central_peripheral_event_handler(&bt_central, ev.source, ev.event);
+-    }
++    do {
++        while (k_msgq_get(&peripheral_event_msgq, &ev, K_NO_WAIT) == 0) {
++            zmk_split_transport_central_peripheral_event_handler(&bt_central, ev.source, ev.event);
++        }
++        k_spinlock_key_t key = k_spin_lock(&position_lock);
++        for (size_t i = 0; i < ARRAY_SIZE(peripherals); ++i) {
++            queue_positions(&peripherals[i]);
++        }
++        k_spin_unlock(&position_lock, key);
++    } while (k_msgq_num_used_get(&peripheral_event_msgq));
+ }

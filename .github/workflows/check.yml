@@ -192,9 +192,6 @@ jobs:
         uses: actions/deploy-pages@v4
 
   zmk-probe:
-    if: >-
-      github.event_name == 'pull_request' &&
-      (startsWith(github.head_ref, 'pcb/') || startsWith(github.head_ref, 'firmware/') || startsWith(github.head_ref, 'mech/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
