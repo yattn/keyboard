@@ -1,8 +1,12 @@
-# 単3電池蓋と左右底板の共通寸法。
-tongue_width_mm: 11     # 両端のスライド部の首幅基準
-seat_gap_mm: 0.08       # 閉じた蓋の位置決め面の片側隙間
-slide_mm: 2.5           # +Xで両端の受けを抜く
-jaw_length_mm: 2.0      # 両端の受けの長さ
-leaf_width_mm: 1.5      # 逆走止め。蓋の引抜き荷重は両端の受けで支える
-slot_mm: 1.95           # 長辺の指押し部の変位制限
-tooth_mm: 0.90          # +Xに戻るのを防ぐ直角段差
+# 単3電池蓋と左右の底板で共用する試作寸法。+Y が押し爪側。
+end_lip_mm: 0.8        # 交換口の短辺を覆う45°の着座面
+tab_pitch_mm: 38       # 長辺の固定爪2本の中心間
+tab_width_mm: 6
+clip_width_mm: 9.6    # 反対の長辺の折り返し爪
+inside_radius_mm: 1.1
+bend_axis_z_mm: 7.3   # 外底面から折り返しの円弧中心まで
+catch_edge_y_mm: 14   # 電池軸から底板の受けまで
+catch_overlap_mm: 0.6
+pad_slot_mm: 1.35     # 押し込み方向の逃げ
+press_mm: 0.95        # 解除経路を検査するための仮変位
+finger_radius_mm: 3

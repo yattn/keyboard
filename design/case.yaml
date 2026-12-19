@@ -29,7 +29,7 @@ mechanical_trial:
   outer_corner_radius_mm: 7 # 自動外形の側壁を含む外周R
   outer_top_edge_radius_mm: 1 # 上縁だけを丸め、側壁上の水平肉厚1mmを残す
   lid_recess_margin_mm: 1.25
-  lid_side_clearance_mm: 0.25
+  lid_side_clearance_mm: 0.20
   lid_thickness_mm: 1.2
   fit_board_switch_clearance_mm: 16
   fit_board_pin_clearance_mm: 1.3

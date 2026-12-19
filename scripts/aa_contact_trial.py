@@ -1,9 +1,10 @@
-"""Inert AA blank for the integrated battery compartment. No contacts or power."""
+"""Inert AA blank and a matching pair of hatch test pieces."""
 import argparse
 from pathlib import Path
 
 from build123d import Cylinder, Pos
 
+from scripts.aa_hatch import models
 from scripts.cad_output import fresh_output
 from scripts.layout import ROOT, number, read_yaml
 from scripts.plate import check_solid, save, settings
@@ -28,3 +29,6 @@ if __name__ == "__main__":
     args = p.parse_args()
     with fresh_output(args.output) as output:
         save(dummy(args.design), output/"aa-contact-dummy")
+        parts, _ = models(args.design)
+        for name in ("lid", "frame"):
+            save(parts[name], output/f"aa-hatch-{name}")

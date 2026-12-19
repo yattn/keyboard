@@ -372,7 +372,7 @@ check(!$("assembly-note").hidden && [81,140,52].every(number =>
 check(boot.dpad.cap_diameter_mm===__DISK__ && !electronics.left_controller, "integrated disk with linked controllers");
 const aa = __AA__, opening = aa.opening_mm;
 check($("assembly-note").textContent.includes("__SHAFT__ mm角軸"), "press-fit dimension matches CAD");
-check(aa.slide_mm > 0 && $("assembly-note").textContent.includes("短スライド式"), "integrated sliding hatch");
+check(aa.catch_overlap_mm > 0 && $("assembly-note").textContent.includes("折り返し爪"), "integrated snap hatch");
 check(boot.battery_pcb_notch.join() === aa.pcb_notch_mm.join() &&
       boot.electronics_spec.battery_opening_mm.join() === opening.join(), "battery clearances match integrated CAD");
 for (const half of studio.model.halves) {

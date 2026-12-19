@@ -89,9 +89,8 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(place["battery_exchange_direction"], "-Z")
             aa = place["aa_hatch"]
             self.assertEqual(aa["pcb_notch_mm"], [63, 19.7])
-            self.assertEqual(aa["slide_mm"], read_yaml(design/"aa-hatch.yaml")["slide_mm"])
-            # Both mirrored covers must hit the return stop if slid towards
-            # the user without pressing the button, and resist a direct pull.
+            self.assertEqual(aa["catch_overlap_mm"], read_yaml(design/"aa-hatch.yaml")["catch_overlap_mm"])
+            # The end seats limit axial play. The tabs and latch resist a direct pull.
             gap = trial["lid_side_clearance_mm"]
             for attempt in (Pos(Y=-2*gap), Pos(Z=-2*gap)):
                 self.assertGreater(volume_intersection(attempt*lid, shell), 1e-6)

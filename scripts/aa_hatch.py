@@ -1,12 +1,70 @@
-"""Short-slide AA hatch and end seats for the integrated C4 bottom."""
-from math import degrees
+"""C4 AA door. Insert two tabs, then snap the single folded latch into the floor."""
+from math import radians, sin, sqrt
 
-from build123d import Cylinder, Pos, Rot
+from build123d import Cylinder, Edge, Face, Pos, Rot, Wire, extrude
 
 from scripts.candidate import default_shape
 from scripts.c4_aa import strip, supports
 from scripts.layout import number, read_yaml
 from scripts.plate import block, check_solid, empty, settings, volume_intersection
+
+
+def latch(d, t, gap, anchor, press=0):
+    """YZ profile. Prescribe pad travel, tapering to zero at the return bend."""
+    half = d["clip_width_mm"]/2
+    z, r = d["bend_axis_z_mm"], d["inside_radius_mm"]
+    radius = r+t
+    cy = anchor+radius
+    pad = anchor+t+d["pad_slot_mm"]
+    edge, hook = d["catch_edge_y_mm"], d["catch_overlap_mm"]
+    shoulder = t+gap
+    # Intersection of the 45° lead-in with the free leg.
+    tip = edge+hook
+    end = edge-gap
+    lead = shoulder+2*gap
+    if z <= 2*t:
+        raise ValueError("AA bend too low")
+    run = ((tip-end)*(z-t)+t*(lead-t))/(z-2*t)
+    if not (pad-press > anchor+t and pad+t < end and cy+radius < end
+            and 0 < run < z-lead and half > t+gap):
+        raise ValueError("invalid AA latch travel or lead-in")
+
+    def p(y, h):
+        return (-half, y, h)
+
+    def free(y, h):
+        return p(y-press*min(1, (z-h)/(z-shoulder)), h)
+
+    # Round both the root on the lid and the crown between the legs.
+    a = t/2
+    start = p(anchor-a, t)
+    root = p(anchor, t+a)
+    crown, far = p(anchor, z), p(cy+radius, z)
+    edges = [Edge.make_three_point_arc(start, p(anchor-a+a/sqrt(2), t+a-a/sqrt(2)), root),
+             Edge.make_line(root, crown),
+             Edge.make_three_point_arc(crown, p(cy, z+radius), far)]
+    leg = [far, free(tip-run, lead+run), free(tip, lead), free(tip, shoulder),
+           free(end, shoulder), free(end, 0), free(pad, 0), free(pad, t),
+           free(end-t, t), p(cy+r, z)]
+    edges.extend(Edge.make_line(u, v) for u, v in zip(leg, leg[1:]))
+    inner = p(cy-r, z)
+    edges.append(Edge.make_three_point_arc(leg[-1], p(cy, z+r), inner))
+    back = [inner, p(anchor+t, 0), p(anchor-a, 0), start]
+    edges.extend(Edge.make_line(u, v) for u, v in zip(back, back[1:]))
+    arm = extrude(Face(Wire(edges)), amount=2*half, dir=(1, 0, 0))
+    # Bed-supported ends turn the locking lip into a short bridge.
+    for side in (-1, 1):
+        ends = sorted((side*(half-t), side*half))
+        arm += block(*ends, end-t/2-press, tip-press, 0, shoulder+gap)
+    # A centre ramp inside the finger relief splits the bridge into two short spans.
+    arm += strip(-t, t, [(end-press, t-hook), (tip-press, shoulder),
+                        (tip-press, shoulder+gap), (end-press, shoulder+gap)])
+    return arm.clean()
+
+
+def tilt(door, y, t, angle, shift=0):
+    """Lift the button edge while drawing the two tabs out of their seats."""
+    return Pos(0, y+t*sin(radians(angle))+shift, t)*Rot(X=-angle)*Pos(0, -y, -t)*door
 
 
 def models(design, height=None):
@@ -19,115 +77,58 @@ def models(design, height=None):
     hw, hh = (v/2 for v in e["battery_opening_mm"])
     end, side = (v/2 for v in e["battery_hatch_mm"])
     t, gap = trial["lid_thickness_mm"], trial["lid_side_clearance_mm"]
-    fit = d["seat_gap_mm"]
-    slide, jaw = d["slide_mm"], d["jaw_length_mm"]
-    width, slot, tooth = d["leaf_width_mm"], d["slot_mm"], d["tooth_mm"]
-    low, high = -hh-t/2, side+trial["lid_recess_margin_mm"]
-    # Keep the lid corner clear of the perimeter and the
-    # integrated terminal supports. +X opens both rigid sliding dovetails.
-    corner = -hw-2*t+gap
-    back, stop = -hw-slide-t/2, hw+gap
-    left = back-jaw
-    front, right = end-jaw+2*gap, end+2*gap
-    tip = right+slide+gap
-    neck = d["tongue_width_mm"]/2+gap-fit
-
-    # The finger stop is on the replaceable lid, between the two AA roll
-    # supports. No release slot over the opening. One flat XY print.
-    window = length/4
-    lip = hh+fit
-    inner = lip+slot
-    outer = inner+width
-    wall = outer+gap
-    # Broaden the pad towards its free end, not the latching face. Keep
-    # 2*t clear for finger access here and at the opposite end.
-    notch = wall+tooth+2*t
-    shoulder = -window+5*t+gap
-    nose = shoulder-4.5*t
-    root_end = window-slide-gap
-    radius = slot/2
-    root = root_end-radius-width-gap
-    stroke = slot-2*gap
-    cx, cy = (nose+shoulder)/2, (inner+wall+tooth)/2
-    # Approximate end slope of a tip-loaded cantilever; prescribed yaw only.
-    yaw = degrees(1.5*stroke/(root-cx))
-    if not (0 < fit < gap < t/2 and t == floor and left+gap+t < back < -hw-gap-fit
-            and t+gap < jaw < slide-gap and stop+slide+fit < front
-            and neck+gap+t < hh and -low > hh+2*gap and high-hh < 2*t
-            and t < width < slot and lip < high and inner > high
-            and 2*gap < tooth < stroke-2*gap and root-radius > shoulder):
-        raise ValueError("invalid AA slide lock dimensions")
-
-    frame = block(left-5*t, tip+3*t, low-3*t, notch+2*t, 0, t)
-    # Fill only the sides beyond the last seat. At full travel the flared
-    # part of the key must fit through this end of the plate in either Z pose.
-    flare = neck+t+fit+gap
-    frame -= block(left, right, low, high, -t, 2*t)
-    frame -= block(right, tip, -flare, flare, -t, 2*t)
-    nail = block(left-2*t, left, -3*t, 3*t, 0, 2*t)
-    frame -= nail
-    # Leave a floor web beside the case wall; the flared tip passes
-    # this corner during withdrawal, not the full width of the lid.
-    ledge = -hh+2*gap
-    frame += block(back, corner, low, ledge, 0, t)
-    frame -= block(-window, window, high, wall, -t, 2*t)
-    frame -= block(-window, shoulder+gap, wall, notch, -t, 2*t)
-    stop_wall = block(shoulder+gap, shoulder+gap+3*t, wall, notch, 0, 2*t)
-    frame += stop_wall
-    for x0, x1, y, limit, dy in ((corner, hw, low, -hh, -t),
-                                 (back, -window, high, hh, t), (window, hw, high, hh, t)):
-        frame += strip(x0, x1, [(y, t), (y+dy, t), (y+dy, 3*t),
-                                (limit, 3*t), (limit, t+abs(y-limit))])
-
-    def dovetail(x0, x1, half):
-        section = [(half, 0), (half, t), (half+t, 2*t), (half+t, 3*t)]
-        return strip(x0, x1, [(-y, z) for y, z in section] + list(reversed(section)))
-
-    # Keep a full web at the top of the throat without leaving a hairline
-    # slit in the integrated bottom.
-    edge = neck+fit+t+s.web
-    if edge >= -low:
-        raise ValueError("insufficient web beside lid dovetail")
-    seats = []
-    for x0, x1 in ((left, back), (front, right)):
-        seat = block(x0, x1, low, high, 0, 2*t)-dovetail(x0, x1, neck+fit)
-        if x0 == left:
-            seat -= block(x0, x1, low, -edge, t, 2*t)
-        frame += seat
-        seats.append(seat)
-
-    body = block(back+fit, stop, low+fit, high-fit, 0, t)
-    body -= block(back, corner+fit, low, ledge+fit, -t, 2*t)
-    body -= block(-window+gap, root_end, lip, high, -t, 2*t)
-    for y in (-hh+gap, lip-t):
-        body += block(corner+fit, stop, y, y+t, t, 2*t)
-    # Round the tension-side re-entrant corner too. Use one continuous arc
-    # through the bed face and into the thicker rib without widening the
-    # swept edge beside the roll support.
-    radius_out = width/2
-    body -= block(root_end, root_end+width, lip+radius_out, high, 0, t)
-    body += block(root_end, root_end+radius_out, lip, lip+radius_out, t, 2*t)
-    body -= Pos(root_end+radius_out, lip+radius_out, t)*Cylinder(radius_out, 3*t)
-    body += dovetail(left+fit, back+fit, neck)
-    body += block(stop, front, -neck, neck, 0, 3*t)
-    body += dovetail(front, right, neck)
-
-    # Full-depth round slot termination and travel stop on the side rib.
-    leaf = block(nose, root_end, inner, outer, 0, 2*t)
-    leaf += block(root, root_end, lip, inner, 0, 2*t) - (
-        Pos(root, lip+radius, t)*Cylinder(radius, 3*t))
-    # Only the projecting tooth is shallow. When one end is outside its
-    # socket, the tooth must pass below the wall instead of falsely locking.
-    head = block(nose, shoulder, inner, outer, 0, 2*t)
-    head += block(nose, shoulder, outer, wall+tooth, 0, t)
-    leaf += head
+    lip, pitch, width = d["end_lip_mm"], d["tab_pitch_mm"], d["tab_width_mm"]
+    half, edge, hook = d["clip_width_mm"]/2, d["catch_edge_y_mm"], d["catch_overlap_mm"]
+    stroke, finger = d["press_mm"], d["finger_radius_mm"]
+    low, high = -hh-2*gap, side+gap
+    anchor = hh+gap
+    limit = half-t-gap
+    if not (0 < gap < lip < t == floor and side > anchor and hook < t
+            and length/4+2*t+gap < (pitch-width)/2 < (pitch+width)/2 < hw-t
+            and hook > gap and hook+gap < stroke < d["pad_slot_mm"]-gap
+            and limit > finger and half+gap < length/4
+            and (finger-hook+gap)**2 + (t+gap)**2 < finger**2):
+        raise ValueError("invalid AA snap fit dimensions")
     if height is None:
         height = default_shape(design)["dimensions"]["height"]
-    walls, guides, terminals, extra = supports(design, e, floor, trial, low, high,
+    walls, guides, terminals, extra = supports(design, e, floor, trial, low,
+                                              side+trial["lid_recess_margin_mm"],
                                               height-s.thickness)
-    frame = frame.fuse(*walls).clean()
-    frame = check_solid(frame, None, s)
-    lid = check_solid(body+leaf, None, s)
+    # A 45° end seat prevents inward travel. Keep the whole AA exchange opening clear.
+    def panel(x, y0, y1, clearance):
+        profile = [(-x, -clearance), (x, -clearance), (x, t-lip), (x-lip, t)]
+        if clearance:
+            profile.extend([(x-lip, t+clearance), (lip-x, t+clearance)])
+        profile.extend([(lip-x, t), (-x, t-lip)])
+        face = Face(Wire.make_polygon([(u, y0, v) for u, v in profile], close=True))
+        return extrude(face, amount=y1-y0, dir=(0, 1, 0))
+
+    frame = block(-end-3*t, end+3*t, low-3*t, edge+finger+2*t, 0, t)
+    frame -= panel(hw+lip+gap, low, high, t)
+    frame -= block(-half-gap, half+gap, side, edge, -t, 2*t)
+    frame -= Pos(0, edge-finger+2*hook, t/2)*Cylinder(finger, 3*t)
+    body = panel(hw+lip, low+gap, side, 0)
+    # Reinforce the long sides away from the cell. Continue the roll stops down to the floor.
+    for y in (-side+gap+t, side-gap-2*t):
+        body += block(-hw+2*t, hw-2*t, y, y+t, t, 2*t)
+    for sign in (-1, 1):
+        ends = sorted((sign*limit, sign*(half+gap)))
+        frame -= block(*ends, side, edge+hook+gap, -t, 2*t)
+        x = sign*pitch/2
+        a, b = x-width/2, x+width/2
+        y = low+gap
+        # Matched ramps print from the bed without a cantilevered first line.
+        body += strip(a, b, [(y, t), (y-t, 2*t), (y-t, 2*t+lip),
+                              (y+t, 2*t+lip), (y+t, t)])
+        frame += strip(a-gap, b+gap, [(low, t), (low-t-gap, t),
+                                        (low-t-gap, 2*t-2*gap), (low-t+2*gap, 2*t-2*gap)])
+        a, b = sorted((sign*length/4, sign*(length/4+2*t)))
+        for y, wall, direction in ((low, -hh, -1), (high, hh, 1)):
+            walls.append(strip(a, b, [(y, t), (y+direction*t, t), (y+direction*t, 2*t),
+                                        (wall+direction*t, 2*t+abs(y-wall)),
+                                        (wall+direction*t, 3*t), (wall, 3*t), (wall, t+abs(y-wall))]))
+    frame = check_solid(frame.fuse(*walls).clean(), None, s)
+    lid = check_solid((body+latch(d, t, gap, anchor)).clean(), None, s)
     base = floor+e["battery_insulation_space_mm"]
     sweep = block(-hw, hw, -hh, hh, -diameter, base+diameter)
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
@@ -137,50 +138,25 @@ def models(design, height=None):
     empty(lid, dummy, "lid meets cell")
     if lid.distance_to(dummy) < base-t-1e-6:
         raise ValueError("ribs reduce nominal AA insulation space")
-    # Prescribed motion, not a force or fatigue calculation. The in-plane
-    # stop does not carry pull-out load. Check all four flanks independently.
-    for dx in (-fit, gap):
-        for dy in (-fit, fit):
-            placed = Pos(dx, dy, 0)*lid
-            empty(placed, frame, "closed play blocked")
-            for seat in seats:
-                for flank in seat.solids():
-                    if volume_intersection(Pos(0, 0, -2*gap)*placed, flank) < 1e-6:
-                        raise ValueError("a rigid shoulder fails to retain the lid")
-    for dy in (-fit, fit):
-        for dz in (-fit, fit):
-            if volume_intersection(Pos(gap+fit, dy, dz)*head, stop_wall) < 1e-6:
-                raise ValueError("tooth misses return stop")
+    if volume_intersection(tilt(lid, low, t, 3), frame) < 1e-6:
+        raise ValueError("AA door opens without releasing the latch")
+    # Prescribed kinematics only. Pull the tabs free after lifting the latch end.
+    pressed = body+latch(d, t, gap, anchor, stroke)
+    def check(door):
+        for part in (frame, dummy, guides, terminals):
+            empty(door, part, "AA door binds during removal")
 
-    def press(amount):
-        return Pos(cx, cy-stroke*amount, 0)*Rot(Z=yaw*amount)*Pos(-cx, -cy, 0)*head
-
-    for fraction in (0.25, 0.5, 0.75, 1):
-        pressed = press(fraction)
-        empty(pressed, body, "button reaches hard stop too early")
-        empty(pressed, frame, "button binds during release")
-    empty(nail, frame, "end finger recess blocked")
-    if volume_intersection(press(slot/stroke), body) < 1e-6:
-        raise ValueError("button lacks travel stop")
-
-    # Envelope the bent stem and its root by their channel, without extending
-    # the protruding tooth beyond the depressed position.
-    released = body.fuse(pressed, block(shoulder-t, root_end, lip, outer, 0, 2*t))
-    path = [(slide*i/5, 0) for i in range(6)] + [(slide, t*i/2) for i in range(1, 7)]
-    for dx, dz in path:
-        pose = Pos(dx, 0, -dz)*released
-        for dy in (-fit, fit):
-            empty(Pos(0, dy, 0)*pose, frame, "lid motion binds at side play")
-        empty(pose, frame, "lid cannot slide or lift")
-        empty(pose, dummy, "lid motion obstructs AA")
-        if pose.distance_to(dummy) < base-t-1e-6:
-            raise ValueError("motion reduces AA insulation space")
-        empty(pose, guides, "lid motion hits upper slot")
-        empty(pose, terminals, "lid motion enters terminal channel")
-
-    service = (block(left, tip, low, notch, 0, 3*t+gap) + nail) - frame
+    for angle in (0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30):
+        check(tilt(pressed if angle < 8 else lid, low, t, angle))
+    for shift in (t/2, t):
+        door = tilt(lid, low, t, 30, shift)
+        check(door)
+    for i in range(1, 5):
+        check(Pos(Z=-i*t)*door)
+    # Reserve space at the integrated plate, including the top of the return bend.
+    service = (block(-hw-lip-gap, hw+lip+gap, low-t, high, 0, 3*t)
+               + block(-half-gap, half+gap, anchor, edge+finger, 0, lid.bounding_box().max.Z)) - frame
     parts = {"frame": frame, "lid": lid, "guides": guides, "terminals": terminals, "service": service}
     return parts, {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
-                   "slide_mm": slide, "trial_press_mm": stroke, "trial_yaw_deg": yaw,
-                   "return_stop_overlap_mm": tooth, "minimum_locked_jaw_length_mm": jaw-fit-gap,
+                   "trial_press_mm": stroke, "catch_overlap_mm": hook,
                    "print_verified": False, "release_force_verified": False}
