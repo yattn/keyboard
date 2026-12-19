@@ -17,7 +17,8 @@ M02*"""
         edges = [(1, 2, 2, 3, 1, 3), (-2, 2, 1, 2)]
         match_geometry("Edge.Cuts", edges, profile(plot))
         for edit in (plot.replace("X-2", "X4"), plot.replace("G02", "G03"),
-                     plot.replace("J-1", "J-2"), plot.replace("%MOMM", "%MOIN")):
+                     plot.replace("J-1", "J-2"), plot.replace("%MOMM", "%MOIN"),
+                     plot.replace("M02*", "Y1000D01*\nM02*")):
             with self.assertRaises(ValueError):
                 match_geometry("Edge.Cuts", edges, profile(edit))
 
@@ -37,6 +38,8 @@ M30"""
         holes = [(-19.5, 20, .9), (-17.7504, 34.75, .4), (-19.5, 80, .9)]
         match_geometry("PTH", holes, drill_hits(drill))
         for edit in (drill.replace("0.900", "0.400"), drill.replace("T2\n", "T1\n"),
-                     drill.replace("T2\n", "T3\n"), drill.replace("Y-20", "Y-80")):
+                     drill.replace("T2\n", "T3\n"), drill.replace("Y-20", "Y-80"),
+                     drill.replace("G90", "G90\nG91"), drill.replace("M30", "Y4.0\nM30"),
+                     drill.replace("T2C0.900", "T2C0.4\nT2C0.900")):
             with self.assertRaises(ValueError):
                 match_geometry("PTH", holes, drill_hits(edit))

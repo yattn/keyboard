@@ -59,16 +59,21 @@ def profile(plot):
                     # pcbnew stores clockwise arcs. Reversing the sense swaps the ends.
                     yield (start+end if mode == "G02*" else end+start)+center
             start = end
+        elif line.startswith(("Y", "I", "J", "G01", "G02", "G03", "D0")):
+            raise ValueError(f"unexpected Edge.Cuts command: {line}")
 
 
 def drill_hits(drill):
     """Pair every absolute metric hole with its selected Excellon tool."""
-    if not drill.rstrip().endswith("M30") or "METRIC" not in drill or "G90" not in drill:
+    lines = drill.splitlines()
+    if not drill.rstrip().endswith("M30") or "METRIC" not in lines or "G90" not in lines:
         raise ValueError("unexpected Excellon format")
     tools = {}
     diameter = None
-    for line in drill.splitlines():
+    for line in lines:
         if m := re.fullmatch(r"T(\d+)C(\d+(?:\.\d+)?)", line):
+            if int(m[1]) in tools:
+                raise ValueError(f"duplicate Excellon tool: {line}")
             tools[int(m[1])] = float(m[2])
         elif m := re.fullmatch(r"T(\d+)", line):
             diameter = tools.get(int(m[1]))
@@ -77,6 +82,8 @@ def drill_hits(drill):
             if not m or diameter is None:
                 raise ValueError(f"invalid Excellon hit or tool: {line}")
             yield float(m[1]), -float(m[2]), diameter
+        elif line.startswith(("T", "Y", "G91", "INCH")):
+            raise ValueError(f"unexpected Excellon command: {line}")
 
 
 def verify(path, board, footprints, unplaced, mx, electrodes):
