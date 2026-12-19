@@ -67,9 +67,10 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from tests_cad.check_c4_stls import check
-          stem = Path("generated/cad/aa-contact-trial/aa-contact-dummy")
-          check(stem.with_suffix(".stl"))
-          assert stem.with_suffix(".step").stat().st_size
+          for name in ("aa-contact-dummy", "aa-hatch-lid", "aa-hatch-frame"):
+              stem = Path("generated/cad/aa-contact-trial")/name
+              check(stem.with_suffix(".stl"))
+              assert stem.with_suffix(".step").stat().st_size
           PY
       - name: Generate C4 integration
         env:
