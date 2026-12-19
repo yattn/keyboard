@@ -22,6 +22,7 @@ class IntegratedAATests(unittest.TestCase):
         cls.parts, cls.report = models(design)
         cls.e = read_yaml(design/"electronics.yaml")["c4_placement"]
         cls.c = read_yaml(design/"aa-contact-test.yaml")
+        cls.trial = read_yaml(design/"case.yaml")["mechanical_trial"]
         cls.floor = read_yaml(design/"orbit40-test.yaml")["sensor_case_floor_mm"]
         cls.h = default_shape(design)["dimensions"]["height"]
         cls.pcb_top = cls.h-cls.e["pcb_top_below_plate_mm"]
@@ -51,14 +52,31 @@ class IntegratedAATests(unittest.TestCase):
         nail = block(x-2*self.floor, x, -3*self.floor, 3*self.floor, 0, 2*self.floor)
         self.assertAlmostEqual(volume_intersection(nail, self.parts["service"]), nail.volume)
 
-    def test_dummy_seats_between_integrated_walls(self):
+    def test_dummy_on_positive_contact_clears_lid(self):
         cell = aa_dummy(ROOT/"design")
         length, diameter = self.e["battery_cell_mm"]
         self.assertAlmostEqual(cell.bounding_box().min.Z, 0)
         self.assertEqual(tuple(round(v, 5) for v in cell.bounding_box().size),
                          (diameter, diameter, length))
+        tip = max(cell.faces(), key=lambda f: f.center().Z)
+        self.assertAlmostEqual(tip.bounding_box().size.X, self.e["battery_button_mm"][1])
+        gap = self.e["battery_insulation_space_mm"]
+        axis = self.floor+gap+diameter/2
+        contact = self.c["inside_mm"]/2-self.c["button_projection_mm"]
+        play = self.c["slot_play_mm"]
+        fit = read_yaml(ROOT/"design/aa-hatch.yaml")["seat_gap_mm"]
+        for dx in (-play, 0, play):
+            seated = Pos(contact+dx-length, 0, axis)*Rot(Y=90)*cell
+            for key in ("guides", "frame"):
+                empty(seated, self.parts[key], "seated dummy meets AA support")
+            for shift in (-fit, 0, self.trial["lid_side_clearance_mm"]):
+                lid = Pos(X=shift)*self.parts["lid"]
+                self.assertGreaterEqual(seated.distance_to(lid), gap-1e-6)
+
+    def test_full_cylinder_clears_opening_and_stops_at_guides(self):
+        length, diameter = self.e["battery_cell_mm"]
         axis = self.floor+self.e["battery_insulation_space_mm"]+diameter/2
-        seated = Pos(-length/2, 0, axis)*Rot(Y=90)*cell
+        seated = Pos(Z=axis)*Rot(Y=90)*Cylinder(diameter/2, length)
         frame = self.parts["guides"]
         # Keep the full existing removal opening.
         gap = (self.e["battery_opening_mm"][0]-length)/2
@@ -130,7 +148,7 @@ class IntegratedAATests(unittest.TestCase):
             # The highest terminal guides must pass vertically through the R0.4
             # board notch. Bound the complete section, not just a seated slice.
             end_walls = self.parts["guides"]
-            r = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]["pcb_cut_radius_mm"]
+            r = self.trial["pcb_cut_radius_mm"]
             terminal_band = self.parts["terminals"] & block(-nw, nw, -2*nh, 2*nh, self.pcb_bottom-.5, self.h)
             for item in (end_walls, terminal_band):
                 bounds = placed(item,side,pose).bounding_box()

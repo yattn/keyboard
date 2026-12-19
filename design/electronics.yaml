@@ -4,6 +4,7 @@ c4_placement:
   pcb_top_below_plate_mm: 5
   # AA/LR6 reference maximum length and diameter. Trial with inert dummy cell.
   battery_cell_mm: [50.5, 14.5]
+  battery_button_mm: [1.0, 5.5] # LR6 dummy, minimum positive height and maximum diameter
   battery_insulation_space_mm: 0.5 # space for insulation
   battery_opening_mm: [53, 15.5]  # downward removal envelope, provisional clearances
   battery_hatch_mm: [62, 17] # opening and end catches for the integral tray

@@ -31,4 +31,6 @@
 
 ## 外形確認用ダミー
 
-寸法比較に追加印刷は不要。後の無通電の着脱評価で不足する場合だけ、`prototype-cad` → `aa-contact-trial/aa-contact-dummy.stl`（`mise run cad:aa-contact`）を使う。カーボン・金属を含まないPETGで、初層から0.25 mm、倍率100%、縦置き202層。直径14.5 mm、長さ50.5 mmの平端円柱で、正極の突起や電池の肩は再現しない。ダミーが通っても電気的な接触や絶縁の保証にはならない。
+交換口の確認には従来の平端ダミーも使える。端子を入れた状態での蓋の確認には、正極側に突起のある `prototype-cad` → `aa-contact-trial/aa-contact-dummy.stl`（`mise run cad:aa-contact`）を使う。平端だと正極に寄った円柱の肩が蓋に当たり得る。
+
+[Energizer E91の寸法図](https://data.energizer.com/pdfs/E91NA0426.pdf)を参考に、直径14.5 mm、全長50.5 mmのうち正極側の1.0 mmを直径5.5 mmの突起とした。カーボン・金属を含まないPETGで突起を上にして縦置きし、初層から0.25 mm、倍率100%で202層。突起を手前に向けて入れる。ダミーが通っても電気的な接触や絶縁の保証にはならない。
