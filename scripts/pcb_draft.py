@@ -138,7 +138,7 @@ def schematic(side, data, path, *, dpad_trial=False):
     note(200.66, 130.81, "AA POWER   /   USB STARTUP", 2.54)
     power = pcb_power.connections(side)
     sw, on, off = pcb_power.SWITCH[side]
-    symbol("Device:Battery_Cell", "BT1", "1 x AA", "", 266.70, 160.02, 0,
+    symbol("Device:Battery_Cell", "BT1", "1 x AA", "C4:AA_Wire", 266.70, 160.02, 0,
            {p: power["BT1", p] for p in ("1", "2")}, (278.13, 156.21))
     symbol("Switch:SW_SPDT", sw, "K3-1280S-F1", "C4:SW_K3-1280S-F1", 232.41, 185.42, 0,
            {p: power[sw, p] for p in ("1", "2", "3")}, (232.41, 173.99))
@@ -202,7 +202,7 @@ def verify_carrier(side, data, xml):
             pins[n.get("ref"), n.get("pin")] = net.attrib["code"]
     pcb_power.verify_isolation(side, pins)
     sw = pcb_power.SWITCH[side][0]
-    footprints = [(sw, "SW_K3-1280S-F1", ["1", "2", "3"])]
+    footprints = [(sw, "SW_K3-1280S-F1", ["1", "2", "3"]), ("BT1", "AA_Wire", ["1", "2"])]
     if side == "right":
         footprints.append(("J201", FPC, ["1", "2", "3", "4", "5", "6", "MP", "MP"]))
     for i, item in enumerate(data["inputs"], 1):
@@ -222,7 +222,7 @@ def point(x, y):
     return pcb.VECTOR2I(pcb.FromMM(x), pcb.FromMM(y))
 
 
-def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
+def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, trial):
     board = pcb.BOARD()
     board.GetDesignSettings().SetBoardThickness(pcb.FromMM(thickness))
     if trial:
@@ -303,6 +303,10 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
         add("Diode_SMD", DIODE, f"D{index}", "D_Small",
             x-5.5*math.cos(a)-3.3*math.sin(a), y-5.5*math.sin(a)+3.3*math.cos(a), angle+180, back=True)
         count += 1
+    # Use the CAD pair in polarity order, including mirror and any rotation.
+    (px, py), (nx, ny) = bt1["pads_xy_mm"]
+    add("C4", "AA_Wire", "BT1", "1 x AA", (px+nx)/2, (py+ny)/2,
+        math.degrees(math.atan2(py-ny, px-nx)))
     c = data["controller"]
     add("C4", "BMP_Boost", "U1", "BMP_Boost", c["x"], c["y"], c["angle"], back=True)
     add("C4", "SW_K3-1280S-F1", pcb_power.SWITCH[side][0], "K3-1280S-F1",
@@ -316,7 +320,7 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
         for ref, args in electrodes.items():
             add("C4", DPAD_TRIAL, ref, *args)
         pcb_routes.route(board, side, edges, dpad_footprint=C4_LIB/f"{DPAD_TRIAL}.kicad_mod")
-    omitted = ["BT1"] if trial else ["BT1", *electrodes]
+    omitted = [] if trial else list(electrodes)
     unplaced = sorted(pins.keys() - expected.keys())
     if unplaced != sorted(omitted):
         raise ValueError(f"{side}: unexpected unplaced symbols: {unplaced}")
@@ -335,6 +339,18 @@ def placement(side, data, xml, edges, thickness, path, routed, *, dpad, trial):
             raise ValueError(f"{ref}: unexpected pad nets")
     # Top view: switch lever faces -Y, FPC entry faces +Y. Check the saved
     # copper side and pin order even for edited boards without a routing hash.
+    battery = footprints["BT1"]
+    if not battery.IsExcludedFromPosFiles():
+        raise ValueError("BT1 leads must be hand-soldered")
+    for pad in battery.Pads():
+        xy = point(*bt1["pads_xy_mm"][int(pad.GetNumber())-1])
+        delta = pad.GetPosition()-xy
+        if (pad.GetAttribute() != pcb.PAD_ATTRIB_PTH or pad.GetShape() != pcb.PAD_SHAPE_CIRCLE
+                or max(abs(delta.x), abs(delta.y)) > 2  # nm rounding of a rotated footprint
+                or pad.GetSize() != point(bt1["diameter_mm"], bt1["diameter_mm"])
+                or pad.GetDrillSize() != point(bt1["drill_mm"], bt1["drill_mm"])
+                or any(pad.IsOnLayer(layer) for layer in (pcb.F_Paste, pcb.B_Paste))):
+            raise ValueError(f"{side}: BT1 pad differs from the wired AA assembly")
     sw = footprints[pcb_power.SWITCH[side][0]]
     pads = sorted((p for p in sw.Pads() if p.GetNumber()), key=lambda p: p.GetPosition().x)
     if (sw.GetPosition() != point(*data["power_switch_xy_mm"])
@@ -448,7 +464,7 @@ def main():
         pcb_path = path.with_suffix(".kicad_pcb")
         count, absent, boards[side], antenna = placement(
             side, data, xml, geometry[side]["pcb_edges_xy_mm"], plan["pcb_thickness_mm"],
-            pcb_path, routed, dpad=dpad, trial=trial)
+            pcb_path, routed, bt1=geometry[side]["placement"]["bt1"], dpad=dpad, trial=trial)
         path.with_suffix(".kicad_prl").unlink(missing_ok=True)
         report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
                                  "mx_placements": count, "unplaced_inputs": sum(ref.startswith("SW") for ref in absent),
@@ -467,7 +483,7 @@ def main():
                 for item in pending]
     dpad_pending = ("D-pad electrode fit, finish and contact resistance" if args.dpad_trial
                     else "D-pad electrodes and their connections")
-    report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits", "battery contacts",
+    report["unresolved"] = ["verify BMP/BAT/USB and PAW electrical limits", "AA lead length, retention, polarity and insulation",
                              dpad_pending, "final board outline and cutouts",
                              "BMP antenna clearance and BLE performance", "physical fit", "product ERC/DRC"]
     if not routed:

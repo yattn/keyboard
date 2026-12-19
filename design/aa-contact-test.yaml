@@ -13,3 +13,14 @@ insulation_mm: 0.20     # 片面の絶縁包絡。材質・施工は別確認
 slot_play_mm: 0.10
 lip_mm: 0.80            # 0.4 mmノズルで2線幅相当の候補
 lead_back_mm: 0.50      # 耳の背面側のはんだ・絶縁リード暫定包絡
+# 電池のローカル座標。左右共通で X 正側が＋極、Y 正側が耳。
+wire_pad_x_mm: 30.0      # BT1の中心から各ランドまで
+wire_pad_y_mm: 12.0
+wire_pad_diameter_mm: 1.8
+wire_drill_mm: 0.9
+wire_loop_inner_x_mm: 23.8 # 外径0.8 mmの被覆線を想定したU字部の予約範囲
+wire_loop_y_min_mm: 10.65
+wire_loop_y_max_mm: 14.15
+wire_loop_z_min_mm: 4.35
+wire_loop_z_max_mm: 9.80
+wire_solder_height_mm: 0.8

@@ -3,12 +3,13 @@ from math import degrees
 
 from build123d import Cylinder, Pos, Rot
 
+from scripts.candidate import default_shape
 from scripts.c4_aa import strip, supports
 from scripts.layout import number, read_yaml
 from scripts.plate import block, check_solid, empty, settings, volume_intersection
 
 
-def models(design):
+def models(design, height=None):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch.yaml").items()}
     s = settings(design)
     trial = read_yaml(design/"case.yaml")["mechanical_trial"]
@@ -120,13 +121,17 @@ def models(design):
     head = block(nose, shoulder, inner, outer, 0, 2*t)
     head += block(nose, shoulder, outer, wall+tooth, 0, t)
     leaf += head
-    walls, terminals, extra = supports(design, e, floor, trial, low, high)
+    if height is None:
+        height = default_shape(design)["dimensions"]["height"]
+    walls, guides, terminals, extra = supports(design, e, floor, trial, low, high,
+                                              height-s.thickness)
     frame = frame.fuse(*walls).clean()
     frame = check_solid(frame, None, s)
     lid = check_solid(body+leaf, None, s)
     base = floor+e["battery_insulation_space_mm"]
     sweep = block(-hw, hw, -hh, hh, -diameter, base+diameter)
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
+    empty(sweep, guides, "contact guides obstruct AA exchange")
     empty(sweep, frame, "frame obstructs AA exchange")
     empty(lid, frame, "closed lid collides")
     empty(lid, dummy, "lid meets cell")
@@ -170,10 +175,11 @@ def models(design):
         empty(pose, dummy, "lid motion obstructs AA")
         if pose.distance_to(dummy) < base-t-1e-6:
             raise ValueError("motion reduces AA insulation space")
+        empty(pose, guides, "lid motion hits upper slot")
         empty(pose, terminals, "lid motion enters terminal channel")
 
     service = (block(left, tip, low, notch, 0, 3*t+gap) + nail) - frame
-    parts = {"frame": frame, "lid": lid, "terminals": terminals, "service": service}
+    parts = {"frame": frame, "lid": lid, "guides": guides, "terminals": terminals, "service": service}
     return parts, {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
                    "slide_mm": slide, "trial_press_mm": stroke, "trial_yaw_deg": yaw,
                    "return_stop_overlap_mm": tooth, "minimum_locked_jaw_length_mm": jaw-fit-gap,
