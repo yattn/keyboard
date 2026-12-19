@@ -339,7 +339,8 @@ def main():
     args = p.parse_args()
     if args.command == "editor":
         out = args.output or ROOT / "generated" / "calibration.html"
-        editor(args.design, out, engine=engine_bundle())
+        shape = read_shape(args.input, args.design) if args.input else None
+        editor(args.design, out, shape=shape, engine=engine_bundle())
         print(out)
     else:
         path = args.input or ROOT / "generated/keyboard-shape.json"

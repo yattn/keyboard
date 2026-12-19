@@ -1,5 +1,8 @@
 import copy
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import shutil
 import unittest
@@ -305,6 +308,27 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "empty"):
                 with fresh_output(output): pass
             self.assertEqual((output/"ready").read_text(), "original")
+
+    def test_editor_cli_loads_and_validates_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp)/"custom.json", Path(tmp)/"editor.html"
+            data = default_shape(self.design)
+            data["dimensions"]["height"] = 19.4
+            data["candidate"]["name"] = "edited"
+            source.write_text(json.dumps(data))
+            engine = Path(tmp)/"engine.js"
+            engine.touch()
+            env = {**os.environ, "KEYBOARD_3D_BUNDLE": str(engine)}
+            cmd = [sys.executable, "-m", "scripts.candidate", "editor",
+                   "--input", str(source), "--output", str(out)]
+            subprocess.run(cmd, cwd=ROOT, env=env, check=True, capture_output=True)
+            html = out.read_text()
+            boot = json.loads(html.split('id="design-data" type="application/json">')[1].split("</script>")[0])
+            self.assertEqual(boot["default_dimensions"]["height"], 19.4)
+            self.assertEqual(boot["initial"]["name"], "edited")
+            source.write_text("{}")
+            self.assertNotEqual(subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True).returncode, 0)
+            self.assertEqual(out.read_text(), html)
 
     def test_editor(self):
         with tempfile.TemporaryDirectory() as tmp:

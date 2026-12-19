@@ -6,8 +6,6 @@ import re
 import subprocess
 import tempfile
 
-import pcbnew as pcb
-
 
 def run(*args):
     subprocess.run(["kicad-cli", *args], check=True)
@@ -22,7 +20,78 @@ def rows(path, key):
     return index
 
 
+def match_geometry(label, expected, actual):
+    # Excellon rounds to 1 µm. KiCad also rounds arc coordinates at plot time.
+    # Consume each occurrence so a duplicated feature cannot mask a missing one.
+    remaining = list(expected)
+    for feature in actual:
+        for i, ref in enumerate(remaining):
+            if len(ref) == len(feature) and all(abs(a-b) <= .0005001 for a, b in zip(ref, feature)):
+                remaining.pop(i)
+                break
+        else:
+            raise ValueError(f"{label}: unexpected geometry (mm): {feature}")
+    if remaining:
+        raise ValueError(f"{label}: missing geometry (mm): {remaining[0]}")
+
+
+def profile(plot):
+    """Read KiCad's metric Edge.Cuts lines and circular arcs in board coordinates."""
+    if "%FSLAX46Y46*%" not in plot or "%MOMM*%" not in plot:
+        raise ValueError("unexpected Gerber coordinate format")
+    start = None
+    mode = "G01*"
+    for line in plot.splitlines():
+        if line in ("G01*", "G02*", "G03*"):
+            mode = line
+        elif line.startswith("X"):
+            m = re.fullmatch(r"X(-?\d+)Y(-?\d+)(?:I(-?\d+)J(-?\d+))?D0([12])\*", line)
+            if not m:
+                raise ValueError(f"invalid Edge.Cuts command: {line}")
+            end = (int(m[1])/1e6, -int(m[2])/1e6)
+            if m[5] == "1":
+                if start is None or (mode == "G01*") != (m[3] is None):
+                    raise ValueError("incomplete Edge.Cuts geometry")
+                if mode == "G01*":
+                    yield (*min(start, end), *max(start, end))
+                else:
+                    center = (start[0]+int(m[3])/1e6, start[1]-int(m[4])/1e6)
+                    # pcbnew stores clockwise arcs. Reversing the sense swaps the ends.
+                    yield (start+end if mode == "G02*" else end+start)+center
+            start = end
+        elif line.startswith(("Y", "I", "J", "G01", "G02", "G03", "D0")):
+            raise ValueError(f"unexpected Edge.Cuts command: {line}")
+
+
+def drill_hits(drill):
+    """Pair every absolute metric hole with its selected Excellon tool."""
+    lines = drill.splitlines()
+    if not drill.rstrip().endswith("M30") or "METRIC" not in lines or "G90" not in lines:
+        raise ValueError("unexpected Excellon format")
+    tools = {}
+    diameter = None
+    for line in lines:
+        if m := re.fullmatch(r"T(\d+)C(\d+(?:\.\d+)?)", line):
+            if int(m[1]) in tools:
+                raise ValueError(f"duplicate Excellon tool: {line}")
+            tools[int(m[1])] = float(m[2])
+        elif m := re.fullmatch(r"T(\d+)", line):
+            diameter = tools.get(int(m[1]))
+        elif line.startswith("X"):
+            m = re.fullmatch(r"X(-?[\d.]+)Y(-?[\d.]+)", line)
+            if not m or diameter is None:
+                raise ValueError(f"invalid Excellon hit or tool: {line}")
+            yield float(m[1]), -float(m[2]), diameter
+        elif line.startswith(("T", "Y", "G91", "INCH")):
+            raise ValueError(f"unexpected Excellon command: {line}")
+
+
 def verify(path, board, footprints, unplaced, mx, electrodes):
+    import pcbnew as pcb
+
+    def xy(p):
+        return pcb.ToMM(p.x), pcb.ToMM(p.y)
+
     # The key centre is *not* a top-side pick point for the underside socket.
     paste = {"top": set(), "bottom": set()}
     masks = {"F.Mask": pcb.F_Mask, "B.Mask": pcb.B_Mask}
@@ -59,6 +128,19 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
             plot = (out/f"{path.stem}-{layer.replace('.', '_')}.gbr").read_text()
             if not plot.rstrip().endswith("M02*"):
                 raise ValueError(f"{layer}: incomplete Gerber")
+            if layer == "Edge.Cuts":
+                edges = []
+                for item in board.GetDrawings():
+                    if item.GetLayer() != pcb.Edge_Cuts:
+                        continue
+                    a, b = xy(item.GetStart()), xy(item.GetEnd())
+                    if item.GetShape() == pcb.SHAPE_T_SEGMENT:
+                        edges.append(min(a, b)+max(a, b))
+                    elif item.GetShape() == pcb.SHAPE_T_ARC:
+                        edges.append(a+b+xy(item.GetCenter()))
+                    else:
+                        raise ValueError("unexpected outline primitive")
+                match_geometry(layer, edges, profile(plot))
             if layer in copper:
                 lands = set(re.findall(r"%TO\.P,([^,]+),([^,*]+)", plot))
                 if lands != copper[layer]:
@@ -74,21 +156,18 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
                     raise ValueError(f"{layer}: Gerber mask/stencil references differ from board")
 
         # Keep mounting and socket holes separate from plated headers and vias.
-        drills = {"PTH": [t for t in board.GetTracks() if isinstance(t, pcb.PCB_VIA)], "NPTH": []}
+        drills = {"PTH": [(*xy(t.GetPosition()), pcb.ToMM(t.GetDrillValue()))
+                          for t in board.GetTracks() if isinstance(t, pcb.PCB_VIA)], "NPTH": []}
         for pad in board.GetPads():
             if pad.HasHole():
-                drills["NPTH" if pad.GetAttribute() == pcb.PAD_ATTRIB_NPTH else "PTH"].append(pad)
+                size = pad.GetDrillSize()
+                if size.x != size.y:
+                    raise ValueError("expected a round drill")
+                kind = "NPTH" if pad.GetAttribute() == pcb.PAD_ATTRIB_NPTH else "PTH"
+                drills[kind].append((*xy(pad.GetPosition()), pcb.ToMM(size.x)))
         for kind, holes in drills.items():
             drill = (out/f"{path.stem}-{kind}.drl").read_text()
-            # KiCad's absolute metric Excellon coordinates round to 0.001 mm; Y is inverted.
-            hits = [(float(x), -float(y)) for x, y in re.findall(r"^X([-.0-9]+)Y([-.0-9]+)$", drill, re.M)]
-            if not drill.rstrip().endswith("M30") or len(hits) != len(holes):
-                raise ValueError(f"{kind}: drill count differs from board")
-            for hole in holes:
-                xy = hole.GetPosition()
-                if not any(max(abs(x-pcb.ToMM(xy.x)), abs(y-pcb.ToMM(xy.y))) <= .0005001
-                           for x, y in hits):
-                    raise ValueError(f"{kind}: hole not at board position {xy}")
+            match_geometry(kind, holes, drill_hits(drill))
 
         bom = rows(out/"bom.csv", "Refs")
         pos = rows(out/"pos.csv", "Ref")
@@ -104,12 +183,12 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
             if ref not in pos:
                 continue
             p = pos[ref]
-            xy = fp.GetPosition()
+            origin = fp.GetPosition()
             side = "top" if fp.GetLayer() == pcb.F_Cu else "bottom"
             if (p["Side"] != side or ref not in paste[side] or p["Val"] != fp.GetValue()
                     or p["Package"] != fp.GetFPIDAsString().split(":")[1]
-                    or abs(float(p["PosX"])-pcb.ToMM(xy.x)) > 1e-6
-                    or abs(float(p["PosY"])+pcb.ToMM(xy.y)) > 1e-6
+                    or abs(float(p["PosX"])-pcb.ToMM(origin.x)) > 1e-6
+                    or abs(float(p["PosY"])+pcb.ToMM(origin.y)) > 1e-6
                     or abs(math.remainder(float(p["Rot"])-fp.GetOrientationDegrees(), 360)) > 1e-6):
                 raise ValueError(f"{ref}: placement differs from KiCad origin, rotation or paste side")
         print(f"{path.name}: transient preview, {len(drills['PTH'])} PTH, {len(drills['NPTH'])} NPTH, "
