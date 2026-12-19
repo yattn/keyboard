@@ -15,7 +15,7 @@ from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output
 from scripts.c4_press_fit import board_relief, fasten
 from scripts.aa_hatch import models as aa_models
-from scripts.c4_aa import install as install_aa, placed as place_aa
+from scripts.c4_aa import install as install_aa, placed as place_aa, wired_pair
 from scripts.c4_seats import board_seats
 from scripts.case_outline import case_plan, mirror
 from scripts.orbit_sensor import integrated_holder
@@ -375,7 +375,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                              "USB/FPC routing", "antenna keepout and RF performance", "press-fit retention and wear", "ball retention and cleaning",
                              "printability and physical tests",
                              "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"]}
-    aa = aa_models(design)
+    aa = aa_models(design, h)
+    contacts = read_yaml(design/"aa-contact-test.yaml")
     headroom = round(deck_z-aa[1]["terminal_top_z_mm"], 6)
     if headroom <= 1e-6:
         raise ValueError("no headroom for AA contact guide below deck")
@@ -483,6 +484,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         floor_plate = lower & clip(-1, floor)
         bottom = floor_plate + bay if bay is not None else floor_plate
         upper = deck + ((lower & clip(floor, deck_z))-cavity)
+        guides = place_aa(aa[0]["guides"], side, pose)
+        upper = upper.fuse(*guides.solids()).clean()
         for low, high, footprint in board_seats(keys, floor, pcb_bottom, pcb_top, deck_z, s.web,
                                                 trial["pcb_stop_gap_mm"]):
             if abs(volume_intersection(footprint, board)-footprint.volume) > 1e-5:
@@ -524,7 +527,10 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             check_solid(part, None, s)
         empty(upper,bottom,"closed floor meets upper shell")
         terminals = place_aa(aa[0]["terminals"], side, pose)
-        for part in (bottom, references["lid"], references["usb-access"], references["switches"]):
+        leads, placement["bt1"] = wired_pair(contacts, side, pose, pcb, pcb_bottom, pcb_top)
+        for part in (upper, bottom, removal, references["lid"], references["usb-access"],
+                     references["switches"]):
+            empty(leads, part, "AA lead or solder obstructed")
             empty(terminals, part, "AA insulated terminal or solder tail obstructed")
         service = place_aa(aa[0]["service"], side, pose)
         empty(service, bottom, "bottom obstructs AA hatch release")
@@ -539,18 +545,22 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         for label, part in {**departure, **held}.items():
             empty(upper, part, f"upper shell meets {label}")
             empty(bottom, part, f"floor meets {label}")
-        # Lift the board's complete section relative to the descending
-        # bottom. This covers even the top of the terminal guides.
+            empty(leads, part, f"AA lead meets {label}")
+            empty(terminals, part, f"AA terminal meets {label}")
+        # Remove the floor alone. The PCB, insulated tabs and leads then
+        # withdraw together, so they keep their relative positions throughout.
         board_clearance = extrude(min(pcb.faces().filter_by(Axis.Z),key=lambda f:f.center().Z),
                                   amount=h,dir=(0,0,1))
-        for item in (terminals,bottom):
-            empty(item,board_clearance,"bottom or AA terminal binds in PCB opening")
+        empty(bottom, board_clearance, "bottom binds in PCB opening")
         for dz in (0, .5, 1, 2, 3, 5, 8, 12, h):
             moved = Pos(Z=-dz)*bottom
-            moved_terminals = Pos(Z=-dz)*terminals
-            for label, obstacle in {"upper":upper,**departure,**held}.items():
-                empty(moved_terminals, obstacle, f"{side}: AA terminal clearance meets {label}")
+            for label, obstacle in {"upper": upper, "terminals": terminals, "leads": leads,
+                                    **departure, **held}.items():
                 empty(moved, obstacle, f"{side}: vertical floor path meets {label}")
+            moved_terminals = Pos(Z=-dz)*terminals
+            for label, obstacle in {"upper": upper, "mx": references["switches"], **held}.items():
+                empty(moved_terminals, obstacle, f"{side}: wired terminal exit meets {label}")
+        departure["aa-leads"] = leads
         for label, part in departure.items():
             for path in vertical_exit(part, h+1):
                 empty(path, upper, f"{side}: {label} vertical exit meets upper")

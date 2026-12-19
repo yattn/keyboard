@@ -10,9 +10,15 @@ from scripts.plate import check_solid, save, settings
 
 
 def dummy(design):
-    cell = read_yaml(design/"electronics.yaml")["c4_placement"]["battery_cell_mm"]
-    length, diameter = (number(v, "battery_cell_mm", True) for v in cell)
-    return check_solid(Pos(0, 0, length/2)*Cylinder(diameter/2, length), None, settings(design))
+    e = read_yaml(design/"electronics.yaml")["c4_placement"]
+    length, diameter = (number(v, "battery_cell_mm", True) for v in e["battery_cell_mm"])
+    height, width = (number(v, "battery_button_mm", True) for v in e["battery_button_mm"])
+    if height >= length or width >= diameter:
+        raise ValueError("invalid AA dummy button")
+    body = length-height
+    barrel = Pos(Z=body/2)*Cylinder(diameter/2, body)
+    button = Pos(Z=body+height/2)*Cylinder(width/2, height)
+    return check_solid(barrel+button, None, settings(design))
 
 
 if __name__ == "__main__":

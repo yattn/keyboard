@@ -203,7 +203,7 @@ function drawPCB(model){
   const line=document.createElement("div");
   line.textContent=(side==="left"?"左":"右")+"：ERC 通過 ／ "+(drc
    ? "DRC "+drc.violations+"件・未配線 "+drc.unconnected+"件（配置済み分）"
-   : "配置のみ・未配線・DRC未実施")+" ／ 未配置 "+ board.unplaced.join("、");
+   : "配置のみ・未配線・DRC未実施")+" ／ 未配置 "+(board.unplaced.join("、")||"なし");
   panel.append(line);
  }
  const status=$("status");

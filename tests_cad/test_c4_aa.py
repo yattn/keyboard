@@ -9,7 +9,7 @@ from build123d import Cylinder, Plane, Pos, Rot
 
 from scripts.aa_contact_trial import dummy as aa_dummy
 from scripts.aa_hatch import models
-from scripts.c4_aa import install, placed
+from scripts.c4_aa import install, placed, wired_pair
 from scripts.candidate import default_shape
 from scripts.layout import ROOT, read_yaml
 from scripts.plate import block, empty, volume_intersection
@@ -22,6 +22,7 @@ class IntegratedAATests(unittest.TestCase):
         cls.parts, cls.report = models(design)
         cls.e = read_yaml(design/"electronics.yaml")["c4_placement"]
         cls.c = read_yaml(design/"aa-contact-test.yaml")
+        cls.trial = read_yaml(design/"case.yaml")["mechanical_trial"]
         cls.floor = read_yaml(design/"orbit40-test.yaml")["sensor_case_floor_mm"]
         cls.h = default_shape(design)["dimensions"]["height"]
         cls.pcb_top = cls.h-cls.e["pcb_top_below_plate_mm"]
@@ -39,29 +40,62 @@ class IntegratedAATests(unittest.TestCase):
         self.assertAlmostEqual(r["terminal_slot_mm"], .9)
         self.assertAlmostEqual(r["terminal_nominal_spring_length_mm"], 4.4)
         self.assertGreater(terminals.bounding_box().min.Z-lid.bounding_box().max.Z, .25)
-        for step in range(29):
+        guides = self.parts["guides"]
+        for step in range(36):
+            empty(Pos(Z=-step*.5)*terminals, guides, "wired terminals bind in upper slot")
             empty(Pos(Z=step*.5)*terminals, frame, "AA terminal insertion binds")
-        self.assertGreater(volume_intersection(Pos(X=.25)*terminals, frame), 0)
-        self.assertGreater(volume_intersection(Pos(X=-.25)*terminals, frame), 0)
+        self.assertGreater(volume_intersection(Pos(Z=.25)*terminals, guides), 0)
+        self.assertGreater(volume_intersection(Pos(Z=-.25)*terminals, frame), 0)
+        self.assertGreater(volume_intersection(Pos(X=.25)*terminals, guides), 0)
+        self.assertGreater(volume_intersection(Pos(X=-.25)*terminals, guides), 0)
         x = lid.bounding_box().min.X-read_yaml(ROOT/"design"/"aa-hatch.yaml")["seat_gap_mm"]
         nail = block(x-2*self.floor, x, -3*self.floor, 3*self.floor, 0, 2*self.floor)
         self.assertAlmostEqual(volume_intersection(nail, self.parts["service"]), nail.volume)
 
-    def test_dummy_seats_between_integrated_walls(self):
+    def test_dummy_on_positive_contact_clears_lid(self):
         cell = aa_dummy(ROOT/"design")
         length, diameter = self.e["battery_cell_mm"]
         self.assertAlmostEqual(cell.bounding_box().min.Z, 0)
         self.assertEqual(tuple(round(v, 5) for v in cell.bounding_box().size),
                          (diameter, diameter, length))
+        tip = max(cell.faces(), key=lambda f: f.center().Z)
+        self.assertAlmostEqual(tip.bounding_box().size.X, self.e["battery_button_mm"][1])
+        gap = self.e["battery_insulation_space_mm"]
+        axis = self.floor+gap+diameter/2
+        contact = self.c["inside_mm"]/2-self.c["button_projection_mm"]
+        play = self.c["slot_play_mm"]
+        fit = read_yaml(ROOT/"design/aa-hatch.yaml")["seat_gap_mm"]
+        for dx in (-play, 0, play):
+            seated = Pos(contact+dx-length, 0, axis)*Rot(Y=90)*cell
+            for key in ("guides", "frame"):
+                empty(seated, self.parts[key], "seated dummy meets AA support")
+            for shift in (-fit, 0, self.trial["lid_side_clearance_mm"]):
+                lid = Pos(X=shift)*self.parts["lid"]
+                self.assertGreaterEqual(seated.distance_to(lid), gap-1e-6)
+
+    def test_full_cylinder_clears_opening_and_stops_at_guides(self):
+        length, diameter = self.e["battery_cell_mm"]
         axis = self.floor+self.e["battery_insulation_space_mm"]+diameter/2
-        seated = Pos(-length/2, 0, axis)*Rot(Y=90)*cell
-        frame = self.parts["frame"]
+        seated = Pos(Z=axis)*Rot(Y=90)*Cylinder(diameter/2, length)
+        frame = self.parts["guides"]
         # Keep the full existing removal opening.
         gap = (self.e["battery_opening_mm"][0]-length)/2
         stop = self.report["terminal_guide_front_x_mm"]-length/2
         for sign in (-1, 1):
             self.assertAlmostEqual(volume_intersection(Pos(X=sign*gap)*seated, frame), 0)
             self.assertGreater(volume_intersection(Pos(X=sign*(stop+.2))*seated, frame), 0)
+
+    def test_wire_pads_follow_the_cell_and_keep_polarity(self):
+        pcb = block(-40, 40, -40, 40, self.pcb_bottom, self.pcb_top)
+        x, y = self.c["wire_pad_x_mm"], self.c["wire_pad_y_mm"]
+        for side, sign in (("right", 1), ("left", -1)):
+            pose = Pos(1, -2, 0)*Rot(Z=-90*sign)
+            leads, data = wired_pair(self.c, side, pose, pcb, self.pcb_bottom, self.pcb_top)
+            self.assertEqual(data["pads_xy_mm"], [[1+sign*y, 2+x], [1+sign*y, 2-x]])
+            for name in ("guides", "frame", "lid"):
+                empty(leads, placed(self.parts[name], side, pose), f"lead meets {name}")
+        with self.assertRaisesRegex(ValueError, "wire pad outside PCB"):
+            wired_pair(self.c, "right", Pos(20, 0, 0), pcb, self.pcb_bottom, self.pcb_top)
 
     def test_excluded_terminal_fits(self):
         # Existing frame length and lid motion remain hard bounds.
@@ -108,11 +142,13 @@ class IntegratedAATests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(lid, bottom), 0)
             clear = placed(self.parts["service"], side, pose)
             empty(clear, bottom, "installed hatch travel blocked")
-            self.assertGreater(volume_intersection(pcb-sweep, bottom), 0)
+            guides = placed(self.parts["guides"], side, pose)
+            empty(guides, bottom, "upper slot meets retainer")
+            self.assertGreater(volume_intersection(pcb-sweep, guides), 0)
             # The highest terminal guides must pass vertically through the R0.4
             # board notch. Bound the complete section, not just a seated slice.
-            end_walls = self.parts["frame"] & block(-nw,nw,-nh,nh,self.pcb_bottom-.5,self.h)
-            r = read_yaml(ROOT/"design/case.yaml")["mechanical_trial"]["pcb_cut_radius_mm"]
+            end_walls = self.parts["guides"]
+            r = self.trial["pcb_cut_radius_mm"]
             terminal_band = self.parts["terminals"] & block(-nw, nw, -2*nh, 2*nh, self.pcb_bottom-.5, self.h)
             for item in (end_walls, terminal_band):
                 bounds = placed(item,side,pose).bounding_box()

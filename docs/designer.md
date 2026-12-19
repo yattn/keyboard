@@ -2,7 +2,7 @@
 
 [Web版](https://yattn.github.io/keyboard/)。2D・3D・生成CAD・PCBは同じ編集状態を共有する。変更はブラウザに保存され、リポジトリには送信されない。
 
-登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。[底板の4点圧入](c4-integration.md#印刷と組立)と基板の逃げは生成CADで確認する。印刷には対象版の承認が必要。 左右の底板に[短スライド式の蓋](aa-hatch-trial.md)の受けと端子の支持壁を一体化した。本体での操作・保持と端子の適合・絶縁は未確認。[単3端子の寸法確認](aa-contact-trial.md)は別途評価する。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
+登録案は、直径38 mmの十字キーと電池側の左右連動BMPを組み込んだ[無通電の組立候補](c4-dpad.md)。[底板の4点圧入](c4-integration.md#印刷と組立)と基板の逃げは生成CADで確認する。印刷には対象版の承認が必要。左右とも[単3端子](aa-contact-trial.md)を上殻の溝に入れ、底板に抜け止めと[短スライド式の蓋](aa-hatch-trial.md)の受けを設ける。PCBのBT1は電池の位置・角度に連動する。端子とPCBは配線したまま交換できる設計で、保持と絶縁は現物で確認する。ローカルで同じ画面を開くには下の「編集案のCAD生成」を参照。
 
 同じ[標準設計](../design/keyboard-shape.json)を2D・3Dで編集するだけなら `mise run env`、`mise run calibrate` を実行し、`generated/calibration.html` を開く。
 

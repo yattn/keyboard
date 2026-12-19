@@ -1,0 +1,14 @@
+(footprint "AA_Wire" (version 20241229) (generator "pcbnew")
+  (layer "F.Cu")
+  (descr "C4 single AA, two hand-soldered leads. Pad 1 positive, pad 2 switched negative.")
+  (attr through_hole exclude_from_pos_files)
+  (property "Reference" "REF**" (at 0 0 0) (layer "F.Fab") hide
+    (effects (font (size 1 1) (thickness 0.15))))
+  (property "Value" "1 x AA" (at 0 1.5 0) (layer "F.Fab") hide
+    (effects (font (size 1 1) (thickness 0.15))))
+  (fp_line (start 27.8 0) (end 28.8 0) (stroke (width 0.16) (type solid)) (layer "B.SilkS"))
+  (fp_line (start 28.3 -0.5) (end 28.3 0.5) (stroke (width 0.16) (type solid)) (layer "B.SilkS"))
+  (fp_line (start -28.3 -0.5) (end -28.3 0.5) (stroke (width 0.16) (type solid)) (layer "B.SilkS"))
+  (pad "1" thru_hole circle (at 30 0) (size 1.8 1.8) (drill 0.9) (layers "*.Cu" "*.Mask"))
+  (pad "2" thru_hole circle (at -30 0) (size 1.8 1.8) (drill 0.9) (layers "*.Cu" "*.Mask"))
+)
