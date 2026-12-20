@@ -46,7 +46,7 @@ check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "case
   const drills=Object.values(boot.pcb.sides).reduce((n,half)=>n+half.holes.length,0);
   check(drawCount("[data-pcb-outline]")===2&&drills>260&&drawCount("[data-pcb-hole]")===drills,"KiCad boards and drills");
   check(copper("front")===2&&copper("back")===2&&drawCount('[data-pcb-part="U1"]')===2,"both faces and actual BMP placements");
-  check(drawing.querySelector('[data-pcb-part="J201"]')&&$("status").textContent.includes("通電不可"),"right FPC and non-production status");
+  check(drawCount('[data-pcb-part="J201"][data-pcb-face="back"]')===1&&$("status").textContent.includes("通電不可"),"right FPC and non-production status");
   check(drawCount('[data-pcb-part="BT1"]')===2&&!$("pcb-checks").textContent.includes("BT1"),"AA wire pads on both halves");
   for(const i of [23,24,25,26]){
    check(drawCount('[data-pcb-part="D'+i+'"][data-pcb-face="back"]')===1,"D-pad diode on back");

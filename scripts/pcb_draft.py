@@ -312,8 +312,8 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
     add("C4", "SW_K3-1280S-F1", pcb_power.SWITCH[side][0], "K3-1280S-F1",
         *data["power_switch_xy_mm"], 0, back=True)
     if sensor_xy is not None:
-        # C4 top-side mount and +Y entry toward the sensor cutout, at the CAD datum.
-        add("C4", FPC, "J201", FPC, *sensor_xy, 0)
+        # Underside mount and +Y entry toward the sensor cutout, at the CAD datum.
+        add("C4", FPC, "J201", FPC, *sensor_xy, 0, back=True)
     if routed:
         pcb_routes.route(board, side, edges)
     if trial:
@@ -362,10 +362,10 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
     if sensor_xy is not None:
         fp = footprints["J201"]
         pads = sorted((p for p in fp.Pads() if p.GetNumber() != "MP"), key=lambda p: p.GetPosition().x)
-        if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() != 0
-                or fp.GetLayer() != pcb.F_Cu
-                or any(not p.IsOnLayer(pcb.F_Cu) or p.IsOnLayer(pcb.B_Cu) for p in fp.Pads())
-                or [p.GetNumber() for p in pads] != ["1", "2", "3", "4", "5", "6"]
+        if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() % 360 != 180
+                or fp.GetLayer() != pcb.B_Cu
+                or any(not p.IsOnLayer(pcb.B_Cu) or p.IsOnLayer(pcb.F_Cu) for p in fp.Pads())
+                or [p.GetNumber() for p in pads] != ["6", "5", "4", "3", "2", "1"]
                 or any(p.GetPosition().y >= fp.GetPosition().y for p in pads)):
             raise ValueError("J201: placement or pin order no longer matches the CAD datum")
     drc_path = path.with_suffix(".drc.json")

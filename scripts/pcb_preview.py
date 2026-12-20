@@ -171,9 +171,9 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
 
         bom = rows(out/"bom.csv", "Refs")
         pos = rows(out/"pos.csv", "Ref")
-        if paste["top"] & paste["bottom"]:
-            raise ValueError("a single component has paste on both sides")
-        if set(bom) != set(footprints).union(unplaced) - electrodes or set(pos) != (paste["top"] | paste["bottom"])-sockets:
+        if paste["top"] or paste["bottom"] != footprints.keys() - electrodes - {"BT1", "U1"}:
+            raise ValueError("expected all SMT parts and only those parts on the bottom stencil")
+        if set(bom) != set(footprints).union(unplaced) - electrodes or set(pos) != paste["bottom"]-sockets:
             raise ValueError("unexpected schematic BOM or solder placement references")
         for ref in footprints.keys() - electrodes:
             fp = footprints[ref]

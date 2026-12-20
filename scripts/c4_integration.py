@@ -268,7 +268,7 @@ def trial_controls(side, axis, trial, bottom, deck, board, refs, outside, cavity
         x, y = trial["fpc_connector_xy_mm"]
         w, rear, front, height = trial["fpc_connector_service_mm"]
         centre, depth = y+(rear+front)/2, front-rear
-        service = box_at(x, centre, w, depth, pcb_top, pcb_top+height)
+        service = box_at(x, centre, w, depth, pcb_bottom-height, pcb_bottom)
         mount = box_at(x, centre, w, depth, pcb_bottom, pcb_top)
         if (mount-board).volume > 1e-6:
             raise ValueError("FPC connector lacks support on the fit board")
@@ -276,7 +276,7 @@ def trial_controls(side, axis, trial, bottom, deck, board, refs, outside, cavity
         width, length = trial["fpc_entry_mm"]
         start = y+front
         end = start+length
-        entry = box_at(x, start+length/2, width, length, pcb_top, pcb_top+height)
+        entry = box_at(x, start+length/2, width, length, pcb_bottom-height, pcb_bottom)
         # The full tip, not only its centre, must meet the actual board cutout.
         z = (pcb_bottom+pcb_top)/2
         edge = Edge.make_line((x-width/2, -end, z), (x+width/2, -end, z))

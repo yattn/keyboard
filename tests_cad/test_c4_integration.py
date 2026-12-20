@@ -288,6 +288,8 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(cup["bowl_minimum_floor_mm"], case["prototype_plate"]["min_web_mm"])
         self.assertLessEqual(cup["wall_run_per_rise"],1)
         fpc = shapes["c4-right-ref-fpc-entry"]
+        self.assertAlmostEqual(fpc.bounding_box().max.Z, pcb_bottom, places=5)
+        self.assertAlmostEqual(fpc.bounding_box().min.Z, pcb_bottom-trial["fpc_connector_service_mm"][3], places=5)
         for kind in ("bottom","upper","cup","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
         dp = next(p for p in data["candidate"]["parts"] if p["kind"] == "dpad")
@@ -344,7 +346,7 @@ class C4IntegrationTests(unittest.TestCase):
 
     def test_integral_bowl_obstructs_shifted_fpc_entry(self):
         data = default_shape(ROOT/"design")
-        next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["x"] = 29.5
+        next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["y"] -= 1
         with self.assertRaisesRegex(ValueError, "upper shell meets fpc-entry"):
             models(shape=data)
 
