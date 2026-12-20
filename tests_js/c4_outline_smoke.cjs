@@ -138,7 +138,8 @@ const results = cases.map(([name,controller,battery,valid,margin,palmShift,wall]
 for(const [name,valid] of [["manual case",true],["manual tilted wall",true],["manual PCB",true],["manual PCB reduced",true],["manual PCB loses locator",false],["manual case too small",false],["manual PCB too small",false],["manual PCB clearance",false]]){
  const shape=structuredClone(standard);
  if(name==="manual PCB reduced"){
-   shape.electronics.controller.x+=.2;shape.dimensions.gap+=5;shape.dimensions.key+=1;
+   // Move the BMP outward. An inward shift puts the sloping PCB edge ahead of the USB face.
+   shape.electronics.controller.x-=.2;shape.dimensions.gap+=5;shape.dimensions.key+=1;
  }
  const initial=S.previewModel({...boot,cad_outlines:null},shape.candidate,shape.dimensions,shape.electronics,{});
  const h=initial.halves.find(h=>h.side==="right");
@@ -146,10 +147,11 @@ for(const [name,valid] of [["manual case",true],["manual tilted wall",true],["ma
  const scale=name==="manual PCB loses locator"?.999:name==="manual PCB"?1:name==="manual PCB clearance"?1.1:valid?1.001:.5;
  const resize=(points,s)=>{const x=points.reduce((n,p)=>n+p[0],0)/points.length,y=points.reduce((n,p)=>n+p[1],0)/points.length;return points.map(([u,v])=>[x+(u-x)*s,y+(v-y)*s])};
  let edited=resize(poly,scale);
- // Keep the rear BMP support tangent fixed when bringing the front edge inward.
+ // Keep both ends of the USB-side support fixed when bringing the front edge inward.
  if(name==="manual PCB reduced"){
-   const rear=Math.min(...poly.map(([,y])=>y));
-   edited=poly.map(([x,y])=>[x,rear+(y-rear)*.999]);
+   const edge=Math.min(...poly.map(([x])=>x));
+   const pivot=Math.max(...poly.filter(([x])=>x<=edge+1e-6).map(([,y])=>y));
+   edited=poly.map(([x,y])=>[x,y-Math.max(0,y-pivot)*.001]);
  }
  // Tilt one side of the manual case without losing the part envelopes.
  if(name==="manual tilted wall"){

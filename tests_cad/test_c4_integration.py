@@ -202,6 +202,15 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(cell,shapes[f"c4-{side}-bottom"]),0)
             self.assertAlmostEqual(volume_intersection(cell,lid),0)
             usb = shapes[f"c4-{side}-ref-usb-access"]
+            self.assertAlmostEqual(usb.center().Z, 8.9)
+            self.assertAlmostEqual(usb.center().Y, -c["y"])
+            self.assertAlmostEqual(usb.bounding_box().size.Y, 13)
+            self.assertAlmostEqual(usb.bounding_box().size.Z, 8)
+            self.assertAlmostEqual(place["usb_opening_volume_mm3"], 13*8*dims["wall"])
+            # The board edge is flush with the mouth. Keep the PCB collision check
+            # sensitive even to a small shift of the plug body into the case.
+            inward = .2 if side == "right" else -.2
+            self.assertGreater(volume_intersection(Pos(X=inward)*usb, pcb), 0)
             for kind in ("bottom", "upper", "lid", "ref-pcb", "ref-caps", "ref-power-switch"):
                 self.assertAlmostEqual(volume_intersection(usb, shapes[f"c4-{side}-{kind}"]), 0)
         # The outer part of the circular lip has continuous top material. A
@@ -429,12 +438,14 @@ class C4IntegrationTests(unittest.TestCase):
         data["electronics"]["battery"]["x"] += .2
         data["electronics"]["controller"]["y"] += .2
         data["electronics"]["controller"]["angle"] += .1
+        data["electronics"]["controller"]["header_gap"] += .2
         # Test height and placement edits together in the same assembly.
         data["dimensions"]["height"] += 1
         shapes, taller = models(shape=data, include_references=True)
         axis = read_yaml(ROOT/"design/case.yaml")["mirror_axis_mm"]
         x = data["electronics"]["battery"]["x"]
         for side, x in (("right", x), ("left", axis-x)):
+            self.assertAlmostEqual(shapes[f"c4-{side}-ref-usb-access"].center().Z, 8.9+1-.2)
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-battery"].center().X, x, places=5)
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-hatch"].center().X, x, places=5)
             pins = shapes[f"c4-{side}-ref-top-pins"].solids()

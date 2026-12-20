@@ -102,12 +102,15 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     uw, ul, uh = e["usb_receptacle_mm"]
     components = bmp_pose*box_at(0, (length+ul)/2, w, length-ul,
                         low-e["bmp_bottom_protrusion_mm"], low)
-    receptacle = bmp_pose*box_at(0, ul/2-e["usb_receptacle_overhang_mm"], uw, ul, low-uh, low)
+    # Locate the port from the header face, independently of the shield height.
+    usb_center_z = top-e["usb_axis_below_bmp_top_mm"]
+    overhang = e["usb_receptacle_overhang_mm"]
+    receptacle = bmp_pose*box_at(0, ul/2-overhang, uw, ul, usb_center_z-uh/2, usb_center_z+uh/2)
     hx, hy, hw, hl_row = e["bmp_header_row_mm"]
     headers = [bmp_pose*box_at(x, hy, hw, hl_row, top, pcb_bottom) for x in (-hx, hx)]
     aw, al, ah = e["usb_access_mm"]
-    usb_center_z = low-uh/2
-    access = bmp_pose*box_at(0, -al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
+    # The plug body stops at the mouth of the receptacle, beyond the BMP board edge.
+    access = bmp_pose*box_at(0, -overhang-al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
     socket_groups = [socket_envelopes(key, pcb_bottom, e) for key in keys]
     sockets = [part for group in socket_groups for part in group]
     for i, group in enumerate(socket_groups):
@@ -157,19 +160,19 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     usb_cut_volume = volume_intersection(bottom, access)
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
-    check_usb_exit(outside, bmp_pose, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
+    check_usb_exit(outside, bmp_pose, aw, al+overhang, usb_center_z-ah/2, usb_center_z+ah/2)
     revised, lid, bay = install_aa(*aa, side, battery_pose, floor, outside,
                                    bottom-access, battery, removal,
                                    [wall_shape, *controller, *obstacles])
     hatch = battery_pose*box_at(0, 0, *e["battery_opening_mm"], 0, floor)
     references = {"pcb": pcb, "battery": battery,
-                  "bmp": Compound(children=[board, components, receptacle, *headers]),
+                  "bmp": Compound(children=[board-receptacle, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
                   "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
                   "hatch": hatch, "lid": lid}
     return revised, deck, references, removal, {
         "header_count": 26, "top_pin_conflicts": 0, **bay,
-        "usb_opening_volume_mm3": usb_cut_volume,
+        "usb_opening_volume_mm3": usb_cut_volume, "usb_center_z_mm": usb_center_z,
         "nominal_clearance_pass": True
     }
 

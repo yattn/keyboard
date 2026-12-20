@@ -124,12 +124,12 @@ function electronicsBoxes(placement, spec, floor, height, axis, side) {
   add(controller,"above",0,l/2,w,l,top,top+spec.bmp_top_protrusion_mm);
   const [uw, ul, uh] = spec.usb_receptacle_mm;
   add(controller,"components",0,(l+ul)/2,w,l-ul,low-spec.bmp_bottom_protrusion_mm,low);
-  add(controller,"receptacle",0,ul/2-spec.usb_receptacle_overhang_mm,uw,ul,low-uh,low);
+  const z = top-spec.usb_axis_below_bmp_top_mm, overhang = spec.usb_receptacle_overhang_mm;
+  add(controller,"receptacle",0,ul/2-overhang,uw,ul,z-uh/2,z+uh/2);
   const [hx,hy,hw,hl]=spec.bmp_header_row_mm;
   for (const x of [-hx,hx]) add(controller,"header",x,hy,hw,hl,top,pcbBottom);
   const [aw, al, ah] = spec.usb_access_mm;
-  const z = low-uh/2;
-  add(controller,"usb",0,-al/2,aw,al,z-ah/2,z+ah/2);
+  add(controller,"usb",0,-overhang-al/2,aw,al,z-ah/2,z+ah/2);
   return out;
 }
 
