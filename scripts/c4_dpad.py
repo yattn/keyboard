@@ -14,7 +14,7 @@ class MountedDpad:
         self.dp, self.d, self.s = dp, d, s
         self.z, self.low, self.h, self.floor = pcb_top, pcb_bottom, h, floor
         self.gap = gap
-        self.parts = b.geometry(d)
+        self.parts = b.geometry(d, fitted=True)
         self.seat = Pos(dp.x, -dp.y, self.z)*Rot(Z=-dp.angle)
         self.center = Pos(dp.x, -dp.y, 0)
         self.rocker = {name: self.seat*part for name, part in self.parts.items()}

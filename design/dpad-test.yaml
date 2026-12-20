@@ -5,7 +5,9 @@ cap_diameter_mm: 38
 cap_top_mm: 13.4
 trial_deck_mm: 5.0
 dome_arm_bottom_mm: 6.2  # 球面と外腕の下端。台座は天面までドーム側に延ばす
-dome_pin_length_mm: 0.8  # 天板の残厚1.0 mm内に収め、ラバーまで0.2 mm残す
+dome_pin_length_mm: 0.9  # 天板の残厚1.0 mm内に収め、ラバーまで公称0.1 mm残す
+dome_pin_width_mm: 3.3  # 固定ドームの造形寸法。上殻の角穴は peg_width_mm のまま
+dome_tip_chamfer_mm: 0.2
 press_bottom_mm: 3.6  # 中立時の押圧面。ラバーの変形・復帰は実物で評価
 trial_membrane_height_mm: 4.0
 gauge_diameter_mm: 35

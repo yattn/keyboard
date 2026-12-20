@@ -1,7 +1,7 @@
 """Saturn B detachable dome; Z=0 is the PCB contact plane."""
 from math import atan2, degrees, hypot
 
-from build123d import Box, Face, Pos, Rot, Sphere, Wire, extrude
+from build123d import Axis, Box, Face, Pos, Rot, Sphere, Wire, chamfer, extrude
 
 from scripts.enclosure import cylinder
 from scripts.layout import dpad_face_outline
@@ -34,7 +34,7 @@ def upper_cut(d, z0, z1):
     return cut
 
 
-def geometry(d):
+def geometry(d, *, fitted=False):
     # Keep the spherical bearing, disc and central joint at their original heights.
     def sphere(r):
         return Pos(Z=PIVOT)*Sphere(r)
@@ -48,12 +48,20 @@ def geometry(d):
     pin_len = d["face_pin_length_mm"]
     shell = sphere(DOME_SOLID_RADIUS)-sphere(5.7)-cylinder(DOME_BORE_RADIUS, 0, 20)
     dome = clip(shell, arm, 10.3)
+    shaft, lead = d["dome_pin_width_mm"], d["dome_tip_chamfer_mm"]
+    tip = deck-d["dome_pin_length_mm"]
+    if not 0 < shaft-2*lead < pin < shaft or not 0 < lead < d["dome_pin_length_mm"]:
+        raise ValueError("D-pad dome needs a lead-in and a press-fit shank")
+    peg = box(shaft, shaft, tip, deck)
+    peg = chamfer(peg.edges().group_by(Axis.Z)[0], lead)
+    if fitted:
+        # Only the four shanks compress to the socket in the assembly model.
+        peg = peg & box(pin, pin, tip, deck)
     for x, y in pegs():
         bridge = Rot(Z=degrees(atan2(y, x)))*Pos(X=8)*box(6.5, width, arm, top)
         # Integral shoulders seat on the flat deck. Their backs share the
         # arm support plane when printed upside down, with the pegs vertical.
         shoulder = box(width, width, deck, top)
-        peg = box(pin, pin, deck-d["dome_pin_length_mm"], deck)
         dome += (bridge-sphere(5.7))+Pos(x, y)*(shoulder+peg)
     press = (
         cross(5.2, 23.2, foot, PIVOT)

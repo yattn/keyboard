@@ -1,7 +1,7 @@
 import unittest
 from dataclasses import replace
 
-from build123d import Pos
+from build123d import Axis, Pos
 
 from scripts.c4_dpad import MountedDpad
 from scripts.candidate import default_shape, validate_shape
@@ -50,8 +50,8 @@ class MountedDpadTests(unittest.TestCase):
         self.assertAlmostEqual(pad.support.bounding_box().max.Z, self.low)
         self.assertAlmostEqual(upper.bounding_box().max.Z, self.h)
         dome = pad.rocker["dome"]
-        self.assertAlmostEqual(dome.bounding_box().min.Z, self.h-.8)
-        self.assertAlmostEqual(dome.distance_to(pad.membrane), .2)
+        self.assertAlmostEqual(dome.bounding_box().min.Z, self.h-.9)
+        self.assertAlmostEqual(dome.distance_to(pad.membrane), .1)
         # A small extra push must bear on all four shoulders, not on the pins.
         overlap = (Pos(Z=-.01)*dome) & upper
         self.assertEqual(len(overlap.solids()), 4)
@@ -73,11 +73,11 @@ class MountedDpadTests(unittest.TestCase):
             pad.mount(deck, base, board-damage)
 
     def test_flat_deck_piece_dimensions_and_printing_pose(self):
-        from scripts.dpad_geometry import geometry, print_pose
+        from scripts.dpad_geometry import box, geometry, print_pose
         parts = geometry(self.d)
         self.assertEqual(set(parts), {"cap", "face", "press", "dome"})
         for name, volume, height in (
-            ("cap", 3329.610, 4.45), ("press", 693.776, 9.7), ("dome", 510.817, 6.1),
+            ("cap", 3329.610, 4.45), ("press", 693.776, 9.7), ("dome", 516.239, 6.2),
         ):
             part = parts[name]
             self.assertAlmostEqual(part.volume, volume, places=3)
@@ -85,3 +85,10 @@ class MountedDpadTests(unittest.TestCase):
             self.assertAlmostEqual(pose.min.Z, 0, places=5)
             self.assertAlmostEqual(pose.size.Z, height)
             self.assertTrue(part.is_valid and part.is_manifold and len(part.solids()) == 1)
+        dome = print_pose("dome", parts["dome"])
+        pins = (dome & box(24, 24, 5.31, 7)).solids()
+        self.assertEqual(len(pins), 4)
+        for pin in pins:
+            self.assertAlmostEqual(pin.bounding_box().size.X, 3.3)
+            self.assertAlmostEqual(pin.bounding_box().size.Y, 3.3)
+            self.assertAlmostEqual(pin.faces().filter_by(Axis.Z).sort_by(Axis.Z)[-1].area, 2.9**2)

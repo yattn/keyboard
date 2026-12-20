@@ -22,7 +22,7 @@ from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import check_solid, empty, save, settings, volume_intersection
 from scripts.c4_dpad import MountedDpad
-from scripts.dpad_geometry import print_pose
+from scripts.dpad_geometry import geometry as dpad_geometry, print_pose
 
 
 def prism(points, z, height):
@@ -653,9 +653,9 @@ def _generate(data, output):
         placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
         placed.label = name
         assembly_parts.append(placed)
-    for kind in ("cap", "face", "press", "dome"):
-        placed = shapes[f"c4-left-dpad-{kind}"]
-        save(print_pose(kind, placed), output/f"print-dpad-{kind}")
+    # Print the free parts, before the dome pegs are pressed into the deck.
+    for kind, part in dpad_geometry(read_yaml(ROOT/"design/dpad-test.yaml")).items():
+        save(print_pose(kind, part), output/f"print-dpad-{kind}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")
