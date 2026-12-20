@@ -41,18 +41,21 @@ class SnapHatchTests(unittest.TestCase):
         # Take a strip across each axis, clear of the finger opening.
         z = self.t-self.d["end_lip_mm"]
         x = self.d["clip_width_mm"]/2+self.t
-        for strip in (block(-2*self.hw, 2*self.hw, -self.t, self.t, 0, z),
-                      block(x, x+self.t, -2*self.hh, 2*self.hh, 0, z)):
+        sections = (
+            (block(-2*self.hw, 2*self.hw, -self.t, self.t, 0, z), self.d["short_edge_gap_mm"]),
+            (block(x, x+self.t, -2*self.hh, 2*self.hh, 0, z), self.d["long_edge_gap_mm"]),
+        )
+        for strip, expected in sections:
             panel = self.lid & strip
             edges = (self.frame & strip).solids()
             self.assertEqual(len(edges), 2)
             for edge in edges:
-                self.assertAlmostEqual(panel.distance_to(edge), self.d["rim_gap_mm"])
+                self.assertAlmostEqual(panel.distance_to(edge), expected)
 
     def test_capture_at_extremes_of_side_play(self):
-        rim = self.d["rim_gap_mm"]
-        for x in (-rim, 0, rim):
-            for y in (-rim, 0, rim):
+        x_gap, y_gap = self.d["short_edge_gap_mm"], self.d["long_edge_gap_mm"]
+        for x in (-x_gap, 0, x_gap):
+            for y in (-y_gap, 0, y_gap):
                 seated = Pos(x, y, 0)*self.lid
                 self.assertAlmostEqual(volume_intersection(seated, self.frame), 0)
                 # Two tabs on one edge and both sides of the finger relief on the other.
@@ -100,7 +103,8 @@ class SnapHatchTests(unittest.TestCase):
             design = Path(tmp)/"design"
             copytree(ROOT/"design", design)
             for change in ({"catch_overlap_mm": self.gap}, {"press_mm": self.d["catch_overlap_mm"]},
-                           {"tab_pitch_mm": self.hw}, {"rim_gap_mm": self.gap*2}):
+                           {"tab_pitch_mm": self.hw}, {"short_edge_gap_mm": self.gap*2},
+                           {"long_edge_gap_mm": self.gap*2}):
                 (design/"aa-hatch.yaml").write_text(yaml.safe_dump({**self.d, **change}))
                 with self.assertRaisesRegex(ValueError, "invalid AA snap fit"):
                     models(design)

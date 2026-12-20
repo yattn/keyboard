@@ -1,7 +1,7 @@
 """C4 AA door. Insert two tabs, then snap the single folded latch into the floor."""
 from math import radians, sin, sqrt
 
-from build123d import Cylinder, Edge, Face, Pos, Rot, Wire, extrude
+from build123d import Axis, Cylinder, Edge, Face, Pos, Rot, Wire, chamfer, extrude
 
 from scripts.candidate import default_shape
 from scripts.c4_aa import strip, supports
@@ -77,14 +77,15 @@ def models(design, height=None):
     hw, hh = (v/2 for v in e["battery_opening_mm"])
     end, side = (v/2 for v in e["battery_hatch_mm"])
     t, gap = trial["lid_thickness_mm"], trial["lid_side_clearance_mm"]
-    rim = d["rim_gap_mm"]
+    x_gap, y_gap = d["short_edge_gap_mm"], d["long_edge_gap_mm"]
     lip, pitch, width = d["end_lip_mm"], d["tab_pitch_mm"], d["tab_width_mm"]
     half, edge, hook = d["clip_width_mm"]/2, d["catch_edge_y_mm"], d["catch_overlap_mm"]
     stroke, finger = d["press_mm"], d["finger_radius_mm"]
     low, high = -hh-2*gap, side+gap
     anchor = hh+gap
     limit = half-t-gap
-    if not (0 < rim <= gap < lip < t == floor and side > anchor and hook < t
+    if not (0 < x_gap <= gap and 0 < y_gap <= gap < lip < t == floor
+            and side > anchor and hook < t
             and length/4+2*t+gap < (pitch-width)/2 < (pitch+width)/2 < hw-t
             and hook > gap and hook+gap < stroke < d["pad_slot_mm"]-gap
             and limit > finger and half+gap < length/4
@@ -111,8 +112,11 @@ def models(design, height=None):
     body = panel(hw+lip, low+gap, side, 0)
     # Widen only the exterior up to the start of the end bevels. The two tabs,
     # latch, internal ribs and matching floor keep their original clearances.
-    reach = hw+lip+gap-rim
-    body += block(-reach, reach, low+rim, high-rim, 0, t-lip)
+    reach = hw+lip+gap-x_gap
+    rim = block(-reach, reach, low+y_gap, high-y_gap, 0, t-lip)
+    # The two tab-side corners swing into the 45° end seats as the lid tilts.
+    corners = rim.edges().filter_by(Axis.Z).group_by(Axis.Y)[0]
+    body += chamfer(corners, gap)
     # Reinforce the long sides away from the cell. Continue the roll stops down to the floor.
     for y in (-side+gap+t, side-gap-2*t):
         body += block(-hw+2*t, hw-2*t, y, y+t, t, 2*t)
