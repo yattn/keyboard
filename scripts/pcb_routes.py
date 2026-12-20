@@ -111,8 +111,25 @@ def verify_contacts(board, inputs, dpad):
                 != {"1": junction, "2": f'/ROW{item["row"]}'}):
             raise ValueError(f"{ref}: expected ROW to anode, cathode to electrode 1, electrode 2 to COL")
 
-        # Disk enclosing all translations and rotations (maximum chord at either yaw limit).
-        sweep = radius + offset + 2*math.dist(xy, dpad["center_xy_mm"])*math.sin(half_yaw)
+        # The inner disk stays under the rubber at every sampled offset and yaw.
+        motion = offset + 2*math.dist(xy, dpad["center_xy_mm"])*math.sin(half_yaw)
+        if motion >= radius:
+            raise ValueError(f"{ref}: no common trial contact area")
+        common = pcb.SHAPE_POLY_SET()
+        error = pcb.FromMM(.001)
+        pcb.SHAPE_CIRCLE(centre, pcb.FromMM(radius-motion)).TransformToPolygon(common, error, pcb.ERROR_INSIDE)
+        areas = []
+        for pad in pads:
+            copper = pcb.SHAPE_POLY_SET()
+            pad.TransformShapeToPolygon(copper, pcb.F_Cu, 0, error, pcb.ERROR_INSIDE)
+            copper.BooleanIntersection(common)
+            areas.append(copper.Area()/pcb.FromMM(1)**2)
+            if areas[-1] <= 0:
+                raise ValueError(f"{ref}.{pad.GetNumber()}: no copper in common trial contact area")
+        print(f"{ref}: common overlap per electrode (mm²) {areas[0]:.3f}, {areas[1]:.3f}")
+
+        # The outer disk bounds every position for the clearance checks.
+        sweep = radius + motion
         limit = math.ceil(sweep*pcb.FromMM(1))
         hole = annulus = math.inf
         for t in board.GetTracks():
