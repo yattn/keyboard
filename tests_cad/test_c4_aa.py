@@ -39,7 +39,8 @@ class IntegratedAATests(unittest.TestCase):
         empty(terminals, frame, "terminal space meets panel")
         self.assertAlmostEqual(r["terminal_slot_mm"], .9)
         self.assertAlmostEqual(r["terminal_nominal_spring_length_mm"], 4.4)
-        self.assertGreater(terminals.bounding_box().min.Z-lid.bounding_box().max.Z, .25)
+        # Only the central clip reaches terminal height. Check the actual solids.
+        self.assertGreater(terminals.distance_to(lid), .25)
         guides = self.parts["guides"]
         for step in range(36):
             empty(Pos(Z=-step*.5)*terminals, guides, "wired terminals bind in upper slot")
@@ -48,9 +49,7 @@ class IntegratedAATests(unittest.TestCase):
         self.assertGreater(volume_intersection(Pos(Z=-.25)*terminals, frame), 0)
         self.assertGreater(volume_intersection(Pos(X=.25)*terminals, guides), 0)
         self.assertGreater(volume_intersection(Pos(X=-.25)*terminals, guides), 0)
-        x = lid.bounding_box().min.X-read_yaml(ROOT/"design"/"aa-hatch.yaml")["seat_gap_mm"]
-        nail = block(x-2*self.floor, x, -3*self.floor, 3*self.floor, 0, 2*self.floor)
-        self.assertAlmostEqual(volume_intersection(nail, self.parts["service"]), nail.volume)
+        self.assertAlmostEqual(volume_intersection(lid, self.parts["service"]), lid.volume)
 
     def test_dummy_on_positive_contact_clears_lid(self):
         cell = aa_dummy(ROOT/"design")
@@ -64,12 +63,12 @@ class IntegratedAATests(unittest.TestCase):
         axis = self.floor+gap+diameter/2
         contact = self.c["inside_mm"]/2-self.c["button_projection_mm"]
         play = self.c["slot_play_mm"]
-        fit = read_yaml(ROOT/"design/aa-hatch.yaml")["seat_gap_mm"]
+        fit = self.trial["lid_side_clearance_mm"]
         for dx in (-play, 0, play):
             seated = Pos(contact+dx-length, 0, axis)*Rot(Y=90)*cell
             for key in ("guides", "frame"):
                 empty(seated, self.parts[key], "seated dummy meets AA support")
-            for shift in (-fit, 0, self.trial["lid_side_clearance_mm"]):
+            for shift in (-fit, 0, fit):
                 lid = Pos(X=shift)*self.parts["lid"]
                 self.assertGreaterEqual(seated.distance_to(lid), gap-1e-6)
 
@@ -128,15 +127,19 @@ class IntegratedAATests(unittest.TestCase):
         relieved = pcb-block(-nh/2, nh/2, -nw/2, nw/2, 0, self.h)
         # The separate sensor model shares base material with the floor;
         # its base isn't a collision unless it touches an actual AA feature.
-        common_base = block(12, 15, 0, 5, 0, self.floor)
+        common_base = block(12, 15, 6, 11, 0, self.floor)
+        at_button = block(12, 15, 0, 5, 0, self.floor)
         obstruction = block(-1, 1, 28.6, 29.7, self.pcb_bottom, self.pcb_top)
         for side, sign in (("right", 1), ("left", -1)):
             pose = Rot(Z=-90*sign)
             with self.assertRaisesRegex(ValueError, "AA tray meets"):
                 install(self.parts, self.report, side, pose, self.floor,
                         outside, floor, dummy, sweep, [obstruction])
+            with self.assertRaisesRegex(ValueError, "AA lid meets component"):
+                install(self.parts, self.report, side, pose, self.floor,
+                        outside, floor, dummy, sweep, [placed(at_button, side, Pos())])
             bottom, lid, _ = install(self.parts, self.report, side, pose, self.floor,
-                                     outside, floor, dummy, sweep, [common_base, relieved])
+                                     outside, floor, dummy, sweep, [placed(common_base, side, Pos()), relieved])
             self.assertTrue(bottom.is_manifold and bottom.is_valid and len(bottom.solids()) == 1)
             self.assertAlmostEqual(volume_intersection(lid, dummy), 0)
             self.assertAlmostEqual(volume_intersection(lid, bottom), 0)
