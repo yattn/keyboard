@@ -1,10 +1,10 @@
-"""Integrate the accepted Saturn B rocker on the shared contact PCB."""
-from math import cos, radians, sin
+"""Integrate the Saturn B rocker on the shared contact PCB."""
+from math import cos, isclose, radians, sin
 
 from build123d import Box, Pos, Rot
 
 from scripts import dpad_geometry as b
-from scripts.enclosure import cone, cylinder
+from scripts.enclosure import cylinder
 from scripts.plate import check_solid, empty, volume_intersection
 from scripts.layout import dpad_landing_radius, dpad_projection
 
@@ -33,20 +33,18 @@ class MountedDpad:
             raise ValueError("D-pad contacts lack continuous PCB landing")
         roof = self.h-self.z
         membrane_top = d["trial_membrane_height_mm"]
-        rise = d["dome_seat_mm"]-roof
-        if roof-membrane_top < s.web-1e-7 or rise <= 0:
+        if not isclose(roof, d["trial_deck_mm"]) or roof-membrane_top < s.web-1e-7:
             raise ValueError("D-pad seat is incompatible with the PCB and roof datums")
-        # Retain ordinary wall and plate heights. A 1:1 transition raises only
-        # the local dome seat and keeps the trial through-openings supported.
-        rim = b.SLOT_RADIUS + s.web
-        root = rim + rise
-        seat_base = self.seat*cylinder(root, roof-.2, roof)
-        if volume_intersection(seat_base, upper) < seat_base.volume-1e-5:
-            raise ValueError("D-pad raised seat is not fully supported by the deck")
-        upper += self.seat*cone(root, rim, roof, d["dome_seat_mm"])
+        if not 0 < d["dome_pin_length_mm"] < roof-membrane_top:
+            raise ValueError("D-pad pins must engage the deck and clear the rubber")
+        # Leave the entire outside face on the bed. Check the deck before
+        # cutting the rocker opening and the four through-holes.
+        seat = self.seat*cylinder(b.SLOT_RADIUS+s.web, roof-s.web, roof)
+        if volume_intersection(seat, upper) < seat.volume-1e-5:
+            raise ValueError("D-pad seat is not fully supported by the deck")
         upper -= self.seat*cylinder(d["gauge_diameter_mm"]/2+d["guide_clearance_mm"]/2,
                                     0, membrane_top)
-        for cut in b.upper_cut(d, membrane_top-.1, d["dome_seat_mm"]+.1):
+        for cut in b.upper_cut(d, membrane_top-.1, roof+.1):
             upper -= self.seat*cut
         # Four existing roof-side guides; retain the same open removal route.
         height = roof-self.gap-s.web/2
@@ -118,15 +116,15 @@ class MountedDpad:
         if volume_intersection(Pos(Z=.5)*self.rocker["press"], dome) <= 1e-6:
             raise ValueError("D-pad press plate is not captured by the dome")
         r = d["contact_radius_mm"]
-        return {"mechanism": "saturn-b-detached-dome-v1", "center_xy_mm": [dp.x, dp.y],
+        return {"mechanism": "saturn-b-flat-deck", "center_xy_mm": [dp.x, dp.y],
                 "angle_deg": dp.angle, "cap_diameter_mm": d["cap_diameter_mm"],
                 "projection_mm": dpad_projection(d), "contact_plane_z_mm": self.z,
-                "pivot_z_mm": self.z+b.PIVOT, "dome_seat_z_mm": self.z+d["dome_seat_mm"],
-                "nominal_foot_height_above_pcb_mm": b.PRESS_BOTTOM,
+                "pivot_z_mm": self.z+b.PIVOT, "dome_seat_z_mm": self.h,
+                "nominal_foot_height_above_pcb_mm": d["press_bottom_mm"],
                 "sample_tilt_deg": angle, "sample_yaw_deg": yaw, "sample_offset_mm": offset,
                 "sampled_pose_count": len(poses), "min_keycap_clearance_bound_mm": key_gap,
                 "geometric_capture": True, "nominal_membrane_body_downward_exit_clear": True,
-                "nominal_rubber_preload_mm": d["trial_membrane_height_mm"]-b.PRESS_BOTTOM,
+                "nominal_rubber_preload_mm": d["trial_membrane_height_mm"]-d["press_bottom_mm"],
                 "physical_fit_verified": False, "electrical_verified": False,
                 "contact_centers_xy_mm": {name: [p.X, -p.Y] for name, p in
                     zip(("right", "left", "up", "down"), ((self.seat*Pos(x,y)).position for x,y in

@@ -1,4 +1,4 @@
-"""Saturn B detachable dome v1 (#140); Z=0 is the PCB contact plane."""
+"""Saturn B detachable dome; Z=0 is the PCB contact plane."""
 from math import atan2, degrees, hypot
 
 from build123d import Box, Face, Pos, Rot, Sphere, Wire, extrude
@@ -7,7 +7,6 @@ from scripts.enclosure import cylinder
 from scripts.layout import dpad_face_outline
 
 PIVOT = 5.0
-PRESS_BOTTOM = 3.8
 PEG_PITCH = 7.5
 SLOT_SPAN = 26.6
 SLOT_WIDTH = 7.2
@@ -36,23 +35,29 @@ def upper_cut(d, z0, z1):
 
 
 def geometry(d):
-    # Keep the independently accepted trial surfaces and vertical pegs.
+    # Keep the spherical bearing, disc and central joint at their original heights.
     def sphere(r):
         return Pos(Z=PIVOT)*Sphere(r)
 
     def clip(s, lo, hi):
         return s & box(48, 48, lo, hi)
 
-    pin, seat = d["peg_width_mm"], d["dome_seat_mm"]
+    pin, deck = d["peg_width_mm"], d["trial_deck_mm"]
+    arm, foot = d["dome_arm_bottom_mm"], d["press_bottom_mm"]
+    width, top = 5, 7.4
     pin_len = d["face_pin_length_mm"]
     shell = sphere(DOME_SOLID_RADIUS)-sphere(5.7)-cylinder(DOME_BORE_RADIUS, 0, 20)
-    dome = clip(shell, seat, 10.3)
+    dome = clip(shell, arm, 10.3)
     for x, y in pegs():
-        bridge = Rot(Z=degrees(atan2(y, x)))*Pos(X=8)*box(6.5, 5, seat, 7.4)
-        dome += (bridge-sphere(5.7))+Pos(x, y)*box(pin, pin, seat-pin_len, seat)
+        bridge = Rot(Z=degrees(atan2(y, x)))*Pos(X=8)*box(6.5, width, arm, top)
+        # Integral shoulders seat on the flat deck. Their backs share the
+        # arm support plane when printed upside down, with the pegs vertical.
+        shoulder = box(width, width, deck, top)
+        peg = box(pin, pin, deck-d["dome_pin_length_mm"], deck)
+        dome += (bridge-sphere(5.7))+Pos(x, y)*(shoulder+peg)
     press = (
-        cross(5.2, 23.2, PRESS_BOTTOM, PIVOT)
-        + cylinder(5.45, PRESS_BOTTOM, PIVOT)
+        cross(5.2, 23.2, foot, PIVOT)
+        + cylinder(5.45, foot, PIVOT)
         + clip(sphere(5.45), 4.75, 10.45)
         + cylinder(2.3, 9.5, 11.3)
         + box(pin, pin, 11.3, 11.3+pin_len)

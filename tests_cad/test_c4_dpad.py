@@ -44,11 +44,19 @@ class MountedDpadTests(unittest.TestCase):
         upper, bottom = pad.mount(deck, base, board)
         self.assertAlmostEqual(pad.z, self.top)
         self.assertAlmostEqual(pad.membrane.bounding_box().min.Z, self.top)
-        self.assertAlmostEqual(pad.rocker["press"].bounding_box().min.Z, self.top+3.8)
+        self.assertAlmostEqual(pad.rocker["press"].bounding_box().min.Z, self.top+3.6)
         self.assertAlmostEqual(pad.rocker["face"].bounding_box().max.Z, self.h+dpad_projection(self.d))
         self.assertAlmostEqual(volume_intersection(pad.landing, board), pad.landing.volume)
         self.assertAlmostEqual(pad.support.bounding_box().max.Z, self.low)
-        self.assertAlmostEqual(pad.rocker["dome"].bounding_box().min.Z, self.top+4.2)
+        self.assertAlmostEqual(upper.bounding_box().max.Z, self.h)
+        dome = pad.rocker["dome"]
+        self.assertAlmostEqual(dome.bounding_box().min.Z, self.h-.8)
+        self.assertAlmostEqual(dome.distance_to(pad.membrane), .2)
+        # A small extra push must bear on all four shoulders, not on the pins.
+        overlap = (Pos(Z=-.01)*dome) & upper
+        self.assertEqual(len(overlap.solids()), 4)
+        for contact in overlap.solids():
+            self.assertAlmostEqual(contact.volume, (5**2-3.2**2)*.01, places=5)
         for fixed in (upper, bottom, board):
             for part in (*pad.rocker.values(), pad.membrane):
                 self.assertLess(volume_intersection(part, fixed), 1e-6)
@@ -64,12 +72,12 @@ class MountedDpadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "continuous PCB landing"):
             pad.mount(deck, base, board-damage)
 
-    def test_v1_piece_dimensions_and_printing_pose(self):
+    def test_flat_deck_piece_dimensions_and_printing_pose(self):
         from scripts.dpad_geometry import geometry, print_pose
         parts = geometry(self.d)
         self.assertEqual(set(parts), {"cap", "face", "press", "dome"})
         for name, volume, height in (
-            ("cap", 3329.610, 4.45), ("press", 648.637, 9.5), ("dome", 390.263, 6.1),
+            ("cap", 3329.610, 4.45), ("press", 693.776, 9.7), ("dome", 510.817, 6.1),
         ):
             part = parts[name]
             self.assertAlmostEqual(part.volume, volume, places=3)

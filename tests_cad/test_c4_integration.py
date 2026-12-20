@@ -61,9 +61,8 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertGreater(shapes[name].volume, 0)
         self.assertFalse(report["final_fit_verified"])
         for side in ("left", "right"):
-            zmax = report["dpad"]["dome_seat_z_mm"] if side == "left" else h
-            self.assertAlmostEqual(shapes[f"c4-{side}-upper"].bounding_box().max.Z, zmax, delta=1e-6)
-            self.assertAlmostEqual(report[side]["size_mm"][2], zmax, delta=1e-6)
+            self.assertAlmostEqual(shapes[f"c4-{side}-upper"].bounding_box().max.Z, h, delta=1e-6)
+            self.assertAlmostEqual(report[side]["size_mm"][2], h, delta=1e-6)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
             x0, y0, x1, y1 = plan["outer"].bounds
             self.assertAlmostEqual(report[side]["size_mm"][0], x1-x0, places=3)
@@ -293,12 +292,13 @@ class C4IntegrationTests(unittest.TestCase):
         dome, press = (shapes[f"c4-left-dpad-{kind}"] for kind in ("dome", "press"))
         self.assertAlmostEqual(volume_intersection(press, dome), 0)
         self.assertGreater(volume_intersection(Pos(Z=.5)*press, dome), 1e-6)
-        self.assertAlmostEqual(motion["dome_seat_z_mm"], pcb_top+6.2)
+        self.assertAlmostEqual(motion["dome_seat_z_mm"], h)
         self.assertAlmostEqual(motion["sample_tilt_deg"], 7)
         self.assertAlmostEqual(motion["sample_offset_mm"], .15)
         self.assertGreater(motion["min_keycap_clearance_bound_mm"], 0)
         self.assertTrue(motion["nominal_membrane_body_downward_exit_clear"])
-        self.assertAlmostEqual(motion["nominal_foot_height_above_pcb_mm"], 3.8)
+        self.assertAlmostEqual(motion["nominal_foot_height_above_pcb_mm"], 3.6)
+        self.assertAlmostEqual(motion["nominal_rubber_preload_mm"], .4)
         self.assertAlmostEqual(motion["contact_plane_z_mm"], pcb_top)
         self.assertFalse(motion["physical_fit_verified"])
         self.assertFalse(motion["electrical_verified"])
