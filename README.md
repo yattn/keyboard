@@ -6,9 +6,9 @@
 
 ## 試作
 
-[底板の4点圧入](docs/c4-integration.md#印刷と組立)は、対象版の印刷承認後に**右の実筐体を無通電で**評価する。左は右の合格後。
+[底板の4点圧入](docs/c4-integration.md#印刷と組立)は、対象版の印刷承認後に**左右それぞれの実筐体を無通電で**評価する。
 
-[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の**対象コミット**で成功した実行から成果物を取得する。公開エディターはmainの登録案。[底板](https://github.com/yattn/keyboard/issues/81)の専用試験片は不要。上殻・底板・位置確認板は別の生成回と混ぜない。[十字キーは別体ドーム式を採用](https://github.com/yattn/keyboard/issues/140)し、単体の再印刷は不要。
+[Layout check](https://github.com/yattn/keyboard/actions/workflows/check.yml) の**対象コミット**で成功した実行から成果物を取得する。公開エディターはmainの登録案。[底板](https://github.com/yattn/keyboard/issues/81)の専用試験片は不要。上殻・底板・位置確認板は別の生成回と混ぜない。左は[平らな上殻に対応した固定ドームと押圧板](docs/c4-dpad.md#設計と出力)を使う。
 
 | 成果物 | 用途 |
 |---|---|

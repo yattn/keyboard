@@ -61,9 +61,8 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertGreater(shapes[name].volume, 0)
         self.assertFalse(report["final_fit_verified"])
         for side in ("left", "right"):
-            zmax = report["dpad"]["dome_seat_z_mm"] if side == "left" else h
-            self.assertAlmostEqual(shapes[f"c4-{side}-upper"].bounding_box().max.Z, zmax, delta=1e-6)
-            self.assertAlmostEqual(report[side]["size_mm"][2], zmax, delta=1e-6)
+            self.assertAlmostEqual(shapes[f"c4-{side}-upper"].bounding_box().max.Z, h, delta=1e-6)
+            self.assertAlmostEqual(report[side]["size_mm"][2], h, delta=1e-6)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
             x0, y0, x1, y1 = plan["outer"].bounds
             self.assertAlmostEqual(report[side]["size_mm"][0], x1-x0, places=3)
@@ -138,7 +137,7 @@ class C4IntegrationTests(unittest.TestCase):
                 bore = box_at(x,y,shaft,shaft,z,top)
                 rim = box_at(x,y,shaft+2,shaft+2,z,top+1)
                 wall = fillet(rim.edges().filter_by(Axis.Z),1)-bore
-                if i >= 2:
+                if i != 1:
                     # Stress only the new board cutouts, not the position
                     # of the entire board: .15 registration + .30 geometry.
                     boss = deck & box_at(x,y,shaft+2,shaft+2,pcb_bottom,pcb_top)
@@ -179,6 +178,8 @@ class C4IntegrationTests(unittest.TestCase):
                 LineString([(cx, c["y"]), (cx+35*sin(yaw), c["y"]-35*cos(yaw))])).length
             self.assertGreater(recess, 0)
             self.assertLess(recess, e["usb_access_mm"][1])
+            self.assertAlmostEqual(recess-e["usb_receptacle_overhang_mm"], 2.92)
+            self.assertEqual(report["usb_corner_radius_mm"], dims["wall"])
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0], delta=1e-6)
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1], delta=1e-6)
             # Long straight runs, not the tessellation of rounded corners.
@@ -189,18 +190,27 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
             # The board and its printed template share the same router arcs:
-            # two at AA, four at the posts, plus two at the sensor window
+            # three at AA, five at the posts, plus two at the sensor window
             # and six at the three right cup-mount reliefs.
             r = trial["pcb_cut_radius_mm"]
             for part in (pcb, board):
                 arcs = [edge for edge in part.edges() if edge.geom_type == GeomType.CIRCLE
                         and abs(edge.radius-r) < 1e-6 and abs(edge.center().Z-pcb_top) < 1e-6]
-                self.assertEqual(len(arcs), 6 if side == "left" else 14)
+                self.assertEqual(len(arcs), 8 if side == "left" else 16)
             cell = shapes[f"c4-{side}-ref-battery"]
             self.assertAlmostEqual(volume_intersection(cell,pcb),0)
             self.assertAlmostEqual(volume_intersection(cell,shapes[f"c4-{side}-bottom"]),0)
             self.assertAlmostEqual(volume_intersection(cell,lid),0)
             usb = shapes[f"c4-{side}-ref-usb-access"]
+            self.assertAlmostEqual(usb.center().Z, 8.9)
+            self.assertAlmostEqual(usb.center().Y, -c["y"])
+            self.assertAlmostEqual(usb.bounding_box().size.Y, 13)
+            self.assertAlmostEqual(usb.bounding_box().size.Z, 8)
+            self.assertAlmostEqual(place["usb_opening_volume_mm3"], 13*8*dims["wall"])
+            # The board edge is flush with the mouth. Keep the PCB collision check
+            # sensitive even to a small shift of the plug body into the case.
+            inward = .2 if side == "right" else -.2
+            self.assertGreater(volume_intersection(Pos(X=inward)*usb, pcb), 0)
             for kind in ("bottom", "upper", "lid", "ref-pcb", "ref-caps", "ref-power-switch"):
                 self.assertAlmostEqual(volume_intersection(usb, shapes[f"c4-{side}-{kind}"]), 0)
         # The outer part of the circular lip has continuous top material. A
@@ -291,12 +301,13 @@ class C4IntegrationTests(unittest.TestCase):
         dome, press = (shapes[f"c4-left-dpad-{kind}"] for kind in ("dome", "press"))
         self.assertAlmostEqual(volume_intersection(press, dome), 0)
         self.assertGreater(volume_intersection(Pos(Z=.5)*press, dome), 1e-6)
-        self.assertAlmostEqual(motion["dome_seat_z_mm"], pcb_top+6.2)
+        self.assertAlmostEqual(motion["dome_seat_z_mm"], h)
         self.assertAlmostEqual(motion["sample_tilt_deg"], 7)
         self.assertAlmostEqual(motion["sample_offset_mm"], .15)
         self.assertGreater(motion["min_keycap_clearance_bound_mm"], 0)
         self.assertTrue(motion["nominal_membrane_body_downward_exit_clear"])
-        self.assertAlmostEqual(motion["nominal_foot_height_above_pcb_mm"], 3.8)
+        self.assertAlmostEqual(motion["nominal_foot_height_above_pcb_mm"], 3.6)
+        self.assertAlmostEqual(motion["nominal_rubber_preload_mm"], .4)
         self.assertAlmostEqual(motion["contact_plane_z_mm"], pcb_top)
         self.assertFalse(motion["physical_fit_verified"])
         self.assertFalse(motion["electrical_verified"])
@@ -384,7 +395,7 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertLess(rounded["outer"].difference(sharp["outer"]).area,1e-6)
         self.assertLess(rounded["pcb"].difference(sharp["pcb"]).area,1e-6)
         # Do not round away required support if the radius is too large.
-        case["mechanical_trial"]["outer_corner_radius_mm"] = 8
+        case["mechanical_trial"]["outer_corner_radius_mm"] = 20
         fallback = case_plan(parts, axis, dims, e, case)
         self.assertEqual(fallback["inner_radius_mm"], 0)
         self.assertTrue(fallback["outer"].equals(sharp["outer"]))
@@ -427,12 +438,14 @@ class C4IntegrationTests(unittest.TestCase):
         data["electronics"]["battery"]["x"] += .2
         data["electronics"]["controller"]["y"] += .2
         data["electronics"]["controller"]["angle"] += .1
+        data["electronics"]["controller"]["header_gap"] += .2
         # Test height and placement edits together in the same assembly.
         data["dimensions"]["height"] += 1
         shapes, taller = models(shape=data, include_references=True)
         axis = read_yaml(ROOT/"design/case.yaml")["mirror_axis_mm"]
         x = data["electronics"]["battery"]["x"]
         for side, x in (("right", x), ("left", axis-x)):
+            self.assertAlmostEqual(shapes[f"c4-{side}-ref-usb-access"].center().Z, 8.9+1-.2)
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-battery"].center().X, x, places=5)
             self.assertAlmostEqual(shapes[f"c4-{side}-ref-hatch"].center().X, x, places=5)
             pins = shapes[f"c4-{side}-ref-top-pins"].solids()

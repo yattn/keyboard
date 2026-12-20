@@ -119,7 +119,7 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
  // Small synthetic envelope dimensions: test transforms, not part datasheet.
  const spec={battery_cell_mm:[50,13],battery_insulation_space_mm:0.5,battery_hatch_mm:[50,13],battery_opening_mm:[52,15],bmp_board_mm:[18,34,1.6],
   pcb_top_below_plate_mm:5,pcb_thickness_mm:1.6,bmp_top_protrusion_mm:.5,bmp_bottom_protrusion_mm:3,
-  usb_receptacle_overhang_mm:.08,bmp_header_row_mm:[7.62,16.52,2,31.75],usb_receptacle_mm:[9,6,3.2],usb_access_mm:[13,30,8]};
+  usb_receptacle_overhang_mm:.08,bmp_header_row_mm:[7.62,16.52,2,31.75],usb_receptacle_mm:[9,6,3.2],usb_axis_below_bmp_top_mm:.4,usb_access_mm:[13,30,8]};
  const placement=S.moveElectronics(c4.electronics,"battery","left",2,3);
  assert.equal(placement.battery.x,c4.electronics.battery.x-2);
  assert.equal(placement.battery.y,c4.electronics.battery.y+3);
@@ -134,14 +134,20 @@ test("electronics movement mirrors both sides and box geometry follows rotation"
     Math.abs(q.y-p.y)<1e-8&&q.angle===-p.angle));
  }
  assert.ok(Math.abs(right.find(p=>p.name==="board").x-(placement.controller.x-17))<1e-8);
- assert.ok(Math.abs(right.find(p=>p.name==="usb").x-(placement.controller.x+15))<1e-8);
+ assert.ok(Math.abs(right.find(p=>p.name==="usb").x-(placement.controller.x+15.08))<1e-8);
+ for(const boxes of [left,right]){
+  const usb=boxes.find(p=>p.name==="usb"), port=boxes.find(p=>p.name==="receptacle");
+  assert.ok(Math.abs(Math.abs(usb.x-port.x)-(30+6)/2)<1e-8);
+  assert.ok(Math.abs((usb.z0+usb.z1)/2-10.5)<1e-8);
+  assert.ok(Math.abs(usb.z0+usb.z1-port.z0-port.z1)<1e-8);
+ }
  placement.controller.header_gap=8;
  assert.ok(S.electronicsWarnings(S.electronicsBoxes(placement,spec,1.2,20,95.25,"right",1.5),spec,1.2,20).length);
 });
 
 test("moving electronics grows the outline and disconnected placements warn",()=>{
  const S=require("../scripts/shape-model.js"), c=require("../design/keyboard-shape.json");
- const b={mirror_axis:95.25,pcb_power_switch:[],case_power_switch:[],pcb_edge_clearance:.5,battery_lid_web:2.25,
+ const b={mirror_axis:95.25,usb_wall_limit:[-44,20.1],pcb_power_switch:[],case_power_switch:[],pcb_edge_clearance:.5,battery_lid_web:2.25,
    min_web:1,fit_board_switch_clearance:16,battery_pcb_notch:[53,15.5],
    electronics_spec:{mx_body_width_mm:15.6,usb_receptacle_overhang_mm:.08,battery_hatch_mm:[57,17],battery_opening_mm:[53,15.5],bmp_board_mm:[17.78,33,1.6]},default_electronics:c.electronics};
  const area=poly=>Math.abs(poly.reduce((a,p,i)=>{const q=poly[(i+1)%poly.length];return a+p[0]*q[1]-p[1]*q[0]},0)/2);

@@ -16,11 +16,22 @@ def cone(r0, r1, lo, hi):
     return Pos(0, 0, (lo + hi) / 2) * Cone(r0, r1, hi - lo)
 
 
-def shell_blank(core_xy, radius, wall, deck_z, plate, edge_radius, web):
+def shell_blank(core_xy, radius, wall, deck_z, plate, edge_radius, web, usb_corner=None):
     """Exact parallel arcs from the same core used by the polygon preview."""
     core = Wire.make_polygon([(x, y, 0) for x, y in core_xy], close=True)
     inner = Face(core.offset_2d(radius) if radius else core)
-    outer = Face(core.offset_2d(radius+wall))
+    if usb_corner:
+        x,y = usb_corner
+        box = core.bounding_box()
+        cx = box.min.X if x < box.min.X else box.max.X
+        cy = box.max.Y
+        patch = Face(Wire.make_polygon([(x,y,0), (cx,y,0), (cx,cy,0), (x,cy,0)], close=True))
+        if patch.normal_at().Z < 0:
+            patch = -patch
+        inner, = inner.fuse(patch).clean().faces()
+        outer = Face(inner.outer_wire().offset_2d(wall))
+    else:
+        outer = Face(core.offset_2d(radius+wall))
     if not 0 < edge_radius < plate or wall-edge_radius < web-1e-6:
         raise ValueError("upper fillet leaves insufficient material")
     deck = Pos(0, 0, deck_z) * extrude(outer, amount=plate, dir=(0, 0, 1))

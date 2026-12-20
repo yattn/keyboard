@@ -10,7 +10,7 @@ import re
 
 from scripts.layout import (ROOT, Part, aa_pcb_notch, aa_terminal_top, dpad_face_outline,
                             dpad_landing_radius, dpad_projection, number, overlaps,
-                            power_switch_support, read_yaml)
+                            power_switch_support, read_yaml, usb_wall_limit)
 
 PREVIOUS_REVISION = "req-038-dpad-placement-v1"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -291,6 +291,7 @@ def editor(design, output, shape=None, outlines=None, meshes=None, engine=None, 
                        "outer_corner_radius": trial["outer_corner_radius_mm"],
                        "minimum_wall": trial["outer_top_edge_radius_mm"]+web,
                        "pcb_edge_clearance": trial["pcb_edge_clearance_mm"],
+                       "usb_wall_limit": usb_wall_limit(case),
                        "pcb_power_switch": power_switch_support(case),
                        "case_power_switch": power_switch_support(case, trial["pcb_edge_clearance_mm"]),
                        "fit_board_switch_clearance": trial["fit_board_switch_clearance_mm"],

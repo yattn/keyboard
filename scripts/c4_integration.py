@@ -22,7 +22,7 @@ from scripts.orbit_sensor import integrated_holder
 from scripts.orbit_support import geometry
 from scripts.plate import check_solid, empty, save, settings, volume_intersection
 from scripts.c4_dpad import MountedDpad
-from scripts.dpad_geometry import print_pose
+from scripts.dpad_geometry import geometry as dpad_geometry, print_pose
 
 
 def prism(points, z, height):
@@ -102,12 +102,15 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     uw, ul, uh = e["usb_receptacle_mm"]
     components = bmp_pose*box_at(0, (length+ul)/2, w, length-ul,
                         low-e["bmp_bottom_protrusion_mm"], low)
-    receptacle = bmp_pose*box_at(0, ul/2-e["usb_receptacle_overhang_mm"], uw, ul, low-uh, low)
+    # Locate the port from the header face, independently of the shield height.
+    usb_center_z = top-e["usb_axis_below_bmp_top_mm"]
+    overhang = e["usb_receptacle_overhang_mm"]
+    receptacle = bmp_pose*box_at(0, ul/2-overhang, uw, ul, usb_center_z-uh/2, usb_center_z+uh/2)
     hx, hy, hw, hl_row = e["bmp_header_row_mm"]
     headers = [bmp_pose*box_at(x, hy, hw, hl_row, top, pcb_bottom) for x in (-hx, hx)]
     aw, al, ah = e["usb_access_mm"]
-    usb_center_z = low-uh/2
-    access = bmp_pose*box_at(0, -al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
+    # The plug body stops at the mouth of the receptacle, beyond the BMP board edge.
+    access = bmp_pose*box_at(0, -overhang-al/2, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
     socket_groups = [socket_envelopes(key, pcb_bottom, e) for key in keys]
     sockets = [part for group in socket_groups for part in group]
     for i, group in enumerate(socket_groups):
@@ -157,19 +160,19 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
     usb_cut_volume = volume_intersection(bottom, access)
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
-    check_usb_exit(outside, bmp_pose, aw, al, usb_center_z-ah/2, usb_center_z+ah/2)
+    check_usb_exit(outside, bmp_pose, aw, al+overhang, usb_center_z-ah/2, usb_center_z+ah/2)
     revised, lid, bay = install_aa(*aa, side, battery_pose, floor, outside,
                                    bottom-access, battery, removal,
                                    [wall_shape, *controller, *obstacles])
     hatch = battery_pose*box_at(0, 0, *e["battery_opening_mm"], 0, floor)
     references = {"pcb": pcb, "battery": battery,
-                  "bmp": Compound(children=[board, components, receptacle, *headers]),
+                  "bmp": Compound(children=[board-receptacle, components, receptacle, *headers]),
                   "sockets": Compound(children=sockets), "usb-access": access,
                   "switches": Compound(children=mx), "top-pins": Compound(children=top_pins),
                   "hatch": hatch, "lid": lid}
     return revised, deck, references, removal, {
         "header_count": 26, "top_pin_conflicts": 0, **bay,
-        "usb_opening_volume_mm3": usb_cut_volume,
+        "usb_opening_volume_mm3": usb_cut_volume, "usb_center_z_mm": usb_center_z,
         "nominal_clearance_pass": True
     }
 
@@ -386,6 +389,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     report["exact_plan_wall_offset_mm"] = wall
     report["outline_chord_error_bound_mm"] = (wall+plan["inner_radius_mm"])*(1-cos(pi/20))
     report["outer_corner_radius_mm"] = wall+plan["inner_radius_mm"]
+    report["usb_corner_radius_mm"] = wall if plan["usb_corner"] else report["outer_corner_radius_mm"]
     for side in ("left", "right"):
         def polygon(name):
             p = plan[name] if side == "right" else mirror(plan[name], axis)
@@ -396,8 +400,11 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
+        corner_xy = plan["usb_corner"]
+        if corner_xy and side == "left":
+            corner_xy = (axis-corner_xy[0], corner_xy[1])
         inner_face, outer_face, deck = shell_blank(core, plan["inner_radius_mm"], wall, deck_z, s.thickness,
-                                                   trial["outer_top_edge_radius_mm"],s.web)
+                                                   trial["outer_top_edge_radius_mm"], s.web, corner_xy)
         perimeter = [[x, -y] for x, y in outer]
         floor_shape = extrude(outer_face, amount=floor, dir=(0,0,1))
         outside = extrude(outer_face, amount=deck_z, dir=(0,0,1))
@@ -649,9 +656,9 @@ def _generate(data, output):
         placed = Pos(shift if name.startswith("c4-right-") else 0, 0, 0)*shape
         placed.label = name
         assembly_parts.append(placed)
-    for kind in ("cap", "face", "press", "dome"):
-        placed = shapes[f"c4-left-dpad-{kind}"]
-        save(print_pose(kind, placed), output/f"print-dpad-{kind}")
+    # Print the free parts, before the dome pegs are pressed into the deck.
+    for kind, part in dpad_geometry(read_yaml(ROOT/"design/dpad-test.yaml")).items():
+        save(print_pose(kind, part), output/f"print-dpad-{kind}")
     assembly = Compound(label="C4 clearance assembly", children=assembly_parts)
     if not export_step(assembly, output/"c4-clearance-assembly.step"):
         raise RuntimeError("C4 assembly STEP export failed")

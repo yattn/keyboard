@@ -124,12 +124,12 @@ function electronicsBoxes(placement, spec, floor, height, axis, side) {
   add(controller,"above",0,l/2,w,l,top,top+spec.bmp_top_protrusion_mm);
   const [uw, ul, uh] = spec.usb_receptacle_mm;
   add(controller,"components",0,(l+ul)/2,w,l-ul,low-spec.bmp_bottom_protrusion_mm,low);
-  add(controller,"receptacle",0,ul/2-spec.usb_receptacle_overhang_mm,uw,ul,low-uh,low);
+  const z = top-spec.usb_axis_below_bmp_top_mm, overhang = spec.usb_receptacle_overhang_mm;
+  add(controller,"receptacle",0,ul/2-overhang,uw,ul,z-uh/2,z+uh/2);
   const [hx,hy,hw,hl]=spec.bmp_header_row_mm;
   for (const x of [-hx,hx]) add(controller,"header",x,hy,hw,hl,top,pcbBottom);
   const [aw, al, ah] = spec.usb_access_mm;
-  const z = low-uh/2;
-  add(controller,"usb",0,-al/2,aw,al,z-ah/2,z+ah/2);
+  add(controller,"usb",0,-overhang-al/2,aw,al,z-ah/2,z+ah/2);
   return out;
 }
 
@@ -311,7 +311,8 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       const regions=storageRegions(electronics,e,margin,axis),pcbRegions=storageRegions(electronics,e,margin,axis,pcbGap).slice(1);
       regions.push(boot.case_power_switch);
       pcbRegions.push(boot.pcb_power_switch);
-      const required=hull([...inner,...regions.flat()]);
+      const [px,py]=boot.usb_wall_limit;
+      const required=hull([...inner,...regions.flat(),[px+wall,py]]);
       const pcbRequired=hull([...pcb,...pcbRegions.flat()]);
       let profile=supportProfile(required);
       if(manual.case){
@@ -337,13 +338,21 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       if(radius){
         const core=insetConvex(profile,profile,radius);
         if(core.length>=3){
-          const rounded=roundOffset(core,radius);
+          let rounded=roundOffset(core,radius);
           const available=radius-pcbGap;
-          const limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
+          let limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
+          const {x0,y0}=bounds(profile);
+          const usbCorner=available>=0 && profile.some(([x,y])=>Math.abs(x-x0)<1e-7&&Math.abs(y-y0)<1e-7) &&
+            regions.slice(1,-1).flat().some(p=>!inside(p,rounded));
+          if(usbCorner){
+            rounded=hull([...rounded,[x0,y0]]);
+            limit=hull([...limit,[x0+pcbGap,y0+pcbGap]]);
+          }
           const cut=manual.pcb?pcb:insetConvex(pcb,limit);
           if(cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
              [...footprintHull,...regions.flat(),...cut].every(p=>inside(p,rounded))){
-            designed=roundOffset(core,radius+wall);profile=rounded;pcb=cut;
+            designed=usbCorner?roundOffset(rounded,wall):roundOffset(core,radius+wall);
+            profile=rounded;pcb=cut;
           }
         }
       }
