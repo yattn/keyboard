@@ -386,6 +386,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     report["exact_plan_wall_offset_mm"] = wall
     report["outline_chord_error_bound_mm"] = (wall+plan["inner_radius_mm"])*(1-cos(pi/20))
     report["outer_corner_radius_mm"] = wall+plan["inner_radius_mm"]
+    report["usb_corner_radius_mm"] = wall if plan["usb_corner"] else report["outer_corner_radius_mm"]
     for side in ("left", "right"):
         def polygon(name):
             p = plan[name] if side == "right" else mirror(plan[name], axis)
@@ -396,8 +397,11 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         expanded = [replace(p, width=s.cutout+s.web, height=s.cutout+s.web) for p in keys]
         if any(overlaps(a, b) for a, b in combinations(expanded, 2)):
             raise ValueError("switch holes too close")
+        corner_xy = plan["usb_corner"]
+        if corner_xy and side == "left":
+            corner_xy = (axis-corner_xy[0], corner_xy[1])
         inner_face, outer_face, deck = shell_blank(core, plan["inner_radius_mm"], wall, deck_z, s.thickness,
-                                                   trial["outer_top_edge_radius_mm"],s.web)
+                                                   trial["outer_top_edge_radius_mm"], s.web, corner_xy)
         perimeter = [[x, -y] for x, y in outer]
         floor_shape = extrude(outer_face, amount=floor, dir=(0,0,1))
         outside = extrude(outer_face, amount=deck_z, dir=(0,0,1))

@@ -2,9 +2,9 @@
 from dataclasses import replace
 from math import cos, sin, pi, radians, hypot
 from shapely.affinity import scale, translate
-from shapely.geometry import MultiPoint, Polygon
+from shapely.geometry import MultiPoint, Point, Polygon
 from shapely.geometry.polygon import orient
-from scripts.layout import corners, power_switch_support
+from scripts.layout import corners, power_switch_support, usb_wall_limit
 
 def mirror(polygon, axis):
     return orient(translate(scale(polygon, xfact=-1, yfact=1, origin=(0, 0)), axis, 0), 1)
@@ -102,7 +102,8 @@ def case_plan(parts, axis, d, e, case, manual=None):
     regions = (battery, controller, switch.buffer(pcb_gap,join_style=2))
     mounts = controller.buffer(-pcb_gap,join_style=2).union(switch)
     pcb = orient(pcb.union(mounts).convex_hull, 1)
-    required = MultiPoint([*inner.exterior.coords[:-1],
+    px, py = usb_wall_limit(case)
+    required = MultiPoint([*inner.exterior.coords[:-1], (px+wall, -py),
         *(point for region in regions for point in region.exterior.coords[:-1])]).convex_hull
     def polygon(key):
         return orient(Polygon([(x, -y) for x, y in manual[key]]), 1)
@@ -127,20 +128,32 @@ def case_plan(parts, axis, d, e, case, manual=None):
 
     radius = max(0,trial["outer_corner_radius_mm"]-wall) if "case" not in manual else 0
     core, outer = inner, sharp_outer
+    usb_corner = None
     if radius:
         rounded_core = inner.buffer(-radius,join_style=2,mitre_limit=100)
         if rounded_core.geom_type == "Polygon" and not rounded_core.is_empty:
             rounded = round_offset(rounded_core,radius)
             available = radius-pcb_gap
             pcb_limit = round_offset(rounded_core,available) if available>=0 else rounded_core.buffer(available,join_style=2)
+            # A square inside corner at the USB end keeps the module clear.
+            # Retain the normal radius at every other corner.
+            x, _, _, y = inner.bounds
+            if (controller.difference(rounded).area > 1e-6 and available >= 0
+                    and any(hypot(a-x, b-y) < 1e-7 for a,b in inner.exterior.coords)):
+                usb_corner = (x, y)
+                rounded = orient(MultiPoint([*rounded.exterior.coords, usb_corner]).convex_hull, 1)
+                pcb_limit = orient(MultiPoint([*pcb_limit.exterior.coords,
+                                               (x+pcb_gap, y-pcb_gap)]).convex_hull, 1)
             trial_pcb = pcb if "pcb" in manual else pcb.intersection(pcb_limit)
             if (trial_pcb.geom_type=="Polygon" and not trial_pcb.is_empty
+                    and all(Point(a, b).distance(rounded) <= 1e-7 for a, b in controller.exterior.coords)
                     and all(region.difference(rounded).area<=1e-6 for region in (*regions,hull,trial_pcb))
                     and required_board.difference(trial_pcb).area<=1e-6
                     and rounded.boundary.distance(trial_pcb)>=pcb_gap*cos(pi/20)-1e-6):
                 inner, core, pcb = rounded, orient(rounded_core,1), orient(trial_pcb,1)
-                outer = round_offset(rounded_core,radius+wall)
+                outer = round_offset(rounded, wall) if usb_corner else round_offset(rounded_core, radius+wall)
             else:
+                usb_corner = None
                 radius = 0
         else:
             radius = 0
@@ -153,4 +166,5 @@ def case_plan(parts, axis, d, e, case, manual=None):
     if min_wall < wall*cos(pi/20)-1e-4:
         raise ValueError(f"case wall too thin: {min_wall:.6f} mm")
     return {"outer": outer, "inner": inner, "pcb": pcb, "core": core, "inner_radius_mm": radius,
+            "usb_corner": usb_corner,
             "minimum_wall_mm": min_wall}

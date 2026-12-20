@@ -311,7 +311,8 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       const regions=storageRegions(electronics,e,margin,axis),pcbRegions=storageRegions(electronics,e,margin,axis,pcbGap).slice(1);
       regions.push(boot.case_power_switch);
       pcbRegions.push(boot.pcb_power_switch);
-      const required=hull([...inner,...regions.flat()]);
+      const [px,py]=boot.usb_wall_limit;
+      const required=hull([...inner,...regions.flat(),[px+wall,py]]);
       const pcbRequired=hull([...pcb,...pcbRegions.flat()]);
       let profile=supportProfile(required);
       if(manual.case){
@@ -337,13 +338,21 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
       if(radius){
         const core=insetConvex(profile,profile,radius);
         if(core.length>=3){
-          const rounded=roundOffset(core,radius);
+          let rounded=roundOffset(core,radius);
           const available=radius-pcbGap;
-          const limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
+          let limit=available>=0?roundOffset(core,available):insetConvex(core,core,-available);
+          const {x0,y0}=bounds(profile);
+          const usbCorner=available>=0 && profile.some(([x,y])=>Math.abs(x-x0)<1e-7&&Math.abs(y-y0)<1e-7) &&
+            regions.slice(1,-1).flat().some(p=>!inside(p,rounded));
+          if(usbCorner){
+            rounded=hull([...rounded,[x0,y0]]);
+            limit=hull([...limit,[x0+pcbGap,y0+pcbGap]]);
+          }
           const cut=manual.pcb?pcb:insetConvex(pcb,limit);
           if(cut.length>=3&&supports(cut)&&clears(cut,rounded)&&
              [...footprintHull,...regions.flat(),...cut].every(p=>inside(p,rounded))){
-            designed=roundOffset(core,radius+wall);profile=rounded;pcb=cut;
+            designed=usbCorner?roundOffset(rounded,wall):roundOffset(core,radius+wall);
+            profile=rounded;pcb=cut;
           }
         }
       }

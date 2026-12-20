@@ -138,7 +138,7 @@ class C4IntegrationTests(unittest.TestCase):
                 bore = box_at(x,y,shaft,shaft,z,top)
                 rim = box_at(x,y,shaft+2,shaft+2,z,top+1)
                 wall = fillet(rim.edges().filter_by(Axis.Z),1)-bore
-                if i >= 2:
+                if i != 1:
                     # Stress only the new board cutouts, not the position
                     # of the entire board: .15 registration + .30 geometry.
                     boss = deck & box_at(x,y,shaft+2,shaft+2,pcb_bottom,pcb_top)
@@ -179,6 +179,8 @@ class C4IntegrationTests(unittest.TestCase):
                 LineString([(cx, c["y"]), (cx+35*sin(yaw), c["y"]-35*cos(yaw))])).length
             self.assertGreater(recess, 0)
             self.assertLess(recess, e["usb_access_mm"][1])
+            self.assertAlmostEqual(recess-e["usb_receptacle_overhang_mm"], 2.92)
+            self.assertEqual(report["usb_corner_radius_mm"], dims["wall"])
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0], delta=1e-6)
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1], delta=1e-6)
             # Long straight runs, not the tessellation of rounded corners.
@@ -189,13 +191,13 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
             # The board and its printed template share the same router arcs:
-            # two at AA, four at the posts, plus two at the sensor window
+            # three at AA, five at the posts, plus two at the sensor window
             # and six at the three right cup-mount reliefs.
             r = trial["pcb_cut_radius_mm"]
             for part in (pcb, board):
                 arcs = [edge for edge in part.edges() if edge.geom_type == GeomType.CIRCLE
                         and abs(edge.radius-r) < 1e-6 and abs(edge.center().Z-pcb_top) < 1e-6]
-                self.assertEqual(len(arcs), 6 if side == "left" else 14)
+                self.assertEqual(len(arcs), 8 if side == "left" else 16)
             cell = shapes[f"c4-{side}-ref-battery"]
             self.assertAlmostEqual(volume_intersection(cell,pcb),0)
             self.assertAlmostEqual(volume_intersection(cell,shapes[f"c4-{side}-bottom"]),0)
@@ -384,7 +386,7 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertLess(rounded["outer"].difference(sharp["outer"]).area,1e-6)
         self.assertLess(rounded["pcb"].difference(sharp["pcb"]).area,1e-6)
         # Do not round away required support if the radius is too large.
-        case["mechanical_trial"]["outer_corner_radius_mm"] = 8
+        case["mechanical_trial"]["outer_corner_radius_mm"] = 20
         fallback = case_plan(parts, axis, dims, e, case)
         self.assertEqual(fallback["inner_radius_mm"], 0)
         self.assertTrue(fallback["outer"].equals(sharp["outer"]))

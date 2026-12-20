@@ -28,7 +28,7 @@ class MountedDpadTests(unittest.TestCase):
         data = default_shape(design)
         self.assertEqual((self.dp.x, self.dp.y, self.dp.angle), (46.5, 85.5, 0))
         self.assertEqual(data["electronics"]["controller"],
-                         {"x": -35.5, "y": 7.5, "angle": -90, "header_gap": 2.5})
+                         {"x": -41, "y": 7.5, "angle": -90, "header_gap": 2.5})
         self.assertNotIn("left_controller", data["electronics"])
         self.assertEqual((self.dp.width, self.d["cap_diameter_mm"], self.d["surface_envelope_mm"]),
                          (32.6, 38, 40))

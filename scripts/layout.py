@@ -100,6 +100,14 @@ def aa_pcb_notch(e, trial, panel):
             e["battery_opening_mm"][1] + 2*(panel + gap)]
 
 
+def usb_wall_limit(case):
+    """Right-hand outside limit leaving a full web beyond the loose post slot."""
+    t = case["mechanical_trial"]
+    fit = t["press_fit"]
+    x, y = fit["centers_xy_mm"][0]
+    return x-fit["shaft_mm"]/2-t["bottom_wall_gap_mm"]-case["prototype_plate"]["min_web_mm"], y
+
+
 def power_switch_support(case, margin=0):
     """K3 locator webs and terminal lands, in right-side design coordinates."""
     t = case["mechanical_trial"]

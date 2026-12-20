@@ -50,7 +50,7 @@ def fasten(upper, bottom, outside, floor, deck, side, axis, trial, web):
             push = loc*Pos(Y=offset)
         extra = 0 if usb else thickness+web/2
         body = Pos(Y=extra/2)*box(boss,boss+extra,seat,deck)
-        if i >= 2:  # Match the router radius on the two PCB-facing corners.
+        if i != 1:  # Match the router radius on the two PCB-facing corners.
             body = fillet(body.edges().filter_by(Axis.Z).group_by(Axis.Y)[0],
                           trial["pcb_cut_radius_mm"])
         body = loc*body
@@ -75,7 +75,9 @@ def board_relief(pcb, side, axis, trial, web, deck):
     radius = trial["pcb_cut_radius_mm"]
     if radius > trial["pcb_edge_clearance_mm"]:
         raise ValueError("corner radius erodes PCB assembly gap")
-    for i,xy in enumerate(p["centers_xy_mm"][2:],start=2):
+    for i,xy in enumerate(p["centers_xy_mm"]):
+        if i == 1:  # The rear pinky-side boss remains outside the PCB.
+            continue
         loc = pose(side,axis,xy,i)
         relief = loc*Pos(0,web,deck/2)*Box(span,span+2*web,deck)
         pcb -= fillet(relief.edges().filter_by(Axis.Z),radius)
