@@ -29,6 +29,10 @@ def supports(design, e, floor, trial, low, high, deck_z):
     inside_upper = e["battery_hatch_mm"][0]-2*(panel+t)
     if c["inside_mm"] > inside_upper+1e-6:
         raise ValueError("AA end walls leave too little space behind contacts")
+    spring = round(c["inside_mm"]-length-c["button_projection_mm"], 6)
+    # Positive preload is necessary. Solid height and force still require the actual spring.
+    if not 0 < spring < c["spring_free_mm"]:
+        raise ValueError("AA spring requires positive installed length and preload")
     x0, x1 = a-c["sheet_mm"]-ins-play, a+ins+play
     front, back = x0-c["lip_mm"], a+panel
     bottom = 3*t+gap
@@ -101,7 +105,7 @@ def supports(design, e, floor, trial, low, high, deck_z):
         "terminal_contact_offset_z_mm": c["offset_z_mm"],
         "terminal_tilt_deg": c["tilt_deg"],
         "terminal_guide_front_x_mm": round(front, 6),
-        "terminal_nominal_spring_length_mm": round(2*a-length-c["button_projection_mm"], 6),
+        "terminal_nominal_spring_length_mm": spring,
         "terminal_fit_verified": False, "insulation_verified": False}
 
 

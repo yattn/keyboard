@@ -82,7 +82,7 @@ BMPのルール領域は両面のベタ禁止で、配線・ランドの禁止�
 
 [Torabo LPの操作](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/build-guide.md#電源の説明)と同じく、ONで通常動作、OFFで電源が落ちた状態からUSBを接続するとブートローダが起動する。OFFでもUSB給電と単3正極→U1.25の接続は切れない。USB給電を保ったままでのブート切替は未確認。
 
-[BMP Boostの公開資料](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/README.md)からは内部のUSB優先・逆流防止を確認できない。KiCad XMLでは単3・BOOT・GND・右J201の全接続先と、U1.21（VCC）・24（5V）がそれぞれ単独であることを検査する。これはキャリアの回路図の検査であり、BT1未配置の基板では電池までの導通・絶縁を検証できない。BMP内部も対象外。
+[BMP Boostの公開資料](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/README.md)からは内部のUSB優先・逆流防止を確認できない。KiCad XMLでは単3・BOOT・GND・右J201の全接続先と、U1.21（VCC）・24（5V）がそれぞれ単独であることを検査する。左右の基板にはBT1を配置し、正極からU1.25、負極から電源スイッチへ配線する。実端子・リードを含む導通と絶縁、BMP内部の動作は実物で確認する。
 
 - 無通電で端子の極性・逆挿入防止・絶縁、スイッチ各位置の導通を実物と照合する。
 - **別途通電承認後**、左右各々で電池なしのUSB起動と、一次電池の代わりに絶縁・電流制限付き双方向電池模擬器を使った電源切替を確認する。USB先・電池先の両方、抜去と電池低下時のUSB挿入を含める。USB接続中の電池消費・電池側への充電、電池駆動中のVBUSへの逆給電、意図しない停止を区別し、測定限界・実部品仕様とともに記録する。USB認識だけでは合格にならない。

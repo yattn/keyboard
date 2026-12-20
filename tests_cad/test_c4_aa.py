@@ -105,6 +105,10 @@ class IntegratedAATests(unittest.TestCase):
             for change, error in (
                     ({"plate_width_mm": 14}, "clearance above moving lid"),
                     ({"inside_mm": 56.9}, "too little space behind contacts"),
+                    ({"spring_free_mm": 3.0}, "AA spring"),
+                    ({"spring_free_mm": 4.4}, "AA spring"),
+                    ({"button_projection_mm": 5.9}, "AA spring"),
+                    ({"button_projection_mm": 6.5}, "AA spring"),
                     ({"inside_mm": self.report["opening_mm"][0]}, "invalid integrated AA seat"),
                     ({"sheet_mm": 1.0}, "invalid integrated AA seat"),
                     ({"panel_mm": 1.8}, "too little space behind contacts")):
