@@ -55,6 +55,8 @@ Torabo LP M/Lと共通のSOD-123、K3、FPCコネクタを候補とする。下�
 
 生成時のGerber・穴・BOM・位置CSVは一時照合後に破棄する。回路図BOMは電極SW23〜26を除き、手はんだ用BT1を含む。位置CSVはMXとBT1を除くKiCad原点・角度（mm、Y反転）。どちらも外注へそのまま渡さない。
 
+配線済みの `report.json` では左右別に `sides.<side>.export_review` を参照する。`closest_npth` はExcellonの丸め後の穴中心・径から求めた最小縁間と該当する1組（mm）。加工公差は含まない。`bottom_parts` は裏面ペーストと部品表を照合した実装候補で、上面視の基板座標（mm、下向きが＋Y）で1番パッドの位置・信号とKiCadの角度を示す。MXはソケットの2穴の中点、他はフットプリント原点。吸着位置と実装機の角度は未確定のため、CPLには使わない。
+
 ## 十字キー電極の机上検証（#110・#53）
 
 標準案で上記の `mise run pcb:draft` を実行後、`sh scripts/kicad-probe.sh --dpad-trial` で `generated/dpad-pcb-trial/` に左基板の電極試験案を生成する。標準配置のCIでは `dpad-pcb-trial-not-for-manufacture` として取得できる。標準基板やPagesには追加せず、製造ファイルも保存しない。

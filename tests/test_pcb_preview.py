@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.pcb_preview import drill_hits, match_geometry, profile
+from scripts.pcb_preview import closest_npth, drill_hits, match_geometry, mx_midpoint, profile
 
 
 class ExportTests(unittest.TestCase):
@@ -21,6 +21,22 @@ M02*"""
                      plot.replace("M02*", "Y1000D01*\nM02*")):
             with self.assertRaises(ValueError):
                 match_geometry("Edge.Cuts", edges, profile(edit))
+
+    def test_npth_web_uses_both_radii_and_exported_centres(self):
+        a, b = (0, 0, 1.75), (1.27, 2.54, 3.05)
+        # The closest centres need not give the closest edges.
+        hits = [b, (0, -2, .9), a]
+        self.assertEqual(closest_npth(hits), {"gap_mm": .439806, "holes_xy_diameter_mm": [a, b]})
+        self.assertEqual(closest_npth([a, a])["gap_mm"], -1.75)
+        self.assertIsNone(closest_npth([a]))
+
+    def test_socket_midpoint_is_independent_of_origin_and_hole_order(self):
+        holes = [(20, 30, 4), (20, 35, 1.75), (18, 26, 3.05), (20, 25, 1.75), (15, 33, 3.05)]
+        self.assertEqual(mx_midpoint(holes), (16.5, 29.5))
+        self.assertEqual(mx_midpoint(holes[::-1]), (16.5, 29.5))
+        for invalid in (holes[:-1], holes[:-1]+[(15, 33, 4)]):
+            with self.assertRaises(ValueError):
+                mx_midpoint(invalid)
 
     def test_diameter_is_checked_at_each_hole(self):
         drill = """M48

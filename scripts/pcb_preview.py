@@ -1,5 +1,6 @@
 """Check transient KiCad exports of a routed draft. Never retain an order package."""
 import csv
+from itertools import combinations
 import math
 from pathlib import Path
 import re
@@ -86,6 +87,24 @@ def drill_hits(drill):
             raise ValueError(f"unexpected Excellon command: {line}")
 
 
+def closest_npth(hits):
+    """Measure the nominal web in the rounded drill export, independent of fab rules."""
+    if len(hits) < 2:
+        return None
+    gap, a, b = min((math.dist(a[:2], b[:2]) - (a[2]+b[2])/2, a, b)
+                    for a, b in combinations(sorted(hits), 2))
+    return {"gap_mm": round(gap, 6), "holes_xy_diameter_mm": [a, b]}
+
+
+def mx_midpoint(holes):
+    """Two locator holes, two socket holes and the larger switch centre hole."""
+    holes = sorted(holes, key=lambda h: h[2])
+    if len(holes) != 5 or not (holes[0][2] == holes[1][2] < holes[2][2] == holes[3][2] < holes[4][2]):
+        raise ValueError("cannot identify the MX socket hole pair")
+    a, b = holes[2:4]
+    return ((a[0]+b[0])/2, (a[1]+b[1])/2)
+
+
 def verify(path, board, footprints, unplaced, mx, electrodes):
     import pcbnew as pcb
 
@@ -167,7 +186,10 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
                 drills[kind].append((*xy(pad.GetPosition()), pcb.ToMM(size.x)))
         for kind, holes in drills.items():
             drill = (out/f"{path.stem}-{kind}.drl").read_text()
-            match_geometry(kind, holes, drill_hits(drill))
+            hits = list(drill_hits(drill))
+            match_geometry(kind, holes, hits)
+            if kind == "NPTH":
+                closest = closest_npth(hits)
 
         bom = rows(out/"bom.csv", "Refs")
         pos = rows(out/"pos.csv", "Ref")
@@ -191,6 +213,23 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
                     or abs(float(p["PosY"])+pcb.ToMM(origin.y)) > 1e-6
                     or abs(math.remainder(float(p["Rot"])-fp.GetOrientationDegrees(), 360)) > 1e-6):
                 raise ValueError(f"{ref}: placement differs from KiCad origin, rotation or paste side")
+        # Review in KiCad board coordinates. No machine rotation or pickup point is inferred.
+        bottom = {}
+        for ref in sorted(paste["bottom"]):
+            fp = footprints[ref]
+            pads = list(fp.Pads())
+            pin1, = (p for p in pads if p.GetNumber() == "1")
+            part = {"footprint": fp.GetFPIDAsString(), "pad1_xy_mm": xy(pin1.GetPosition()),
+                    "pad1_net": pin1.GetNetname(), "kicad_angle_deg": fp.GetOrientationDegrees()}
+            if ref in sockets:
+                part["socket_hole_midpoint_mm"] = mx_midpoint(
+                    [(*xy(p.GetPosition()), pcb.ToMM(p.GetDrillSize().x)) for p in pads
+                     if p.GetAttribute() == pcb.PAD_ATTRIB_NPTH])
+            else:
+                part["origin_xy_mm"] = xy(fp.GetPosition())
+            bottom[ref] = part
+        print(f"{path.name}: {len(bottom)} bottom parts, closest NPTH pair: {closest}")
         print(f"{path.name}: transient preview, {len(drills['PTH'])} PTH, {len(drills['NPTH'])} NPTH, "
               f"{len(bom)} BOM, {len(pos)} positions, "
               f"{len(sockets)} underside MX sockets excluded; not for manufacture")
+        return {"closest_npth": closest, "bottom_parts": bottom}

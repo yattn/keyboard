@@ -369,7 +369,7 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
                 or any(p.GetPosition().y >= fp.GetPosition().y for p in pads)):
             raise ValueError("J201: placement or pin order no longer matches the CAD datum")
     drc_path = path.with_suffix(".drc.json")
-    check = None
+    check = review = None
     if routed:
         subprocess.run(["kicad-cli", "pcb", "drc", "--all-track-errors", "--severity-all",
                         "--schematic-parity", "--format", "json", "-o", str(drc_path), str(path)], check=True)
@@ -381,12 +381,12 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
         if trial:
             pcb_routes.verify_contacts(reloaded, data["inputs"], dpad)
-        pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes))
+        review = pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes))
         check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.
     return count, unplaced, {**pcb_view.board_view(reloaded), "drc": check,
-                            "unplaced": unplaced}, pcb_bmp.antenna_copper(reloaded, routed)
+                            "unplaced": unplaced}, pcb_bmp.antenna_copper(reloaded, routed), review
 
 
 def main():
@@ -462,7 +462,7 @@ def main():
         subprocess.run(["kicad-cli", "sch", "erc", "--severity-all", "--exit-code-violations",
                         "-o", str(path.with_suffix(".rpt")), str(path)], check=True)
         pcb_path = path.with_suffix(".kicad_pcb")
-        count, absent, boards[side], antenna = placement(
+        count, absent, boards[side], antenna, review = placement(
             side, data, xml, geometry[side]["pcb_edges_xy_mm"], plan["pcb_thickness_mm"],
             pcb_path, routed, bt1=geometry[side]["placement"]["bt1"], dpad=dpad, trial=trial)
         path.with_suffix(".kicad_prl").unlink(missing_ok=True)
@@ -471,6 +471,8 @@ def main():
                                  "unplaced_symbols": absent,
                                  "provisional_antenna_copper": antenna,
                                  "board_sha256": sha256(pcb_path.read_bytes()).hexdigest()}
+        if review is not None:
+            report["sides"][side]["export_review"] = review
         if side == "right":
             report["sides"][side]["fpc_connector_xy_mm"] = data["fpc_connector_xy_mm"]
         else:
