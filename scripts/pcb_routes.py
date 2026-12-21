@@ -92,6 +92,7 @@ def verify_contacts(board, inputs, dpad):
         raise ValueError("invalid trial contact movement")
     offset = math.sqrt(2)*dpad["sample_offset_mm"]
     half_yaw = math.radians(dpad["sample_yaw_deg"])/2
+    openings = {}
     for i, item in enumerate(inputs, 1):
         if item["switch"] != "rubber":
             continue
@@ -102,9 +103,15 @@ def verify_contacts(board, inputs, dpad):
         centre = pcb.VECTOR2I(*(pcb.FromMM(v) for v in xy))
         if electrode.GetPosition() != centre or diode.GetLayer() != pcb.B_Cu:
             raise ValueError(f"{ref}: contact centre or diode face changed")
-        pads = list(electrode.Pads())
-        if any(p.HasHole() or set(p.GetLayerSet().Seq()) != {pcb.F_Cu, pcb.F_Mask} for p in pads):
-            raise ValueError(f"{ref}: contacts must be exposed front copper only")
+        pads = [p for p in electrode.Pads() if p.GetNumber()]
+        mask, = (p for p in electrode.Pads() if not p.GetNumber())
+        if len(pads) != 2 or any(p.HasHole() or set(p.GetLayerSet().Seq()) != {pcb.F_Cu} for p in pads):
+            raise ValueError(f"{ref}: expected two front copper contacts without paste or holes")
+        size = mask.GetSize()
+        if (mask.GetPosition() != centre or mask.GetShape() != pcb.PAD_SHAPE_CIRCLE
+                or size.x != size.y or mask.HasHole() or set(mask.GetLayerSet().Seq()) != {pcb.F_Mask}):
+            raise ValueError(f"{ref}: expected one centred circular front mask opening")
+        openings[ref] = (centre.x, centre.y, size.x)
         junction = "/"+item["id"]+"_J"
         if ({p.GetNumber(): p.GetNetname() for p in pads} != {"1": junction, "2": f'/COL{item["column"]}'}
                 or {p.GetNumber(): p.GetNetname() for p in diode.Pads()}
@@ -128,23 +135,28 @@ def verify_contacts(board, inputs, dpad):
                 raise ValueError(f"{ref}.{pad.GetNumber()}: no copper in common trial contact area")
         print(f"{ref}: common overlap per electrode (mm²) {areas[0]:.3f}, {areas[1]:.3f}")
 
-        # The outer disk bounds every position for the clearance checks.
+        # Keep the mask step outside the moving pill. Only the two feeds may enter the opening.
         sweep = radius + motion
-        limit = math.ceil(sweep*pcb.FromMM(1))
+        opening = pcb.ToMM(size.x)/2
+        if opening - sweep < .20:
+            raise ValueError(f"{ref}: insufficient mask clearance around the moving contact")
+        limit = math.ceil(size.x/2)
         hole = annulus = math.inf
         for t in board.GetTracks():
             if isinstance(t, pcb.PCB_VIA):
-                gap = pcb.ToMM((t.GetPosition()-centre).EuclideanNorm()) - sweep
+                gap = pcb.ToMM((t.GetPosition()-centre).EuclideanNorm()) - opening
                 hole = min(hole, gap-pcb.ToMM(t.GetDrillValue())/2)
                 annulus = min(annulus, gap-pcb.ToMM(t.GetWidth(pcb.F_Cu))/2)
             elif t.GetLayer() == pcb.F_Cu and t.HitTest(centre, limit):
                 # A feed can consist of several segments. Reject unrelated nets.
                 if t.GetNetname() not in {p.GetNetname() for p in pads}:
-                    raise ValueError(f"{ref}: stray trace in trial contact envelope")
+                    raise ValueError(f"{ref}: stray trace in mask opening")
         if min(hole, annulus) <= 0:
-            raise ValueError(f"{ref}: via in trial contact envelope: drill {hole:.4f}, copper {annulus:.4f} mm")
+            raise ValueError(f"{ref}: via in mask opening: drill {hole:.4f}, copper {annulus:.4f} mm")
         for fp in board.GetFootprints():
             if fp.GetReference() != ref and any((p.HasHole() or p.IsOnLayer(pcb.F_Cu))
                                                 and p.HitTest(centre, limit) for p in fp.Pads()):
-                raise ValueError(f"{ref}: pad or hole in trial contact envelope")
-        print(f"{ref}: trial radius {sweep:.4f} mm; minimum via hole/copper bounds {hole:.4f}/{annulus:.4f} mm")
+                raise ValueError(f"{ref}: pad or hole in mask opening")
+        print(f"{ref}: mask radius {opening:.4f} mm, moving contact margin {opening-sweep:.4f} mm, "
+              f"mask to via hole/copper {hole:.4f}/{annulus:.4f} mm")
+    return openings

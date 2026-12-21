@@ -379,9 +379,9 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
-        if trial:
-            pcb_routes.verify_contacts(reloaded, data["inputs"], dpad)
-        review = pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes))
+        openings = pcb_routes.verify_contacts(reloaded, data["inputs"], dpad) if trial else {}
+        # Standard left still omits the four electrodes from the BOM, but has no openings.
+        review = pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes), openings)
         check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.

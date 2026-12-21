@@ -105,7 +105,31 @@ def mx_midpoint(holes):
     return ((a[0]+b[0])/2, (a[1]+b[1])/2)
 
 
-def verify(path, board, footprints, unplaced, mx, electrodes):
+def check_contact_mask(plot, expected):
+    """Check the circle and its reference in KiCad's metric 4.6 Gerber format (nm)."""
+    if "%FSLAX46Y46*%" not in plot or "%MOMM*%" not in plot or "%LPC*%" in plot:
+        raise ValueError("unexpected mask format or clear polarity")
+    circles = {tool: round(float(d)*1e6)
+               for tool, d in re.findall(r"%ADD(\d+)C,(\d+(?:\.\d+)?)\*%", plot)}
+    ref = diameter = None
+    actual = {}
+    for line in plot.splitlines():
+        if m := re.fullmatch(r"D(\d+)\*", line):
+            diameter = circles.get(m[1])
+        elif m := re.fullmatch(r"%TO\.C,([^*]+)\*%", line):
+            ref = m[1]
+        elif line == "%TD*%":
+            ref = None
+        elif ref in expected:
+            flash = re.fullmatch(r"X(-?\d+)Y(-?\d+)D03\*", line)
+            if not flash or not diameter or ref in actual:
+                raise ValueError(f"{ref}: expected a single circular mask flash")
+            actual[ref] = (int(flash[1]), -int(flash[2]), diameter)
+    if actual != expected:
+        raise ValueError("front mask differs from trial contact openings")
+
+
+def verify(path, board, footprints, unplaced, mx, electrodes, openings):
     import pcbnew as pcb
 
     def xy(p):
@@ -164,6 +188,8 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
                 lands = set(re.findall(r"%TO\.P,([^,]+),([^,*]+)", plot))
                 if lands != copper[layer]:
                     raise ValueError(f"{layer}: Gerber lands differ from board")
+            if layer == "F.Mask" and openings:
+                check_contact_mask(plot, openings)
             if layer.endswith(".Paste") or layer in masks:
                 refs = set(re.findall(r"%TO\.C,([^*]+)\*%", plot))
                 if layer in masks:

@@ -1,9 +1,31 @@
 import unittest
 
-from scripts.pcb_preview import closest_npth, drill_hits, match_geometry, mx_midpoint, profile
+from scripts.pcb_preview import check_contact_mask, closest_npth, drill_hits, match_geometry, mx_midpoint, profile
 
 
 class ExportTests(unittest.TestCase):
+    def test_contact_mask_requires_one_round_flash_at_each_contact(self):
+        plot = """%FSLAX46Y46*%
+%MOMM*%
+%ADD10C,6.700000*%
+%ADD11R,1.0X1.0*%
+D10*
+%TO.C,SW23*%
+X46500000Y-76700000D03*
+%TD*%
+%TO.C,SW24*%
+X46500000Y-94300000D03*
+%TD*%"""
+        openings = {"SW23": (46500000, 76700000, 6700000), "SW24": (46500000, 94300000, 6700000)}
+        check_contact_mask(plot, openings)
+        for edit in (plot.replace("6.700", "6.500"), plot.replace("D10*", "D11*"),
+                     plot.replace("-767", "-766"), plot.replace("SW24", "SW23"),
+                     plot.replace("SW23", "SW25"), plot.replace("D03*", "D01*"),
+                     plot.replace("D10*", "%LPC*%\nD10*"),
+                     plot.replace("%MOMM", "%MOIN")):
+            with self.assertRaises(ValueError):
+                check_contact_mask(edit, openings)
+
     def test_edge_cuts_lines_and_arcs(self):
         plot = """%FSLAX46Y46*%
 %MOMM*%
