@@ -9,7 +9,7 @@ from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
 from scripts.orbit_support import geometry, seats
 from scripts.plate import settings
 from scripts.case_outline import support_profile, case_plan
-from shapely.geometry import box, Polygon, LineString
+from shapely.geometry import box, Point, Polygon, LineString
 from scripts.candidate import default_shape, electronics_placement, validate_shape
 from scripts.layout import ROOT, dpad_projection, read_yaml
 
@@ -288,6 +288,8 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(cup["bowl_minimum_floor_mm"], case["prototype_plate"]["min_web_mm"])
         self.assertLessEqual(cup["wall_run_per_rise"],1)
         fpc = shapes["c4-right-ref-fpc-entry"]
+        self.assertAlmostEqual(fpc.bounding_box().max.Z, pcb_bottom, places=5)
+        self.assertAlmostEqual(fpc.bounding_box().min.Z, pcb_bottom-trial["fpc_connector_service_mm"][3], places=5)
         for kind in ("bottom","upper","cup","ref-pcb","ref-switches","ref-top-pins","ref-ball"):
             self.assertAlmostEqual(volume_intersection(fpc, shapes[f"c4-right-{kind}"]), 0)
         dp = next(p for p in data["candidate"]["parts"] if p["kind"] == "dpad")
@@ -317,6 +319,13 @@ class C4IntegrationTests(unittest.TestCase):
         self.assertGreater(volume_intersection(bore, shapes["c4-left-ref-pcb"]), 0)
         centers = report["dpad"]["contact_centers_xy_mm"]
         self.assertEqual(set(centers), {"up", "down", "left", "right"})
+        for side, count in (("left", 4), ("right", 3)):
+            supports = [Polygon(ring) for ring in report[side]["placement"]["pcb_supports_xy_mm"]]
+            self.assertEqual(len(supports), count)
+            self.assertTrue(all(s.is_valid and s.area > 0 for s in supports))
+            if side == "left":
+                # All four contact centres share the same cross-shaped support.
+                self.assertTrue(any(all(s.contains(Point(x, y)) for x, y in centers.values()) for s in supports))
         for x, y in centers.values():
             land = Pos(x, -y, (pcb_top+pcb_bottom)/2)*Cylinder(dd["foot_diameter_mm"]/2, pcb_top-pcb_bottom)
             self.assertAlmostEqual(volume_intersection(land, shapes["c4-left-ref-pcb"]), land.volume)
@@ -344,7 +353,7 @@ class C4IntegrationTests(unittest.TestCase):
 
     def test_integral_bowl_obstructs_shifted_fpc_entry(self):
         data = default_shape(ROOT/"design")
-        next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["x"] = 29.5
+        next(p for p in data["candidate"]["parts"] if p["kind"] == "ball")["y"] -= 1
         with self.assertRaisesRegex(ValueError, "upper shell meets fpc-entry"):
             models(shape=data)
 
