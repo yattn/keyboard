@@ -198,6 +198,19 @@ def pcb_edges(board):
     return edges
 
 
+def pcb_supports(bottom, pcb_bottom):
+    """Contact faces of the finished bottom, in KiCad's Y-down frame."""
+    supports = []
+    for face in bottom.faces().filter_by(Axis.Z):
+        if abs(face.center().Z-pcb_bottom) > 1e-6 or face.normal_at().Z < 0:
+            continue
+        if face.inner_wires() or any(edge.geom_type != GeomType.LINE for edge in face.edges()):
+            raise ValueError("PCB support needs a simple polygonal contact face")
+        points = [edge.start_point() for edge in face.outer_wire().order_edges()]
+        supports.append([[round(p.X, 6), round(-p.Y, 6)] for p in points])
+    return supports
+
+
 def fit_board(pcb, keys, pins, notch, trial, pcb_bottom, pcb_top, s):
     """Non-electrical, loose-fit positioning template. Not a PCB footprint."""
     board = pcb
@@ -574,6 +587,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                 empty(path, references["switches"], f"{side}: {label} vertical exit meets switch")
                 for module in held.values():
                     empty(path, module, f"{side}: {label} vertical exit meets retained part")
+        placement["pcb_supports_xy_mm"] = pcb_supports(bottom, pcb_bottom)
         placement["nominal_electronics_vertical_sweeps_clear"] = True
         placement["nominal_vertical_floor_poses_clear"] = True
         lid = references.pop("lid")

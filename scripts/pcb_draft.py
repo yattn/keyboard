@@ -222,7 +222,7 @@ def point(x, y):
     return pcb.VECTOR2I(pcb.FromMM(x), pcb.FromMM(y))
 
 
-def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, trial):
+def placement(side, data, xml, edges, thickness, path, routed, *, assembly, dpad, trial):
     board = pcb.BOARD()
     board.GetDesignSettings().SetBoardThickness(pcb.FromMM(thickness))
     if trial:
@@ -304,6 +304,7 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
             x-5.5*math.cos(a)-3.3*math.sin(a), y-5.5*math.sin(a)+3.3*math.cos(a), angle+180, back=True)
         count += 1
     # Use the CAD pair in polarity order, including mirror and any rotation.
+    bt1 = assembly["bt1"]
     (px, py), (nx, ny) = bt1["pads_xy_mm"]
     add("C4", "AA_Wire", "BT1", "1 x AA", (px+nx)/2, (py+ny)/2,
         math.degrees(math.atan2(py-ny, px-nx)))
@@ -379,6 +380,7 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
+        pcb_routes.verify_supports(reloaded, assembly["pcb_supports_xy_mm"])
         openings = pcb_routes.verify_contacts(reloaded, data["inputs"], dpad) if trial else {}
         # Standard left still omits the four electrodes from the BOM, but has no openings.
         review = pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes), openings)
@@ -464,7 +466,7 @@ def main():
         pcb_path = path.with_suffix(".kicad_pcb")
         count, absent, boards[side], antenna, review = placement(
             side, data, xml, geometry[side]["pcb_edges_xy_mm"], plan["pcb_thickness_mm"],
-            pcb_path, routed, bt1=geometry[side]["placement"]["bt1"], dpad=dpad, trial=trial)
+            pcb_path, routed, assembly=geometry[side]["placement"], dpad=dpad, trial=trial)
         path.with_suffix(".kicad_prl").unlink(missing_ok=True)
         report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
                                  "mx_placements": count, "unplaced_inputs": sum(ref.startswith("SW") for ref in absent),

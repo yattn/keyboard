@@ -84,6 +84,46 @@ def route(board, side, edges, *, dpad_footprint=None):
                     trace(net, LAYERS[layer], start, end)
 
 
+def verify_supports(board, outlines):
+    """Check the actual bearing faces against underside mask openings and drilled holes."""
+    if not outlines:
+        raise ValueError("missing PCB supports in the CAD report")
+    seats = []
+    for ring in outlines:
+        seat = pcb.SHAPE_POLY_SET()
+        seat.NewOutline()
+        for x, y in ring:
+            seat.Append(pcb.FromMM(x), pcb.FromMM(y))
+        if seat.Area() <= 0 or seat.IsSelfIntersecting():
+            raise ValueError("invalid PCB support outline")
+        seats.append(seat)
+
+    error = pcb.FromMM(.001)
+
+    def check(shape, name):
+        if any(seat.Collide(shape) for seat in seats):
+            raise ValueError(f"{name} overlaps a bottom PCB support")
+
+    for fp in board.GetFootprints():
+        for pad in fp.Pads():
+            ref = f"{fp.GetReference()}.{pad.GetNumber()}"
+            if pad.IsOnLayer(pcb.B_Mask):
+                opening = pcb.SHAPE_POLY_SET()
+                pad.TransformShapeToPolygon(opening, pcb.B_Mask, pad.GetSolderMaskExpansion(pcb.B_Mask),
+                                            error, pcb.ERROR_OUTSIDE)
+                check(opening, f"{ref} B.Mask")
+            if pad.HasHole():
+                hole = pcb.SHAPE_POLY_SET()
+                pad.TransformHoleToPolygon(hole, 0, error, pcb.ERROR_OUTSIDE)
+                check(hole, f"{ref} hole")
+    for via in board.GetTracks():
+        if isinstance(via, pcb.PCB_VIA):
+            hole = pcb.SHAPE_POLY_SET()
+            pcb.SHAPE_CIRCLE(via.GetPosition(), via.GetDrillValue()//2).TransformToPolygon(
+                hole, error, pcb.ERROR_OUTSIDE)
+            check(hole, f"{via.GetNetname()} via hole")
+
+
 def verify_contacts(board, inputs, dpad):
     """#136: bound the entire assumed rubber misalignment, not only the four nominal centres."""
     # Photo estimate for this test only; neither a production diameter nor a physical tolerance.
