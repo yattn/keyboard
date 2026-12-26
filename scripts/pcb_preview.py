@@ -25,15 +25,17 @@ def match_geometry(label, expected, actual):
     # Excellon rounds to 1 µm. KiCad also rounds arc coordinates at plot time.
     # Consume each occurrence so a duplicated feature cannot mask a missing one.
     remaining = list(expected)
+    matched = []
     for feature in actual:
         for i, ref in enumerate(remaining):
             if len(ref) == len(feature) and all(abs(a-b) <= .0005001 for a, b in zip(ref, feature)):
-                remaining.pop(i)
+                matched.append(remaining.pop(i))
                 break
         else:
             raise ValueError(f"{label}: unexpected geometry (mm): {feature}")
     if remaining:
         raise ValueError(f"{label}: missing geometry (mm): {remaining[0]}")
+    return matched
 
 
 def profile(plot):
@@ -87,13 +89,28 @@ def drill_hits(drill):
             raise ValueError(f"unexpected Excellon command: {line}")
 
 
+def npth_gap(a, b):
+    # Excellon uses 1 µm increments. Avoid treating exactly 0.45 mm as below it.
+    return round(math.dist(a[:2], b[:2]) - (a[2]+b[2])/2, 12)
+
+
 def closest_npth(hits):
     """Measure the nominal web in the rounded drill export, independent of fab rules."""
     if len(hits) < 2:
         return None
-    gap, a, b = min((math.dist(a[:2], b[:2]) - (a[2]+b[2])/2, a, b)
-                    for a, b in combinations(sorted(hits), 2))
+    gap, a, b = min((npth_gap(a, b), a, b) for a, b in combinations(sorted(hits), 2))
     return {"gap_mm": round(gap, 6), "holes_xy_diameter_mm": [a, b]}
+
+
+def close_npth_pairs(hits, refs):
+    """JLCPCB's pad-hole value is a comparison only, not an NPTH acceptance rule."""
+    pairs = []
+    for (a, ref_a), (b, ref_b) in combinations(sorted(zip(hits, refs, strict=True)), 2):
+        gap = npth_gap(a, b)
+        if gap < .45:
+            pairs.append({"refs": [ref_a, ref_b], "gap_mm": round(gap, 6),
+                          "holes_xy_diameter_mm": [a, b]})
+    return pairs
 
 
 def mx_midpoint(holes):
@@ -203,19 +220,26 @@ def verify(path, board, footprints, unplaced, mx, electrodes, openings):
         # Keep mounting and socket holes separate from plated headers and vias.
         drills = {"PTH": [(*xy(t.GetPosition()), pcb.ToMM(t.GetDrillValue()))
                           for t in board.GetTracks() if isinstance(t, pcb.PCB_VIA)], "NPTH": []}
+        npth_refs = {}
         for pad in board.GetPads():
             if pad.HasHole():
                 size = pad.GetDrillSize()
                 if size.x != size.y:
                     raise ValueError("expected a round drill")
                 kind = "NPTH" if pad.GetAttribute() == pcb.PAD_ATTRIB_NPTH else "PTH"
-                drills[kind].append((*xy(pad.GetPosition()), pcb.ToMM(size.x)))
+                hole = (*xy(pad.GetPosition()), pcb.ToMM(size.x))
+                drills[kind].append(hole)
+                if kind == "NPTH":
+                    if hole in npth_refs:
+                        raise ValueError(f"duplicate NPTH: {hole}")
+                    npth_refs[hole] = pad.GetParentFootprint().GetReference()
         for kind, holes in drills.items():
             drill = (out/f"{path.stem}-{kind}.drl").read_text()
             hits = list(drill_hits(drill))
-            match_geometry(kind, holes, hits)
+            matched = match_geometry(kind, holes, hits)
             if kind == "NPTH":
                 closest = closest_npth(hits)
+                close = close_npth_pairs(hits, [npth_refs[h] for h in matched])
 
         bom = rows(out/"bom.csv", "Refs")
         pos = rows(out/"pos.csv", "Ref")
@@ -258,4 +282,4 @@ def verify(path, board, footprints, unplaced, mx, electrodes, openings):
         print(f"{path.name}: transient preview, {len(drills['PTH'])} PTH, {len(drills['NPTH'])} NPTH, "
               f"{len(bom)} BOM, {len(pos)} positions, "
               f"{len(sockets)} underside MX sockets excluded; not for manufacture")
-        return {"closest_npth": closest, "bottom_parts": bottom}
+        return {"closest_npth": closest, "npth_below_045_mm": close, "bottom_parts": bottom}

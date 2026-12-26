@@ -1,6 +1,7 @@
 import unittest
 
-from scripts.pcb_preview import check_contact_mask, closest_npth, drill_hits, match_geometry, mx_midpoint, profile
+from scripts.pcb_preview import (check_contact_mask, close_npth_pairs, closest_npth,
+                                 drill_hits, match_geometry, mx_midpoint, profile)
 
 
 class ExportTests(unittest.TestCase):
@@ -51,6 +52,19 @@ M02*"""
         self.assertEqual(closest_npth(hits), {"gap_mm": .439806, "holes_xy_diameter_mm": [a, b]})
         self.assertEqual(closest_npth([a, a])["gap_mm"], -1.75)
         self.assertIsNone(closest_npth([a]))
+
+    def test_close_npth_pairs_keep_references_after_drill_rounding_and_reordering(self):
+        expected = {(0, 0, 1.75): "SW1", (1.27, 2.54, 3.05): "SW1",
+                    (10.0004, 0, 1): "SW2", (11.449, 0, 1): "SW3", (12.899, 0, 1): "SW4"}
+        hits = [(12.899, 0, 1), (11.449, 0, 1), (1.27, 2.54, 3.05), (10, 0, 1), (0, 0, 1.75)]
+        matched = match_geometry("NPTH", expected, hits)
+        pairs = close_npth_pairs(hits, [expected[h] for h in matched])
+        self.assertEqual([(p["refs"], p["gap_mm"]) for p in pairs],
+                         [(["SW1", "SW1"], .439806), (["SW2", "SW3"], .449)])
+        self.assertEqual(pairs[1]["holes_xy_diameter_mm"], [hits[3], hits[1]])
+        self.assertEqual(close_npth_pairs([(0, 0, 1), (1.45, 0, 1)], ["A", "B"]), [])
+        with self.assertRaises(ValueError):
+            close_npth_pairs(hits, ["SW1"])
 
     def test_socket_midpoint_is_independent_of_origin_and_hole_order(self):
         holes = [(20, 30, 4), (20, 35, 1.75), (18, 26, 3.05), (20, 25, 1.75), (15, 33, 3.05)]
