@@ -43,19 +43,23 @@ Torabo LP M/Lと共通のSOD-123、K3、FPCコネクタを候補とする。下�
 
 ### JLCPCBに渡す前に
 
-1. 正式候補で未配置・回路図差分・未配線をなくし、ERC・DRC、3D干渉を確認する。**コンスルーの仕上がり穴径に注意。** [MAC8 XB-3-2.5候補](https://www.mac8sdk.co.jp/uploads/entry_meta/file_value/1117/mac8_2022r103_jp-xb.pdf)の接触側はφ0.80〜0.90 mm、適合板厚0.8〜1.6 mm。公称φ0.85・板厚1.6 mmでも[JLCPCBの標準公差](https://jlcpcb.com/capabilities/pcb-capabilities)ではφ0.77〜0.98・板厚1.44〜1.76 mmになり得る。圧入穴±0.05 mmは多層ENIGの円孔向けで、現行2層には見込まない。同じ穴での挿抜は50回以下。
+1. 正式候補で未配置・回路図差分・未配線をなくし、ERC・DRC、3D干渉を確認する。**初号の少数評価では、コンスルー穴の全数保証を発注条件から外す。** Torabo Tsuki LP M/Lの左右と同じφ0.85 mm、板厚1.6 mm、13極×2列（ピッチ2.54 mm、列間15.24 mm）を維持する。穴径・板厚と嵌合・導通は[受入時](#初号基板の受入)に確認する。
 
-   抜き差し側の穴内壁は裸銅不可。[MAC8の穴処理条件](https://akizukidenshi.com/goodsaffix/xb.pdf#page=3)は、銅20 µm以上に、ニッケル3 µm以上＋金0.05 µm以上、または6:4共晶はんだ3 µm以上。JLCPCBの穴めっき厚18 µmは平均であり、個々の穴の下限保証ではない。ENIG・鉛フリーHASLという仕上げ名だけで適合とせず、穴内壁・完成径・板厚の保証を確認するまで発注しない。
+   [MAC8 XB-3-2.5候補](https://www.mac8sdk.co.jp/uploads/entry_meta/file_value/1117/mac8_2022r103_jp-xb.pdf)の接触側は完成径φ0.80〜0.90 mm、板厚0.8〜1.6 mm。[JLCPCBの標準公差](https://jlcpcb.com/capabilities/pcb-capabilities)での範囲はφ0.77〜0.98 mm、板厚1.44〜1.76 mm。2層に圧入穴±0.05 mmは見込まない。[穴内壁](https://akizukidenshi.com/goodsaffix/xb.pdf#page=3)は裸銅不可。銅20 µm以上に、ニッケル3 µm以上＋金0.05 µm以上、または6:4共晶はんだ3 µm以上が必要。穴めっきの平均18 µm、ENIGの呼称、嵌合・導通の合格からは内壁の下限を判定できない。完成径・板厚・内壁めっきの適合確認は標準採用前に残す。
 
 2. [基板のみ](https://jlcpcb.com/help/article/how-to-generate-gerber-and-drill-files-in-kicad-9)なら左右別々に両面の銅・マスク・シルクとEdge.Cuts、同じ原点のExcellon（PTH／NPTH別）をZIPにまとめる。外形・窓・穴と電極露出を製造プレビューで照合する。部品は別途調達し、手実装する。
 3. MXソケットの2種類のNPTHの間には公称約0.44 mmしか残らない。JLCPCBの「Pad Hole-to-Hole ≥0.45 mm」が銅のないNPTHの組にも適用されるか、発注前に確認する。[ソケット候補の推奨穴径](https://www.kailhswitch.com/Content/upload/pdf/202215927/CPG151101S11-16.pdf#page=9)を外してまで穴を狭めない。
-4. SMT外注なら両面ペーストを加える。上表の最初の4行（左49点・右44点、すべて裏面）を候補に、外注する部品だけで[BOM](https://jlcpcb.com/help/article/bill-of-materials-for-pcb-assembly)（参照番号・値・パッケージ・メーカー品番）と[CPL](https://jlcpcb.com/help/article/pick-place-file-for-pcb-assembly)（参照番号・中心座標mm・面・回転角）を揃える。部品照合結果と実装プレビューで中心・面・極性・回転を確認し、手実装分は両方から外す。MXはメーカーの吸着位置と角度を照合し、専用の位置データを作成する。ダイオードだけを外注するなら、BOMとCPLに残すのは左D1〜26、右D1〜21。
-
-初号基板の受入では、完成穴径・板厚・MX穴間の加工状態、無通電での端子の嵌合・極性・絶縁、FPCの導通と電極の接触を確認する。USB・BLE・全47入力・消費電流・復帰動作は組立後、別途通電承認を得て評価する。これらの実機結果を初回発注の前提にはしない。
+4. SMT外注なら両面ペーストを加える。上表の最初の4行（左49点・右44点、すべて裏面）を候補に、外注する部品だけで[BOM](https://jlcpcb.com/help/article/bill-of-materials-for-pcb-assembly)（参照番号・値・パッケージ・メーカー品番）と[CPL](https://jlcpcb.com/help/article/pick-place-file-for-pcb-assembly)（参照番号・中心座標mm・面・回転角）を揃える。部品照合結果と実装プレビューで中心・面・極性・回転を確認し、手実装分は両方から外す。MXは同じ型番表記でもKailh（C5156480）とHanElectricity（C41430893）を区別する。部品変更時はソケットの突起2本と穴、端子2本とランドの重なりを全43か所で再確認し、吸着位置と角度を照合する。ダイオードだけを外注するなら、BOMとCPLに残すのは左D1〜26、右D1〜21。
 
 生成時のGerber・穴・BOM・位置CSVは一時照合後に破棄する。回路図BOMは電極SW23〜26を除き、手はんだ用BT1を含む。位置CSVはMXとBT1を除くKiCad原点・角度（mm、Y反転）。どちらも外注へそのまま渡さない。
 
 配線済みの `report.json` では左右別に `sides.<side>.export_review` を参照する。`closest_npth` はExcellonの丸め後の穴中心・径から求めた最小縁間と該当する1組（mm）。加工公差は含まない。`bottom_parts` は裏面ペーストと部品表を照合した実装候補で、上面視の基板座標（mm、下向きが＋Y）で1番パッドの位置・信号とKiCadの角度を示す。MXはソケットの2穴の中点、他はフットプリント原点。吸着位置と実装機の角度は未確定のため、CPLには使わない。
+
+### 初号基板の受入
+
+- 電池・USBを外し、左右のU1の完成穴径・板厚、穴の詰まりや損傷を確認する。コンスルー2列の向きと接触側を確認して挿し、浮き・がた・異常な抵抗があれば無理に押し込まない。同じ穴の挿抜は50回以下。
+- 左右それぞれでBMP側と基板側の対応する26極の導通を測る。規格外の寸法、接触不良や回路図にない短絡があれば通電せず切り分ける。未測定の項目は合格にしない。
+- MX穴間の加工状態、電池端子の嵌合・極性・絶縁、FPCの導通と電極の接触を確認する。USB・BLE・全47入力・消費電流・復帰動作は組立後、別途通電承認を得て評価する。
 
 ## 十字キー電極の机上検証（#110・#53）
 
@@ -72,7 +76,7 @@ Torabo LP M/Lと共通のSOD-123、K3、FPCコネクタを候補とする。下�
 KiCadが読み取った全端子の接続を照合し、回路図のERCでエラーがあれば生成を停止する。マトリクスの行・列と右センサーのGPIOは `design/electronics.yaml` の候補を使用。図中の `PWR_FLAG` は受動ピンの電池正極とスイッチ経由のGNDが給電元であることをERCに示すだけで、USB給電制御やセンサー電圧の保証ではない。
 
 - BMP Boost：公式の[シンボル](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/BMP-Boost.kicad_sym)と[Pro Micro互換フットプリント](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/BMP-Boost-pm-compatible.kicad_mod)をMITで改変（LICENSE-BMP-MIT同梱）。部品面からUSB端を上に見た番号と2.54 mmピッチを維持する。Torabo LPの実装用フットプリントとはBAT/BOOTの採番を混用しない。裏面実装時はKiCadで面を反転し、パッド番号を手で反転しない。USBとアンテナまわりは現物・筐体と別途確認する。
-- BMP端子：公式互換品のランド幅1.55 mmでは後端の銅箔離隔が0.495 mmで、基準0.50 mmを下回る。LP M/Lのランド幅1.20 mmを参考に、C4は穴径0.85 mmと端子位置を維持し、ランド幅を暫定1.45 mmとする（公称環状幅0.30 mm、端面離隔0.545 mm）。着脱時の保持・穴仕上がり・めっき公差は要確認。
+- BMP端子：公式互換品のランド幅1.55 mmでは後端の銅箔離隔が0.495 mmで、基準0.50 mmを下回る。LP M/Lのランド幅1.20 mmを参考に、C4は穴径0.85 mmと端子位置を維持し、ランド幅を暫定1.45 mmとする（公称環状幅0.30 mm、端面離隔0.545 mm）。
 - [BMPの端子表](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/blob/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost/README.md#L28-L45)ではGPIOだが、[nRF52840](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/pin.html)では左右COL3・COL5（P0.10・P0.09）はNFC、右SCLK（P0.18）はRESETと兼用。実装するBMPの出荷設定・ブートローダでGPIOとして使えることを確認する。試験用FWでこれらの永続設定を決め打ちしない。
 - 電源：単3正極はBAT+、負極（BAT_NEG）はGNDから絶縁する。[Torabo LP M](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/pcb/M-size/torabo-tsuki-lp-M.kicad_pcb)・[L](https://github.com/sekigon-gonnoc/torabo-tsuki-lp/blob/af81e5480c8ae3580323c040b7426ec08cee6fb5/pcb/L-size/torabo-tsuki-lp-L.kicad_pcb)と同じGND共通の2位置SPDTで、ONは電池負極を接地してBOOTを開放、OFFは電池負極を切り離してBOOTを接地する。USBはBMP上のポートのみ。
 - スイッチ：左右で外側端子の接続を入れ替える。[K3-1280S-F1図面](https://img.iceasy.com/product/product/files/202108/123CC646CF72A23B462032535BCF4159.pdf)に基づく独自フットプリントはレバーを上にした部品面視で左から1/2/3。現物の向き・定格は未確定。
