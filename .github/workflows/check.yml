@@ -122,6 +122,12 @@ jobs:
             sh scripts/kicad-probe.sh --dpad-trial
           fi
       - uses: actions/upload-artifact@v4
+        if: inputs.shape == ''
+        with:
+          name: dpad-pcb-trial-not-for-manufacture
+          path: generated/dpad-pcb-trial/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
         with:
           name: pcb-draft-not-for-manufacture
           path: generated/pcb-draft/

@@ -1,5 +1,6 @@
 """Check transient KiCad exports of a routed draft. Never retain an order package."""
 import csv
+from itertools import combinations
 import math
 from pathlib import Path
 import re
@@ -24,15 +25,17 @@ def match_geometry(label, expected, actual):
     # Excellon rounds to 1 µm. KiCad also rounds arc coordinates at plot time.
     # Consume each occurrence so a duplicated feature cannot mask a missing one.
     remaining = list(expected)
+    matched = []
     for feature in actual:
         for i, ref in enumerate(remaining):
             if len(ref) == len(feature) and all(abs(a-b) <= .0005001 for a, b in zip(ref, feature)):
-                remaining.pop(i)
+                matched.append(remaining.pop(i))
                 break
         else:
             raise ValueError(f"{label}: unexpected geometry (mm): {feature}")
     if remaining:
         raise ValueError(f"{label}: missing geometry (mm): {remaining[0]}")
+    return matched
 
 
 def profile(plot):
@@ -86,7 +89,64 @@ def drill_hits(drill):
             raise ValueError(f"unexpected Excellon command: {line}")
 
 
-def verify(path, board, footprints, unplaced, mx, electrodes):
+def npth_gap(a, b):
+    # Excellon uses 1 µm increments. Avoid treating exactly 0.45 mm as below it.
+    return round(math.dist(a[:2], b[:2]) - (a[2]+b[2])/2, 12)
+
+
+def closest_npth(hits):
+    """Measure the nominal web in the rounded drill export, independent of fab rules."""
+    if len(hits) < 2:
+        return None
+    gap, a, b = min((npth_gap(a, b), a, b) for a, b in combinations(sorted(hits), 2))
+    return {"gap_mm": round(gap, 6), "holes_xy_diameter_mm": [a, b]}
+
+
+def close_npth_pairs(hits, refs):
+    """JLCPCB's pad-hole value is a comparison only, not an NPTH acceptance rule."""
+    pairs = []
+    for (a, ref_a), (b, ref_b) in combinations(sorted(zip(hits, refs, strict=True)), 2):
+        gap = npth_gap(a, b)
+        if gap < .45:
+            pairs.append({"refs": [ref_a, ref_b], "gap_mm": round(gap, 6),
+                          "holes_xy_diameter_mm": [a, b]})
+    return pairs
+
+
+def mx_midpoint(holes):
+    """Two locator holes, two socket holes and the larger switch centre hole."""
+    holes = sorted(holes, key=lambda h: h[2])
+    if len(holes) != 5 or not (holes[0][2] == holes[1][2] < holes[2][2] == holes[3][2] < holes[4][2]):
+        raise ValueError("cannot identify the MX socket hole pair")
+    a, b = holes[2:4]
+    return ((a[0]+b[0])/2, (a[1]+b[1])/2)
+
+
+def check_contact_mask(plot, expected):
+    """Check the circle and its reference in KiCad's metric 4.6 Gerber format (nm)."""
+    if "%FSLAX46Y46*%" not in plot or "%MOMM*%" not in plot or "%LPC*%" in plot:
+        raise ValueError("unexpected mask format or clear polarity")
+    circles = {tool: round(float(d)*1e6)
+               for tool, d in re.findall(r"%ADD(\d+)C,(\d+(?:\.\d+)?)\*%", plot)}
+    ref = diameter = None
+    actual = {}
+    for line in plot.splitlines():
+        if m := re.fullmatch(r"D(\d+)\*", line):
+            diameter = circles.get(m[1])
+        elif m := re.fullmatch(r"%TO\.C,([^*]+)\*%", line):
+            ref = m[1]
+        elif line == "%TD*%":
+            ref = None
+        elif ref in expected:
+            flash = re.fullmatch(r"X(-?\d+)Y(-?\d+)D03\*", line)
+            if not flash or not diameter or ref in actual:
+                raise ValueError(f"{ref}: expected a single circular mask flash")
+            actual[ref] = (int(flash[1]), -int(flash[2]), diameter)
+    if actual != expected:
+        raise ValueError("front mask differs from trial contact openings")
+
+
+def verify(path, board, footprints, unplaced, mx, electrodes, openings):
     import pcbnew as pcb
 
     def xy(p):
@@ -145,6 +205,8 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
                 lands = set(re.findall(r"%TO\.P,([^,]+),([^,*]+)", plot))
                 if lands != copper[layer]:
                     raise ValueError(f"{layer}: Gerber lands differ from board")
+            if layer == "F.Mask" and openings:
+                check_contact_mask(plot, openings)
             if layer.endswith(".Paste") or layer in masks:
                 refs = set(re.findall(r"%TO\.C,([^*]+)\*%", plot))
                 if layer in masks:
@@ -158,22 +220,32 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
         # Keep mounting and socket holes separate from plated headers and vias.
         drills = {"PTH": [(*xy(t.GetPosition()), pcb.ToMM(t.GetDrillValue()))
                           for t in board.GetTracks() if isinstance(t, pcb.PCB_VIA)], "NPTH": []}
+        npth_refs = {}
         for pad in board.GetPads():
             if pad.HasHole():
                 size = pad.GetDrillSize()
                 if size.x != size.y:
                     raise ValueError("expected a round drill")
                 kind = "NPTH" if pad.GetAttribute() == pcb.PAD_ATTRIB_NPTH else "PTH"
-                drills[kind].append((*xy(pad.GetPosition()), pcb.ToMM(size.x)))
+                hole = (*xy(pad.GetPosition()), pcb.ToMM(size.x))
+                drills[kind].append(hole)
+                if kind == "NPTH":
+                    if hole in npth_refs:
+                        raise ValueError(f"duplicate NPTH: {hole}")
+                    npth_refs[hole] = pad.GetParentFootprint().GetReference()
         for kind, holes in drills.items():
             drill = (out/f"{path.stem}-{kind}.drl").read_text()
-            match_geometry(kind, holes, drill_hits(drill))
+            hits = list(drill_hits(drill))
+            matched = match_geometry(kind, holes, hits)
+            if kind == "NPTH":
+                closest = closest_npth(hits)
+                close = close_npth_pairs(hits, [npth_refs[h] for h in matched])
 
         bom = rows(out/"bom.csv", "Refs")
         pos = rows(out/"pos.csv", "Ref")
-        if paste["top"] & paste["bottom"]:
-            raise ValueError("a single component has paste on both sides")
-        if set(bom) != set(footprints).union(unplaced) - electrodes or set(pos) != (paste["top"] | paste["bottom"])-sockets:
+        if paste["top"] or paste["bottom"] != footprints.keys() - electrodes - {"BT1", "U1"}:
+            raise ValueError("expected all SMT parts and only those parts on the bottom stencil")
+        if set(bom) != set(footprints).union(unplaced) - electrodes or set(pos) != paste["bottom"]-sockets:
             raise ValueError("unexpected schematic BOM or solder placement references")
         for ref in footprints.keys() - electrodes:
             fp = footprints[ref]
@@ -191,6 +263,23 @@ def verify(path, board, footprints, unplaced, mx, electrodes):
                     or abs(float(p["PosY"])+pcb.ToMM(origin.y)) > 1e-6
                     or abs(math.remainder(float(p["Rot"])-fp.GetOrientationDegrees(), 360)) > 1e-6):
                 raise ValueError(f"{ref}: placement differs from KiCad origin, rotation or paste side")
+        # Review in KiCad board coordinates. No machine rotation or pickup point is inferred.
+        bottom = {}
+        for ref in sorted(paste["bottom"]):
+            fp = footprints[ref]
+            pads = list(fp.Pads())
+            pin1, = (p for p in pads if p.GetNumber() == "1")
+            part = {"footprint": fp.GetFPIDAsString(), "pad1_xy_mm": xy(pin1.GetPosition()),
+                    "pad1_net": pin1.GetNetname(), "kicad_angle_deg": fp.GetOrientationDegrees()}
+            if ref in sockets:
+                part["socket_hole_midpoint_mm"] = mx_midpoint(
+                    [(*xy(p.GetPosition()), pcb.ToMM(p.GetDrillSize().x)) for p in pads
+                     if p.GetAttribute() == pcb.PAD_ATTRIB_NPTH])
+            else:
+                part["origin_xy_mm"] = xy(fp.GetPosition())
+            bottom[ref] = part
+        print(f"{path.name}: {len(bottom)} bottom parts, closest NPTH pair: {closest}")
         print(f"{path.name}: transient preview, {len(drills['PTH'])} PTH, {len(drills['NPTH'])} NPTH, "
               f"{len(bom)} BOM, {len(pos)} positions, "
               f"{len(sockets)} underside MX sockets excluded; not for manufacture")
+        return {"closest_npth": closest, "npth_below_045_mm": close, "bottom_parts": bottom}

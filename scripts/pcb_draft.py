@@ -222,7 +222,7 @@ def point(x, y):
     return pcb.VECTOR2I(pcb.FromMM(x), pcb.FromMM(y))
 
 
-def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, trial):
+def placement(side, data, xml, edges, thickness, path, routed, *, assembly, dpad, trial):
     board = pcb.BOARD()
     board.GetDesignSettings().SetBoardThickness(pcb.FromMM(thickness))
     if trial:
@@ -304,6 +304,7 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
             x-5.5*math.cos(a)-3.3*math.sin(a), y-5.5*math.sin(a)+3.3*math.cos(a), angle+180, back=True)
         count += 1
     # Use the CAD pair in polarity order, including mirror and any rotation.
+    bt1 = assembly["bt1"]
     (px, py), (nx, ny) = bt1["pads_xy_mm"]
     add("C4", "AA_Wire", "BT1", "1 x AA", (px+nx)/2, (py+ny)/2,
         math.degrees(math.atan2(py-ny, px-nx)))
@@ -312,8 +313,8 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
     add("C4", "SW_K3-1280S-F1", pcb_power.SWITCH[side][0], "K3-1280S-F1",
         *data["power_switch_xy_mm"], 0, back=True)
     if sensor_xy is not None:
-        # C4 top-side mount and +Y entry toward the sensor cutout, at the CAD datum.
-        add("C4", FPC, "J201", FPC, *sensor_xy, 0)
+        # Underside mount and +Y entry toward the sensor cutout, at the CAD datum.
+        add("C4", FPC, "J201", FPC, *sensor_xy, 0, back=True)
     if routed:
         pcb_routes.route(board, side, edges)
     if trial:
@@ -362,14 +363,14 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
     if sensor_xy is not None:
         fp = footprints["J201"]
         pads = sorted((p for p in fp.Pads() if p.GetNumber() != "MP"), key=lambda p: p.GetPosition().x)
-        if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() != 0
-                or fp.GetLayer() != pcb.F_Cu
-                or any(not p.IsOnLayer(pcb.F_Cu) or p.IsOnLayer(pcb.B_Cu) for p in fp.Pads())
-                or [p.GetNumber() for p in pads] != ["1", "2", "3", "4", "5", "6"]
+        if (fp.GetPosition() != point(*sensor_xy) or fp.GetOrientationDegrees() % 360 != 180
+                or fp.GetLayer() != pcb.B_Cu
+                or any(not p.IsOnLayer(pcb.B_Cu) or p.IsOnLayer(pcb.F_Cu) for p in fp.Pads())
+                or [p.GetNumber() for p in pads] != ["6", "5", "4", "3", "2", "1"]
                 or any(p.GetPosition().y >= fp.GetPosition().y for p in pads)):
             raise ValueError("J201: placement or pin order no longer matches the CAD datum")
     drc_path = path.with_suffix(".drc.json")
-    check = None
+    check = review = None
     if routed:
         subprocess.run(["kicad-cli", "pcb", "drc", "--all-track-errors", "--severity-all",
                         "--schematic-parity", "--format", "json", "-o", str(drc_path), str(path)], check=True)
@@ -379,14 +380,15 @@ def placement(side, data, xml, edges, thickness, path, routed, *, bt1, dpad, tri
         if (drc["violations"] or drc["unconnected_items"] or len(parity) != len(unplaced)
                 or any(v["type"] != "missing_footprint" for v in parity)):
             raise ValueError(f"{side}: PCB verification failed; see {drc_path}")
-        if trial:
-            pcb_routes.verify_contacts(reloaded, data["inputs"], dpad)
-        pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes))
+        pcb_routes.verify_supports(reloaded, assembly["pcb_supports_xy_mm"])
+        openings = pcb_routes.verify_contacts(reloaded, data["inputs"], dpad) if trial else {}
+        # Standard left still omits the four electrodes from the BOM, but has no openings.
+        review = pcb_preview.verify(path, reloaded, footprints, unplaced, MX, set(electrodes), openings)
         check = {"violations": len(drc["violations"]), "unconnected": len(drc["unconnected_items"])}
     else:
         drc_path.unlink(missing_ok=True)  # Never display a previous routed board's result.
     return count, unplaced, {**pcb_view.board_view(reloaded), "drc": check,
-                            "unplaced": unplaced}, pcb_bmp.antenna_copper(reloaded, routed)
+                            "unplaced": unplaced}, pcb_bmp.antenna_copper(reloaded, routed), review
 
 
 def main():
@@ -462,15 +464,17 @@ def main():
         subprocess.run(["kicad-cli", "sch", "erc", "--severity-all", "--exit-code-violations",
                         "-o", str(path.with_suffix(".rpt")), str(path)], check=True)
         pcb_path = path.with_suffix(".kicad_pcb")
-        count, absent, boards[side], antenna = placement(
+        count, absent, boards[side], antenna, review = placement(
             side, data, xml, geometry[side]["pcb_edges_xy_mm"], plan["pcb_thickness_mm"],
-            pcb_path, routed, bt1=geometry[side]["placement"]["bt1"], dpad=dpad, trial=trial)
+            pcb_path, routed, assembly=geometry[side]["placement"], dpad=dpad, trial=trial)
         path.with_suffix(".kicad_prl").unlink(missing_ok=True)
         report["sides"][side] = {"schematic_inputs": len(data["inputs"]), "schematic_pins": len(expected),
                                  "mx_placements": count, "unplaced_inputs": sum(ref.startswith("SW") for ref in absent),
                                  "unplaced_symbols": absent,
                                  "provisional_antenna_copper": antenna,
                                  "board_sha256": sha256(pcb_path.read_bytes()).hexdigest()}
+        if review is not None:
+            report["sides"][side]["export_review"] = review
         if side == "right":
             report["sides"][side]["fpc_connector_xy_mm"] = data["fpc_connector_xy_mm"]
         else:

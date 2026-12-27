@@ -1,6 +1,6 @@
 {
-  "placement_sha256": "29b7d31c96359ac37a2abde046323477db3be9bfa65a202187bd04313865e45a",
-  "footprint_sha256": "08c97e2cf5dc73595d42dcd28387c2d3413de637c5abdba1ebd6d049b53eab23",
+  "placement_sha256": "1970cf8f4d41230c997d2dc534af8871c5de8d9ab1dfe46786c7d54aee234205",
+  "footprint_sha256": "8368a4b02a073979ea5fd992f54dc266d940a3e3d2998efe004b8eeec069b9ac",
   "routes": {
     "COL0": [
       ["F.Cu",[48.0,76.75],[48.0,77.375],[46.875,78.5],[42.5,78.5]],
