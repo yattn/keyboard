@@ -96,7 +96,11 @@ check(document.querySelectorAll("#drawing [data-case-side]").length === 2, "roun
 const before = JSON.stringify(snapshot());
 const nominal=ShapeModel.previewModel({...boot,cad_outlines:null},data,dimensions,electronics);
 const area=poly=>Math.abs(poly.reduce((s,p,i)=>{const q=poly[(i+1)%poly.length];return s+p[0]*q[1]-p[1]*q[0]},0)/2);
-check(nominal.halves.every(h=>Math.abs(area(h.outline)-area(boot.cad_outlines[h.side]))<.001),"preview and CAD outer area");
+const actual=ShapeModel.previewModel(boot,data,dimensions,electronics);
+const [floorArea,upperArea]=__AREAS__;
+check(nominal.halves.every(h=>Math.abs(area(h.outline)-floorArea)<.001),"dynamic base and CAD floor area");
+check(actual.halves.every(h=>Math.abs(area(h.bottomOutline)-floorArea)<.001&&
+      Math.abs(area(h.outline)-upperArea)<.001),"separate CAD floor and upper areas");
 const registered=JSON.parse(before), e=registered.electronics;
 const broken=structuredClone(registered);broken.electronics.controller.header_gap=8;
 importShape(broken);
@@ -428,7 +432,8 @@ studio.select("3d");
 check($("status").textContent.includes("L_T0") && $("studio-warning").textContent.includes("部品の重なり"),
       "D-pad sweep conflicts with the thumb in both editors");
 }
-""".replace("__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace(
+""".replace("__AREAS__", json.dumps([report["right"]["bottom_area_mm2"], report["right"]["outer_area_mm2"]])).replace(
+    "__DISK__",str(report["dpad"]["cap_diameter_mm"])).replace(
     "__AA__",json.dumps(aa)).replace("__SHAFT__", f"{shaft:g}")
 }
 

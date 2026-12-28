@@ -12,7 +12,8 @@ from build123d import Axis, Box, Compound, Cylinder, Edge, Face, GeomType, Pos, 
 from scripts.enclosure import cup_and_sensor, cup_mount_reliefs, cylinder, mount_cup, shell_blank
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
-from scripts.cad_output import design_hashes, fresh_output
+from scripts.cad_output import design_hashes, fresh_output, pcb_geometry
+from scripts.c4_upper import extend_upper, preview_outline
 from scripts.c4_press_fit import board_relief, fasten
 from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa, wired_pair
@@ -399,10 +400,17 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     aa[1]["terminal_headroom_upper_mm"] = headroom
     plan = case_plan(parts, axis, d, e, case, manual_outlines(data))
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
-    report["exact_plan_wall_offset_mm"] = wall
+    report["base_wall_offset_mm"] = wall
     report["outline_chord_error_bound_mm"] = (wall+plan["inner_radius_mm"])*(1-cos(pi/20))
-    report["outer_corner_radius_mm"] = wall+plan["inner_radius_mm"]
-    report["usb_corner_radius_mm"] = wall if plan["usb_corner"] else report["outer_corner_radius_mm"]
+    # Keep the automatic base and user-edited outlines independent of the B6 upper.
+    standard = not manual_outlines(data) and pcb_geometry(data) == pcb_geometry(default_shape(design))
+    if standard:
+        spec = trial["upper_shell"]
+        report["outer_corner_radius_mm"] = report["usb_corner_radius_mm"] = spec["corner_radius_mm"]
+        report["front_center_radius_mm"] = spec["front_center_radius_mm"]
+    else:
+        report["outer_corner_radius_mm"] = wall+plan["inner_radius_mm"]
+        report["usb_corner_radius_mm"] = wall if plan["usb_corner"] else report["outer_corner_radius_mm"]
     for side in ("left", "right"):
         def polygon(name):
             p = plan[name] if side == "right" else mirror(plan[name], axis)
@@ -418,7 +426,9 @@ def models(design=ROOT/"design", include_references=False, shape=None):
             corner_xy = (axis-corner_xy[0], corner_xy[1])
         inner_face, outer_face, deck = shell_blank(core, plan["inner_radius_mm"], wall, deck_z, s.thickness,
                                                    trial["outer_top_edge_radius_mm"], s.web, corner_xy)
+        uncut_deck = deck
         perimeter = [[x, -y] for x, y in outer]
+        area = plan["outer"].area
         floor_shape = extrude(outer_face, amount=floor, dir=(0,0,1))
         outside = extrude(outer_face, amount=deck_z, dir=(0,0,1))
         uncut_deck_volume = deck.volume
@@ -520,6 +530,12 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         else:
             upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
+        if standard:
+            upper, outer_face = extend_upper(upper, outer_face, uncut_deck, side, trial, floor, pcb_bottom, references)
+            outline = preview_outline(outer_face)
+            perimeter = list(outline.exterior.coords)[:-1]
+            area = outline.area
+            empty(upper, references["usb-access"], "upper shell obstructs USB access")
         if side == "right":
             shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,
                 cup, deck_z, pcb_top, trial, s, cover, sensor_service, ball_pose*stop)
@@ -633,7 +649,8 @@ def models(design=ROOT/"design", include_references=False, shape=None):
         result[f"c4-{side}-bottom"] = bottom
         bb = upper.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, bb.max.Z],
-                        "outer_xy_mm": perimeter, "outer_area_mm2": plan["outer"].area,
+                        "outer_xy_mm": perimeter, "outer_area_mm2": area,
+                        "bottom_area_mm2": plan["outer"].area,
                         "exact_cad_outer_area_mm2": outer_face.area,
                         "placement": placement, "pcb_edges_xy_mm": edges}
     return result, report

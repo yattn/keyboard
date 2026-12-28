@@ -294,7 +294,7 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(dims.key<7)warnings.push("キーキャップ包絡がプレートに干渉");
   }
   const dpad=candidate.parts.find(p=>p.kind==="dpad");
-  let outlines=exact,innerOutlines,pcbOutlines,caseProfile;
+  let outlines=exact,bottomOutlines,innerOutlines,pcbOutlines,caseProfile;
   if(c4&&e&&electronics){
     const axis=boot.mirror_axis;
     const switches=candidate.parts.filter(designer.keys).map(k=>
@@ -377,19 +377,22 @@ function previewModel(boot,candidate,dims,electronics,manual=boot.default_outlin
     if(!inner||!pcb)warnings.push("内周・PCBの収容領域を計算できません");
     if(inner)innerOutlines={right:inner,left:inner.slice().reverse().map(([x,y])=>[axis-x,y])};
     if(pcb)pcbOutlines={right:pcb,left:pcb.slice().reverse().map(([x,y])=>[axis-x,y])};
-    if(!exact)outlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
+    // The registered upper extends past the fitted floor. Edits still use the common base.
+    bottomOutlines={right,left:right.slice().reverse().map(([x,y])=>[axis-x,y])};
+    if(!exact)outlines=bottomOutlines;
   }
   const model=layout(candidate.parts,dims,boot.mirror_axis,outlines);
   model.caseProfile=caseProfile;
   model.caseSizeKnown=Boolean(exact||caseProfile||manual.case);
   for(const h of model.halves){
+    h.bottomOutline=bottomOutlines?.[h.side]??h.outline;
     h.innerOutline=innerOutlines?.[h.side];h.pcbOutline=pcbOutlines?.[h.side];
     if(e&&electronics){
       // Match the through opening in ref-hatch, not the larger external lid recess.
       const p=electronics.battery,[width,height]=e.battery_opening_mm;
       const pose=h.side==="right"?p:{...p,x:boot.mirror_axis-p.x,angle:-p.angle};
       const corners=designer.corners({...pose,width,height});
-      if(corners.every(p=>inside(p,h.outline)))h.batteryHatch=corners;
+      if(corners.every(p=>inside(p,h.bottomOutline)))h.batteryHatch=corners;
     }
   }
   model.dpad=boot.dpad;
