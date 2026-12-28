@@ -104,7 +104,7 @@ const ShapeView = (() => {
     const plateBase = d.height - model.plateThickness;
     const floor=model.electronicsFloor;
     if(show("bottom")){
-      group.add(extrude(half.outline,floor,0,mat.floor,half.batteryHatch));
+      group.add(extrude(half.bottomOutline,floor,0,mat.floor,half.batteryHatch));
     }
 
     const ball = half.members.find(part => part.kind === "ball");
@@ -128,7 +128,7 @@ const ShapeView = (() => {
           group.add(plane);
         };
         const span = points => sectionSpan(points, ball.y);
-        const [baseL, baseR] = span(half.outline);
+        const [baseL, baseR] = span(half.bottomOutline);
         if(show("bottom"))strip(baseL, baseR, 0, floor);
         const [wallL, wallR] = span(half.outline);
         const [innerL, innerR] = span(half.innerOutline||border(model.caseWall));

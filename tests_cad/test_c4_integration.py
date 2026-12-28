@@ -65,8 +65,20 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(report[side]["size_mm"][2], h, delta=1e-6)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
             x0, y0, x1, y1 = plan["outer"].bounds
-            self.assertAlmostEqual(report[side]["size_mm"][0], x1-x0, places=3)
-            self.assertAlmostEqual(report[side]["size_mm"][1], y1-y0, places=3)
+            bottom = shapes[f"c4-{side}-bottom"].bounding_box()
+            self.assertAlmostEqual(bottom.size.X, x1-x0, places=3)
+            self.assertAlmostEqual(bottom.size.Y, y1-y0, places=3)
+            upper = shapes[f"c4-{side}-upper"]
+            self.assertAlmostEqual(upper.bounding_box().size.Z, 17.2, places=5)
+            self.assertAlmostEqual(report[side]["size_mm"][0], 157.3858, places=4)
+            self.assertAlmostEqual(report[side]["size_mm"][1], 125.52026, places=4)
+            # The top rim offsets each of the five tangent arcs by 1.2 mm.
+            rim = upper.faces().sort_by(Axis.Z)[-1].outer_wire()
+            self.assertEqual(len(rim.edges().filter_by(GeomType.LINE)), 5)
+            radii = sorted(round(e.radius, 5) for e in rim.edges().filter_by(GeomType.CIRCLE))
+            self.assertEqual(radii, [14.8]*4 + [40.8])
+            self.assertEqual(report["outer_corner_radius_mm"], 16)
+            self.assertEqual(report["front_center_radius_mm"], 42)
             self.assertTrue(report[side]["placement"]["nominal_clearance_pass"])
             switch = shapes[f"c4-{side}-ref-power-switch"]
             self.assertAlmostEqual(volume_intersection(switch, shapes[f"c4-{side}-bottom"]), 0)
@@ -79,6 +91,9 @@ class C4IntegrationTests(unittest.TestCase):
                 depth = rear+shell_part.bounding_box().max.Y
                 opening = box_at(x, rear-depth/2, width, depth, floor_z, pcb_bottom-.1)
                 self.assertAlmostEqual(volume_intersection(opening, shell_part), 0)
+            # The original 7 mm switch throat opens up to 24.2 mm at the rear.
+            mouth = box_at(x, -upper.bounding_box().max.Y+.05, 23.8, .1, floor_z, pcb_bottom)
+            self.assertAlmostEqual(volume_intersection(mouth, upper), 0)
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             trial = report["mechanical_trial"]
@@ -167,7 +182,9 @@ class C4IntegrationTests(unittest.TestCase):
             # A seated lid covers the opening and cannot simply fall straight out.
             self.assertAlmostEqual(volume_intersection(lid,access), access.volume, places=4)
             self.assertGreater(volume_intersection(Pos(0,0,-.6)*lid,shell), .01)
-            self.assertAlmostEqual(report[side]["outer_area_mm2"], plan["outer"].area, places=3)
+            self.assertAlmostEqual(report[side]["bottom_area_mm2"], plan["outer"].area, places=3)
+            self.assertGreater(report[side]["outer_area_mm2"], plan["outer"].area)
+            self.assertAlmostEqual(report[side]["outer_area_mm2"], report[side]["exact_cad_outer_area_mm2"], delta=.15)
             self.assertGreaterEqual(report["minimum_wall_mm"], dims["wall"]*cos(pi/20)-1e-4)
             x, y = zip(*report[side]["outer_xy_mm"])
             # Check both mirrored ports along the actual insertion axis.
@@ -178,8 +195,8 @@ class C4IntegrationTests(unittest.TestCase):
                 LineString([(cx, c["y"]), (cx+35*sin(yaw), c["y"]-35*cos(yaw))])).length
             self.assertGreater(recess, 0)
             self.assertLess(recess, e["usb_access_mm"][1])
-            self.assertAlmostEqual(recess-e["usb_receptacle_overhang_mm"], 2.92)
-            self.assertEqual(report["usb_corner_radius_mm"], dims["wall"])
+            self.assertAlmostEqual(recess-e["usb_receptacle_overhang_mm"], 7.22, delta=.01)
+            self.assertEqual(report["usb_corner_radius_mm"], 16)
             self.assertAlmostEqual(max(x)-min(x), report[side]["size_mm"][0], delta=1e-6)
             self.assertAlmostEqual(max(y)-min(y), report[side]["size_mm"][1], delta=1e-6)
             # Long straight runs, not the tessellation of rounded corners.
@@ -207,6 +224,11 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(usb.bounding_box().size.Y, 13)
             self.assertAlmostEqual(usb.bounding_box().size.Z, 8)
             self.assertAlmostEqual(place["usb_opening_volume_mm3"], 13*8*dims["wall"])
+            # Two millimetres outside the original wall, the opening is 15 x 10 mm.
+            sign = -1 if side == "right" else 1
+            wall_x = bottom.min.X if side == "right" else bottom.max.X
+            flare = Pos(wall_x+sign*2.05, usb.center().Y, usb.center().Z)*Box(.1, 15, 10)
+            self.assertAlmostEqual(volume_intersection(flare, upper), 0)
             # The board edge is flush with the mouth. Keep the PCB collision check
             # sensitive even to a small shift of the plug body into the case.
             inward = .2 if side == "right" else -.2
@@ -463,6 +485,7 @@ class C4IntegrationTests(unittest.TestCase):
         switches = shapes["c4-left-ref-switches"].solids()
         centers = [(s.center().X, -s.center().Y) for s in switches]
         self.assertTrue(any(abs(x-key["x"]) < 1e-6 and abs(y-key["y"]) < 1e-6 for x, y in centers))
+        self.assertNotIn("front_center_radius_mm", taller)
         self.assertAlmostEqual(taller["case_height_mm"], data["dimensions"]["height"])
         self.assertAlmostEqual(volume_intersection(shapes["c4-right-cup"],
                                                   shapes["c4-right-bottom"]), 0)
