@@ -17,12 +17,17 @@ guide_clearance_mm: 0.3
 plate_thickness_mm: 1.6
 post_width_mm: 4.8
 face_socket_depth_mm: 2.4
+face_pin_width_mm: 3.1  # 操作面の2本のみ。円盤の角穴と押圧板の中央軸は peg_width_mm
 face_pin_length_mm: 2.0
 face_pin_offset_mm: 8.0
-face_thickness_mm: 1.2
-face_arm_width_mm: 10.0
-face_corner_radius_mm: 2.0
-face_edge_margin_mm: 0.4
+face_thickness_mm: 2.4
+face_arm_width_mm: 11.2
+face_corner_radius_mm: 7.6  # 隣り合う腕の間を広い円弧でつなぐ
+face_tip_radius_mm: 3.0
+face_edge_margin_mm: 1.6
+face_bevel_mm: 0.8
+cap_bevel_mm: 1.0
+edge_blend_mm: 0.6  # 45度の斜面の両端。上面を下にして造形
 peg_width_mm: 3.2
 trial_tilt_deg: 7
 trial_offset_mm: 0.15

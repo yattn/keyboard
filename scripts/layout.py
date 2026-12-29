@@ -53,17 +53,33 @@ def dpad_projection(d):
     return d["cap_top_mm"] - d["trial_deck_mm"] + d["face_thickness_mm"]
 
 
-def dpad_face_outline(d):
-    """Shared rounded cross outline; the disk remains circular."""
+def dpad_face_segments(d, steps):
+    """Tangent arcs and straights shared by exact CAD and the editor."""
     r = d["cap_diameter_mm"]/2 - d["face_edge_margin_mm"]
     a, c = d["face_arm_width_mm"]/2, d["face_corner_radius_mm"]
-    if not (0 < a < r and 0 < c and (a+c)**2+a*a < r*r):
+    t = d["face_tip_radius_mm"]
+    if not (0 < t < a < r and 0 < c and (a+c)**2+(a-t)**2 < (r-t)**2):
         raise ValueError("invalid D-pad face outline")
-    angle = asin(a/r)
-    quarter = [(r*cos(-angle+2*angle*i/8), r*sin(-angle+2*angle*i/8)) for i in range(9)]
-    quarter += [(a+c+c*cos(-pi/2-pi*i/16), a+c+c*sin(-pi/2-pi*i/16)) for i in range(9)]
-    return [(x*cos(k*pi/2)-y*sin(k*pi/2), x*sin(k*pi/2)+y*cos(k*pi/2))
-            for k in range(4) for x, y in quarter]
+    angle = asin((a-t)/(r-t))
+    x = (r-t)*cos(angle)
+
+    def arc(cx, cy, radius, start, end):
+        angles = (start+(end-start)*i/steps for i in range(steps+1))
+        return [(cx+radius*cos(b), cy+radius*sin(b)) for b in angles]
+
+    quarter = [arc(x, t-a, t, -pi/2, -angle),
+               arc(0, 0, r, -angle, angle),
+               arc(x, a-t, t, angle, pi/2),
+               [(x, a), (a+c, a)],
+               arc(a+c, a+c, c, -pi/2, -pi),
+               [(a, a+c), (a, x)]]
+    for _ in range(4):
+        yield from quarter
+        quarter = [[(-v, u) for u, v in segment] for segment in quarter]
+
+
+def dpad_face_outline(d):
+    return [p for segment in dpad_face_segments(d, 8) for p in segment[:-1]]
 
 
 @dataclass(frozen=True)
