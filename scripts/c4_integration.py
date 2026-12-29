@@ -315,7 +315,7 @@ def vertical_exit(part, distance):
         yield extrude(roof,amount=height+distance,dir=(0,0,-1))
 
 
-def models(design=ROOT/"design", include_references=False, shape=None):
+def models(design=ROOT/"design", include_references=False, shape=None, *, bare_contacts=False):
     data = shape if shape is not None else default_shape(design)
     parts, diameter = validate_shape(data, design)
     d = shape_dimensions(data["dimensions"], design)
@@ -392,7 +392,7 @@ def models(design=ROOT/"design", include_references=False, shape=None):
                              "USB/FPC routing", "antenna keepout and RF performance", "press-fit retention and wear", "ball retention and cleaning",
                              "printability and physical tests",
                              "D-pad retention, yaw limits, rubber fit/return, input and electrical PCB"]}
-    aa = aa_models(design, h)
+    aa = aa_models(design, h, bare_contacts=bare_contacts)
     contacts = read_yaml(design/"aa-contact-test.yaml")
     headroom = round(deck_z-aa[1]["terminal_top_z_mm"], 6)
     if headroom <= 1e-6:
@@ -656,15 +656,15 @@ def models(design=ROOT/"design", include_references=False, shape=None):
     return result, report
 
 
-def generate(data, output):
+def generate(data, output, *, bare_contacts=False):
     with fresh_output(output) as staged:
-        _generate(data, staged)
+        _generate(data, staged, bare_contacts=bare_contacts)
 
 
-def _generate(data, output):
+def _generate(data, output, *, bare_contacts):
     inputs = design_hashes(ROOT/"design")
     data = normalize_shape(data, ROOT/"design")
-    shapes, report = models(include_references=True, shape=data)
+    shapes, report = models(include_references=True, shape=data, bare_contacts=bare_contacts)
     left = shapes["c4-left-upper"].bounding_box()
     right = shapes["c4-right-upper"].bounding_box()
     standard_gap = default_shape(ROOT/"design")["dimensions"]["gap"]
@@ -709,9 +709,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="common keyboard-shape.json (defaults to C4)")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--bare-contacts", action="store_true",
+                        help="unpowered fit trial with bare AA plates only")
     args = parser.parse_args()
     data = read_shape(args.input, ROOT/"design") if args.input else default_shape(ROOT/"design")
-    generate(data, args.output or ROOT/"generated/c4-dpad")
+    folder = "c4-dpad-bare" if args.bare_contacts else "c4-dpad"
+    generate(data, args.output or ROOT/"generated"/folder, bare_contacts=args.bare_contacts)
 
 
 if __name__ == "__main__":
