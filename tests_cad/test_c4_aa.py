@@ -5,7 +5,7 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 import yaml
-from build123d import Cylinder, Plane, Pos, Rot
+from build123d import Cylinder, Edge, Plane, Pos, Rot
 
 from scripts.aa_contact_trial import dummy as aa_dummy
 from scripts.aa_hatch import models
@@ -50,6 +50,37 @@ class IntegratedAATests(unittest.TestCase):
         self.assertGreater(volume_intersection(Pos(X=.25)*terminals, guides), 0)
         self.assertGreater(volume_intersection(Pos(X=-.25)*terminals, guides), 0)
         self.assertAlmostEqual(volume_intersection(lid, self.parts["service"]), lid.volume)
+
+    def test_taper_and_short_tab_guides_on_both_contacts(self):
+        for bare, grip in ((False, .68), (True, .28)):
+            parts, report = models(ROOT/"design", bare_contacts=bare)
+            self.assertEqual(report["terminal_bare_fit"], bare)
+            self.assertAlmostEqual(report["terminal_grip_mm"], grip)
+            self.assertFalse(report["terminal_fit_verified"] or report["insulation_verified"])
+            self.assertEqual(len(parts["guides"].solids()), 2)
+            for guide in parts["guides"].solids():
+                if guide.center().X < 0:
+                    guide = guide.mirror(Plane.YZ)
+                # Cross the flat edge at the entrance, mid-taper and both ends of the land.
+                for z, width in ((4.1, .90), (10, (.90+grip)/2), (15.9, grip), (16.5, grip)):
+                    cut = guide & Edge.make_line((26, -5.5, z), (30, -5.5, z))
+                    _, left, right, _ = sorted(v.X for v in cut.vertices())
+                    self.assertAlmostEqual((left+right)/2, 28.05)
+                    self.assertAlmostEqual(right-left, width)
+                # The free guide starts at plate center and joins the shoulder above the tab.
+                tip = guide & block(26, 30, 4.9, 10, 6, 13)
+                self.assertAlmostEqual(tip.bounding_box().min.Z, 10.1)
+                self.assertAlmostEqual(tip.bounding_box().size.X, .8)
+                self.assertAlmostEqual(tip.bounding_box().size.Y, 3.2)
+                self.assertAlmostEqual(report["terminal_guide_free_length_mm"], 3.317142)
+            for dz in (0, .5, 1, 2, 4, 8, 12):
+                empty(Pos(Z=-dz)*parts["terminals"], parts["guides"], "AA terminal binds")
+
+    def test_taller_deck_preserves_bare_plate_grip(self):
+        parts, _ = models(ROOT/"design", self.h+2, bare_contacts=True)
+        cut = parts["guides"] & Edge.make_line((26, -5.5, 16), (30, -5.5, 16))
+        _, left, right, _ = sorted(v.X for v in cut.vertices())
+        self.assertAlmostEqual(right-left, .28)
 
     def test_dummy_on_positive_contact_clears_lid(self):
         cell = aa_dummy(ROOT/"design")
@@ -111,6 +142,9 @@ class IntegratedAATests(unittest.TestCase):
                     ({"button_projection_mm": 6.5}, "AA spring"),
                     ({"inside_mm": self.report["opening_mm"][0]}, "invalid integrated AA seat"),
                     ({"sheet_mm": 1.0}, "invalid integrated AA seat"),
+                    ({"slot_press_mm": .30}, "invalid AA slot taper"),
+                    ({"slot_taper_mm": 13}, "invalid AA slot taper"),
+                    ({"guide_width_mm": 5}, "invalid AA contact guide envelope"),
                     ({"panel_mm": 1.8}, "too little space behind contacts")):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
                     (design/"aa-contact-test.yaml").write_text(yaml.safe_dump({**self.c, **change}))

@@ -67,7 +67,7 @@ def tilt(door, y, t, angle, shift=0):
     return Pos(0, y+t*sin(radians(angle))+shift, t)*Rot(X=-angle)*Pos(0, -y, -t)*door
 
 
-def models(design, height=None):
+def models(design, height=None, *, bare_contacts=False):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch.yaml").items()}
     s = settings(design)
     trial = read_yaml(design/"case.yaml")["mechanical_trial"]
@@ -95,7 +95,7 @@ def models(design, height=None):
         height = default_shape(design)["dimensions"]["height"]
     walls, guides, terminals, extra = supports(design, e, floor, trial, low,
                                               side+trial["lid_recess_margin_mm"],
-                                              height-s.thickness)
+                                              height-s.thickness, bare_contacts=bare_contacts)
     # A 45° end seat prevents inward travel. Keep the whole AA exchange opening clear.
     def panel(x, y0, y1, clearance):
         profile = [(-x, -clearance), (x, -clearance), (x, t-lip), (x-lip, t)]

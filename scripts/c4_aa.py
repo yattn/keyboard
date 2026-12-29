@@ -14,7 +14,7 @@ def strip(x0, x1, yz):
     return extrude(Face(section), amount=x1-x0, dir=(1, 0, 0))
 
 
-def supports(design, e, floor, trial, low, high, deck_z):
+def supports(design, e, floor, trial, low, high, deck_z, *, bare_contacts=False):
     """The wired pair enters the upper shell with the PCB from below."""
     c = {k: number(v, k, True) for k, v in read_yaml(design/"aa-contact-test.yaml").items()}
     length, diameter = e["battery_cell_mm"]
@@ -48,7 +48,8 @@ def supports(design, e, floor, trial, low, high, deck_z):
     tab = planar_box(r-half, -half, c["tab_reach_mm"], half)
     def tilted(profile):
         return translate(rotate(profile, -c["tilt_deg"], origin=(0, 0)), yoff=center)
-    profile = tilted(plate.union(tab)).buffer(ins, join_style=2)
+    outline = tilted(plate.union(tab))
+    profile = outline.buffer(ins, join_style=2)
     ear = tilted(tab).buffer(ins, join_style=2)
     if profile.bounds[1] <= 3*t+2*play:
         raise ValueError("AA insulated contact lacks clearance above moving lid")
@@ -57,34 +58,59 @@ def supports(design, e, floor, trial, low, high, deck_z):
     # wall takes axial spring load. Leave the entire tab path open below.
     left_inner = profile.bounds[0]-2*play
     left_outer = left_inner-1.0
-    right_outer = r+3*ins
     rail, stop_y = r-1.0, r-.7
+    right_outer = rail+c["guide_width_mm"]
     reach = ((r+ins)**2-stop_y**2)**.5 + play
     stop_z, cap_z = center-reach, center+reach
     if not (low < left_outer < left_inner < -rail < rail < stop_y < right_outer < high
-            and bottom < floor+high-stop_y < stop_z < cap_z < deck_z):
+            and bottom < floor+high-stop_y < stop_z < center < cap_z < deck_z
+            and stop_z+trial["bottom_wall_gap_mm"] <= center):
         raise ValueError("invalid AA contact guide envelope")
     wall = [
         block(x1, back, left_outer, ear.bounds[0]-play, bottom, deck_z),
         block(front, x0, left_outer, -rail, bottom, deck_z),
-        block(front, x0, rail, right_outer, stop_z+trial["bottom_wall_gap_mm"], deck_z),
+        block(front, x0, rail, right_outer, center, deck_z),
         block(front, back, left_outer, left_inner, bottom, deck_z),
         block(front, back, stop_y, right_outer, cap_z, deck_z),
         block(x1, back, 0, right_outer, cap_z, deck_z),
     ]
     holder = wall[0].fuse(*wall[1:]).clean()
-    if len(holder.solids()) != 1 or not holder.is_valid:
-        raise ValueError("AA contact guide must be one valid solid")
     # One 45-degree gusset per end. No bridge across the moving hatch.
     stop = strip(front, back, [(high, floor), (high+c["lip_mm"], floor),
                               (high+c["lip_mm"], stop_z), (stop_y, stop_z),
                               (stop_y, floor+high-stop_y)])
-    empty(stop, holder, "AA bottom retainer hits upper slot")
-    metal = strip(a-c["sheet_mm"]-ins, a+ins, list(profile.exterior.coords)[:-1])
-    lead = strip(a+ins, a+ins+c["lead_back_mm"], list(ear.exterior.coords)[:-1])
+    # Keep the full insulation allowance in the shell even for a bare fit trial.
+    cover = 0 if bare_contacts else ins
+    stock = c["sheet_mm"]+2*cover
+    metal = strip(a-c["sheet_mm"]-cover, a+cover,
+                  list((outline if bare_contacts else profile).exterior.coords)[:-1])
+    lead = strip(a+cover, a+ins+c["lead_back_mm"], list(ear.exterior.coords)[:-1])
     terminal = Compound(children=[metal, lead])
     empty(holder, terminal, "AA contact guide meets insulated envelope")
     empty(stop, terminal, "AA bottom retainer hits terminal")
+
+    # Pinch only the flat edge opposite the tab. The entrance and centerline stay put.
+    press = c["slot_press_mm"]
+    # Anchor the taper to the plate when the user edits the case height.
+    land_z = bottom+c["slot_taper_mm"]
+    if not (0 < press < min(c["sheet_mm"], 2*ins) and bottom < land_z < deck_z):
+        raise ValueError("invalid AA slot taper")
+    inset = (x1-x0-stock+press)/2
+    def jaw(x, dx):
+        edge = [(x, bottom), (x+dx, land_z), (x+dx, deck_z), (x, deck_z)]
+        section = Wire.make_polygon([(u, left_inner, z) for u, z in edge], close=True)
+        return extrude(Face(section), amount=-rail-left_inner, dir=(0, 1, 0))
+    jaws = [jaw(x0, inset), jaw(x1, -inset)]
+    if any(volume_intersection(metal, j) <= 1e-6 for j in jaws):
+        raise ValueError("AA taper does not grip the flat edge")
+    # The straight walls were checked against the full stock above.
+    # Account for the prescribed interference only at the two contact patches.
+    metal = metal.cut(*jaws)
+    holder = holder.fuse(*jaws).clean()
+    if len(holder.solids()) != 1 or not holder.is_valid:
+        raise ValueError("AA contact guide must be one valid solid")
+    empty(stop, holder, "AA bottom retainer hits upper slot")
+    empty(holder, lead, "AA taper meets solder tail")
     guides = Compound(children=[holder, holder.mirror(Plane.YZ)])
     legs = [stop, stop.mirror(Plane.YZ)]
     # Preserve the existing anti-roll ribs.
@@ -102,6 +128,10 @@ def supports(design, e, floor, trial, low, high, deck_z):
         "terminal_inside_mm": 2*a, "terminal_panel_mm": panel,
         "terminal_inside_upper_mm": round(inside_upper, 6),
         "terminal_slot_mm": round(x1-x0, 6),
+        "terminal_grip_mm": round(stock-press, 6),
+        "terminal_bare_fit": bare_contacts,
+        "terminal_guide_width_mm": c["guide_width_mm"],
+        "terminal_guide_free_length_mm": round(cap_z-center, 6),
         "terminal_contact_offset_z_mm": c["offset_z_mm"],
         "terminal_tilt_deg": c["tilt_deg"],
         "terminal_guide_front_x_mm": round(front, 6),
