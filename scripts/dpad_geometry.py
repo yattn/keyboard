@@ -1,10 +1,10 @@
 """Saturn B detachable dome; Z=0 is the PCB contact plane."""
 from math import atan2, degrees, hypot
 
-from build123d import Axis, Box, Face, Pos, Rot, Sphere, Wire, chamfer, extrude
+from build123d import Axis, Box, Edge, Face, Pos, Rot, Sphere, Wire, chamfer, extrude, fillet
 
 from scripts.enclosure import cylinder
-from scripts.layout import dpad_face_outline
+from scripts.layout import dpad_face_segments
 
 PIVOT = 5.0
 PEG_PITCH = 7.5
@@ -25,6 +25,15 @@ def cross(width, span, z0, z1):
 
 def pegs():
     return [(x, y) for x in (-PEG_PITCH, PEG_PITCH) for y in (-PEG_PITCH, PEG_PITCH)]
+
+
+def rolled_top(part, bevel, blend):
+    # A 45 degree ramp with tangent ends keeps a large flat bed contact.
+    z = part.bounding_box().max.Z
+    part = chamfer(part.edges().group_by(Axis.Z)[-1], bevel)
+    rims = [e for e in part.edges() if e.bounding_box().size.Z < 1e-5
+            and e.center().Z >= z-bevel-1e-5]
+    return fillet(rims, blend)
 
 
 def upper_cut(d, z0, z1):
@@ -72,12 +81,20 @@ def geometry(d, *, fitted=False):
     )
     r, z = d["cap_diameter_mm"]/2, d["cap_top_mm"]
     cap = cylinder(r, 10.9, z)+(cylinder(r, 8.95, 10.95)-cylinder(17.4, 8.9, 11))+cylinder(8.6, 9.4, z)
+    cap = rolled_top(cap, d["cap_bevel_mm"], d["edge_blend_mm"])
     cap = (cap-sphere(7.2))+cylinder(2.6, 11.3, z)-box(pin, pin, 11.3, z)
-    face = extrude(Face(Wire.make_polygon([(x, y, z) for x, y in dpad_face_outline(d)], close=True)),
-                   amount=d["face_thickness_mm"], dir=(0, 0, 1))
+    edges = []
+    for segment in dpad_face_segments(d, 2):
+        points = [(x, y, z) for x, y in segment]
+        edges.append(Edge.make_line(*points) if len(points) == 2 else Edge.make_three_point_arc(*points))
+    face = extrude(Face(Wire(edges)), amount=d["face_thickness_mm"], dir=(0, 0, 1))
+    face = rolled_top(face, d["face_bevel_mm"], d["edge_blend_mm"])
+    face_pin = d["face_pin_width_mm"]
+    if not 0 < face_pin <= pin:
+        raise ValueError("D-pad face pins must fit the cap sockets")
     for x in (-d["face_pin_offset_mm"], d["face_pin_offset_mm"]):
         cap -= Pos(X=x)*box(pin, pin, z-d["face_socket_depth_mm"], z+.1)
-        face += Pos(X=x)*box(pin, pin, z-pin_len, z)
+        face += Pos(X=x)*box(face_pin, face_pin, z-pin_len, z)
     return {name: part.clean() for name, part in dict(cap=cap, face=face, press=press, dome=dome).items()}
 
 
