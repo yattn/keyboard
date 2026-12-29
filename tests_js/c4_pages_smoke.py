@@ -98,9 +98,9 @@ const nominal=ShapeModel.previewModel({...boot,cad_outlines:null},data,dimension
 const area=poly=>Math.abs(poly.reduce((s,p,i)=>{const q=poly[(i+1)%poly.length];return s+p[0]*q[1]-p[1]*q[0]},0)/2);
 const actual=ShapeModel.previewModel(boot,data,dimensions,electronics);
 const [floorArea,upperArea]=__AREAS__;
-check(nominal.halves.every(h=>Math.abs(area(h.outline)-floorArea)<.001),"dynamic base and CAD floor area");
-check(actual.halves.every(h=>Math.abs(area(h.bottomOutline)-floorArea)<.001&&
-      Math.abs(area(h.outline)-upperArea)<.001),"separate CAD floor and upper areas");
+check(nominal.halves.every(h=>area(h.outline)>0&&area(h.outline)<floorArea),"unpadded dynamic outline");
+check(actual.halves.every(h=>Math.abs(area(h.outline)-floorArea)<.001&&
+      Math.abs(area(h.outline)-upperArea)<.001),"shared CAD floor and upper outline");
 const registered=JSON.parse(before), e=registered.electronics;
 const broken=structuredClone(registered);broken.electronics.controller.header_gap=8;
 importShape(broken);

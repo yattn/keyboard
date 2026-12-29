@@ -1,7 +1,7 @@
 import unittest
 from math import cos, sin, radians, pi
 
-from build123d import Axis, Box, Cylinder, GeomType, Pos, Rot, fillet
+from build123d import Axis, Box, Cylinder, Face, GeomType, Pos, Rot, fillet
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at, pcb_edges
 from scripts.enclosure import cup_and_sensor
@@ -64,11 +64,15 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(shapes[f"c4-{side}-upper"].bounding_box().max.Z, h, delta=1e-6)
             self.assertAlmostEqual(report[side]["size_mm"][2], h, delta=1e-6)
             self.assertAlmostEqual(shapes[f"c4-{side}-bottom"].bounding_box().min.Z, 0)
-            x0, y0, x1, y1 = plan["outer"].bounds
-            bottom = shapes[f"c4-{side}-bottom"].bounding_box()
-            self.assertAlmostEqual(bottom.size.X, x1-x0, places=3)
-            self.assertAlmostEqual(bottom.size.Y, y1-y0, places=3)
             upper = shapes[f"c4-{side}-upper"]
+            bottom = shapes[f"c4-{side}-bottom"]
+            # Compare the complete floor silhouette to the CAD profile, including all five arcs.
+            base = Face(bottom.faces().sort_by(Axis.Z)[0].outer_wire())
+            self.assertAlmostEqual(base.area, report[side]["exact_cad_outer_area_mm2"], places=4)
+            self.assertAlmostEqual(bottom.bounding_box().size.X, upper.bounding_box().size.X, places=4)
+            self.assertAlmostEqual(bottom.bounding_box().size.Y, upper.bounding_box().size.Y, places=4)
+            arcs = base.edges().filter_by(GeomType.CIRCLE)
+            self.assertEqual(sorted(round(e.radius, 5) for e in arcs), [16]*4 + [42])
             self.assertAlmostEqual(upper.bounding_box().size.Z, 17.2, places=5)
             self.assertAlmostEqual(report[side]["size_mm"][0], 157.3858, places=4)
             self.assertAlmostEqual(report[side]["size_mm"][1], 125.52026, places=4)
@@ -91,9 +95,10 @@ class C4IntegrationTests(unittest.TestCase):
                 depth = rear+shell_part.bounding_box().max.Y
                 opening = box_at(x, rear-depth/2, width, depth, floor_z, pcb_bottom-.1)
                 self.assertAlmostEqual(volume_intersection(opening, shell_part), 0)
-            # The original 7 mm switch throat opens up to 24.2 mm at the rear.
-            mouth = box_at(x, -upper.bounding_box().max.Y+.05, 23.8, .1, floor_z, pcb_bottom)
+            # Probe the flare just inside the slanted rear wall, not beyond it.
+            mouth = box_at(x, -6.3, 16, .1, floor_z, pcb_bottom)
             self.assertAlmostEqual(volume_intersection(mouth, upper), 0)
+            self.assertGreater(volume_intersection(box_at(x, -6.3, 18, .1, floor_z, pcb_bottom), upper), 0)
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             trial = report["mechanical_trial"]
@@ -182,7 +187,7 @@ class C4IntegrationTests(unittest.TestCase):
             # A seated lid covers the opening and cannot simply fall straight out.
             self.assertAlmostEqual(volume_intersection(lid,access), access.volume, places=4)
             self.assertGreater(volume_intersection(Pos(0,0,-.6)*lid,shell), .01)
-            self.assertAlmostEqual(report[side]["bottom_area_mm2"], plan["outer"].area, places=3)
+            self.assertEqual(report[side]["bottom_area_mm2"], report[side]["outer_area_mm2"])
             self.assertGreater(report[side]["outer_area_mm2"], plan["outer"].area)
             self.assertAlmostEqual(report[side]["outer_area_mm2"], report[side]["exact_cad_outer_area_mm2"], delta=.15)
             self.assertGreaterEqual(report["minimum_wall_mm"], dims["wall"]*cos(pi/20)-1e-4)
@@ -202,8 +207,12 @@ class C4IntegrationTests(unittest.TestCase):
             # Long straight runs, not the tessellation of rounded corners.
             outline = report[side]["outer_xy_mm"]
             self.assertTrue(Polygon(outline).is_valid)
-            self.assertTrue(any(abs(a[1]-b[1]) < 1e-6 and abs(a[0]-b[0]) > 100
-                                for a, b in zip(outline, outline[1:]+outline[:1])))
+            # Measure the reductions on the two long runs in the PCB coordinate frame.
+            border = Polygon([(x if side == "right" else axis-x, y) for x, y in outline])
+            rear = border.intersection(LineString([(90, -10), (90, 0)]))
+            inner = border.intersection(LineString([(-50, 90), (-40, 90)]))
+            self.assertAlmostEqual(rear.bounds[1], -4.35, delta=.01)
+            self.assertAlmostEqual(inner.bounds[0], -44.73, delta=.01)
             self.assertEqual(len(shapes[f"c4-{side}-ref-top-pins"].solids()), 26)
             pcb = shapes[f"c4-{side}-ref-pcb"]
             # The board and its printed template share the same router arcs:
@@ -226,7 +235,9 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(place["usb_opening_volume_mm3"], 13*8*dims["wall"])
             # Two millimetres outside the original wall, the opening is 15 x 10 mm.
             sign = -1 if side == "right" else 1
-            wall_x = bottom.min.X if side == "right" else bottom.max.X
+            wall_x = plan["outer"].bounds[0]
+            if side == "left":
+                wall_x = axis-wall_x
             flare = Pos(wall_x+sign*2.05, usb.center().Y, usb.center().Z)*Box(.1, 15, 10)
             self.assertAlmostEqual(volume_intersection(flare, upper), 0)
             # The board edge is flush with the mouth. Keep the PCB collision check

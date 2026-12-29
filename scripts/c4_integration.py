@@ -13,7 +13,7 @@ from scripts.enclosure import cup_and_sensor, cup_mount_reliefs, cylinder, mount
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output, pcb_geometry
-from scripts.c4_upper import extend_upper, preview_outline
+from scripts.c4_upper import extend_shell, preview_outline
 from scripts.c4_press_fit import board_relief, fasten
 from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa, wired_pair
@@ -402,7 +402,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["base_wall_offset_mm"] = wall
     report["outline_chord_error_bound_mm"] = (wall+plan["inner_radius_mm"])*(1-cos(pi/20))
-    # Keep the automatic base and user-edited outlines independent of the B6 upper.
+    # Only the registered layout uses the tapered shell.
     standard = not manual_outlines(data) and pcb_geometry(data) == pcb_geometry(default_shape(design))
     if standard:
         spec = trial["upper_shell"]
@@ -531,7 +531,8 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
             upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         if standard:
-            upper, outer_face = extend_upper(upper, outer_face, uncut_deck, side, trial, floor, pcb_bottom, references)
+            upper, bottom, outer_face = extend_shell(
+                upper, bottom, outer_face, uncut_deck, side, trial, floor, pcb_bottom, references)
             outline = preview_outline(outer_face)
             perimeter = list(outline.exterior.coords)[:-1]
             area = outline.area
@@ -650,7 +651,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
         bb = upper.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, bb.max.Z],
                         "outer_xy_mm": perimeter, "outer_area_mm2": area,
-                        "bottom_area_mm2": plan["outer"].area,
+                        "bottom_area_mm2": area,
                         "exact_cad_outer_area_mm2": outer_face.area,
                         "placement": placement, "pcb_edges_xy_mm": edges}
     return result, report
