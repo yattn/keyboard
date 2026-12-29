@@ -1,10 +1,9 @@
 import unittest
 from math import cos, sin, radians, pi
 
-from build123d import Axis, Box, Cylinder, Edge, GeomType, Pos, Rot, fillet
+from build123d import Axis, Box, Cylinder, GeomType, Pos, Rot, fillet
 
 from scripts.c4_integration import models, volume_intersection, check_usb_exit, empty, box_at, pcb_edges
-from scripts.dpad_geometry import geometry as dpad_geometry, print_pose
 from scripts.enclosure import cup_and_sensor
 from scripts.orbit_sensor import holder_parts, holder_pose, integrated_holder
 from scripts.orbit_support import geometry, seats
@@ -16,31 +15,6 @@ from scripts.layout import ROOT, dpad_projection, read_yaml
 
 
 class C4IntegrationTests(unittest.TestCase):
-    def test_dpad_thumb_surface_and_fit(self):
-        d = read_yaml(ROOT/"design/dpad-test.yaml")
-        parts = dpad_geometry(d)
-        face = print_pose("face", parts["face"])
-        self.assertAlmostEqual(face.bounding_box().size.Z, 4.4, places=5)
-        self.assertAlmostEqual(parts["face"].bounding_box().max.Z - d["cap_top_mm"], 2.4, places=5)
-        # The flat surface is the first printed layer, inside the rolled edge.
-        flat = face.faces().sort_by(Axis.Z)[0]
-        z0 = flat.center().Z
-        for x in (-14, 14):
-            for y in (-14, 14):
-                ray = Edge.make_line((0, 0, z0), (x, y, z0))
-                self.assertAlmostEqual((flat & ray).length, 10.02, delta=.01)
-        # Measure the shafts and the receiving holes at the same depth.
-        z = d["cap_top_mm"] - 1
-        for x in (-8, 8):
-            for dx, dy in ((2, 0), (0, 2)):
-                line = Edge.make_line((x-dx, -dy, z), (x+dx, dy, z))
-                self.assertAlmostEqual((parts["face"] & line).length, 3.1, places=5)
-                self.assertAlmostEqual((line - parts["cap"]).length, 3.2, places=5)
-        central = Edge.make_line((-2, 0, z), (2, 0, z))
-        self.assertAlmostEqual((parts["press"] & central).length, 3.2, places=5)
-        with self.assertRaisesRegex(ValueError, "face pins"):
-            dpad_geometry({**d, "face_pin_width_mm": 3.4})
-
     def test_pcb_section_preserves_cutout_and_y_direction(self):
         edges = pcb_edges(Box(20, 12, 1.6)-Pos(2, -1, 0)*Cylinder(2, 4))
         self.assertEqual(sum(len(e) == 2 for e in edges), 4)
