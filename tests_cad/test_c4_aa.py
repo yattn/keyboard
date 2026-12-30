@@ -28,6 +28,27 @@ class IntegratedAATests(unittest.TestCase):
         cls.pcb_top = cls.h-cls.e["pcb_top_below_plate_mm"]
         cls.pcb_bottom = cls.pcb_top-cls.e["pcb_thickness_mm"]
 
+    def test_backing_closes_well_and_overlaps_both_walls(self):
+        frame, backing = self.parts["frame"], self.parts["backing"]
+        width, span = self.e["battery_opening_mm"]
+        gap = self.e["battery_insulation_space_mm"]
+        top = frame.bounding_box().max.Z
+        stock = self.trial["lid_thickness_mm"]
+        play = self.trial["bottom_wall_gap_mm"]
+        self.assertAlmostEqual(backing.distance_to(frame), play)
+        cell = Pos(Z=self.floor+gap+self.e["battery_cell_mm"][1]/2)*Rot(Y=90)*Cylinder(
+            self.e["battery_cell_mm"][1]/2, self.e["battery_cell_mm"][0])
+        self.assertGreaterEqual(backing.distance_to(cell), gap-1e-6)
+        # Each lip hides the joint but clears the floor throughout its downward exit.
+        for sign in (-1, 1):
+            y = sign*(span/2+stock+play)
+            lip = block(-width/2, width/2, *sorted((y, y+sign*stock)), top-stock, top)
+            self.assertAlmostEqual(volume_intersection(lip, backing), lip.volume)
+        for dz in (0, .5, 1, 2, 3, 5, 8, self.h):
+            empty(Pos(Z=-dz)*frame, backing, "AA frame binds in the backing")
+        with self.assertRaisesRegex(ValueError, "clearance behind AA"):
+            models(ROOT/"design", self.h-.1)
+
     def test_lid_clearance_and_open_contact_guides(self):
         frame, lid = self.parts["frame"], self.parts["lid"]
         r = self.report

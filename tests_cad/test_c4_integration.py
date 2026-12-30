@@ -181,9 +181,11 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(access.bounding_box().min.Z, 0)
             self.assertAlmostEqual(access.bounding_box().max.Z, floor_z)
             self.assertAlmostEqual(volume_intersection(access,shell),0)
-            # The full cell opening projects onto a continuous top deck.
-            top_patch = Pos(0,0,h-floor_z)*access
-            self.assertAlmostEqual(volume_intersection(top_patch,deck),top_patch.volume, places=4)
+            # The upper shell must cover the entire opening at the recessed back face.
+            step = read_yaml(design/"aa-hatch.yaml")["back_step_mm"]
+            for z in (h-floor_z, h-case["prototype_plate"]["thickness_mm"]-step):
+                patch = Pos(Z=z)*access
+                self.assertAlmostEqual(volume_intersection(patch, deck), patch.volume, places=4)
             # A seated lid covers the opening and cannot simply fall straight out.
             self.assertAlmostEqual(volume_intersection(lid,access), access.volume, places=4)
             self.assertGreater(volume_intersection(Pos(0,0,-.6)*lid,shell), .01)

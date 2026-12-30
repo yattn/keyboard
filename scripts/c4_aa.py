@@ -177,8 +177,9 @@ def install(parts, report, side, pose, floor, outside, bottom, battery, removal,
     lid = placed(parts["lid"], side, pose)
     terminals = placed(parts["terminals"], side, pose)
     guides = placed(parts["guides"], side, pose)
-    for label, item in (("guides", guides), ("cut", cut), ("walls", walls), ("lid", lid),
-                        ("terminals", terminals)):
+    backing = placed(parts["backing"], side, pose)
+    for label, item in (("guides", guides), ("backing", backing), ("cut", cut), ("walls", walls),
+                        ("lid", lid), ("terminals", terminals)):
         # OCP common volume for nested or touching solids can be unreliable.
         # Check the actual material outside the enclosure one solid at a time.
         excess = sum(s.volume for solid in item.solids()

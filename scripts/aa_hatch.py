@@ -109,6 +109,21 @@ def well_walls(d, hw, hh, low, high, t, gap, depth, deck_z, pcb_bottom):
     return walls
 
 
+def well_back(d, hh, t, play, front, deck_z, cell_top, cell_gap):
+    """The upper deck closes the well. The two lips overlap the removable walls."""
+    face = deck_z-d["back_step_mm"]
+    wall_top = deck_z-d["wall_top_gap_mm"]
+    if face < max(cell_top+cell_gap, wall_top+play)-1e-6:
+        raise ValueError("insufficient clearance behind AA cell or wall")
+    # Keep the backing with the upper shell so it never crosses the contacts
+    # when the bottom is removed. Print it flat, with the lips pointing up.
+    y = hh+t+play
+    plate = block(-front, front, -y-t, y+t, face, deck_z)
+    for sign in (-1, 1):
+        plate += block(-front, front, *sorted((sign*y, sign*(y+t))), wall_top-2*t, face)
+    return plate.clean()
+
+
 def models(design, height=None, *, bare_contacts=False):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch.yaml").items()}
     s = settings(design)
@@ -179,9 +194,15 @@ def models(design, height=None, *, bare_contacts=False):
     walls.extend(well_walls(d, hw, hh, low, high, t, gap, depth, height-s.thickness, pcb_bottom))
     frame = check_solid(frame.fuse(*walls).clean(), None, s)
     lid = check_solid((body+latch(d, t, gap, anchor)).clean(), None, s)
-    base = floor+e["battery_insulation_space_mm"]
+    insulation = e["battery_insulation_space_mm"]
+    base = floor+insulation
+    backing = well_back(d, hh, t, trial["bottom_wall_gap_mm"], extra["terminal_guide_front_x_mm"],
+                        height-s.thickness, base+diameter, insulation)
+    empty(backing, frame, "AA backing meets the removable frame")
+    empty(backing, terminals, "AA backing meets terminal")
     sweep = block(-hw, hw, -hh, hh, -diameter, base+diameter)
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
+    empty(sweep, backing, "AA backing obstructs exchange")
     empty(sweep, guides, "contact guides obstruct AA exchange")
     empty(sweep, frame, "frame obstructs AA exchange")
     empty(lid, frame, "closed lid collides")
@@ -193,7 +214,7 @@ def models(design, height=None, *, bare_contacts=False):
     # Prescribed kinematics only. Pull the tabs free after lifting the latch end.
     pressed = body+latch(d, t, gap, anchor, stroke)
     def check(door):
-        for part in (frame, dummy, guides, terminals):
+        for part in (frame, dummy, guides, terminals, backing):
             empty(door, part, "AA door binds during removal")
 
     for angle in (0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30):
@@ -206,7 +227,8 @@ def models(design, height=None, *, bare_contacts=False):
     # Reserve space at the integrated plate, including the top of the return bend.
     service = (block(-hw-lip-gap, hw+lip+gap, low-t, high, 0, 3*t)
                + block(-half-gap, half+gap, anchor, depth, 0, lid.bounding_box().max.Z)) - frame
-    parts = {"frame": frame, "lid": lid, "guides": guides, "terminals": terminals, "service": service}
+    parts = {"frame": frame, "lid": lid, "backing": backing, "guides": guides,
+             "terminals": terminals, "service": service}
     return parts, {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
                    "trial_press_mm": stroke, "catch_overlap_mm": hook,
                    "print_verified": False, "release_force_verified": False}

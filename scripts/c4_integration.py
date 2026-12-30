@@ -532,7 +532,8 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
         bottom = floor_plate + bay if bay is not None else floor_plate
         upper = deck + ((lower & clip(floor, deck_z))-cavity)
         guides = place_aa(aa[0]["guides"], side, pose)
-        upper = upper.fuse(*guides.solids()).clean()
+        backing = place_aa(aa[0]["backing"], side, pose)
+        upper = upper.fuse(backing, *guides.solids()).clean()
         for low, high, footprint in board_seats(keys, floor, pcb_bottom, pcb_top, deck_z, s.web,
                                                 trial["pcb_stop_gap_mm"]):
             if abs(volume_intersection(footprint, board)-footprint.volume) > 1e-5:
