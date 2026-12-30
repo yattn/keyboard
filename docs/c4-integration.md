@@ -89,7 +89,7 @@ USBと背面スイッチの開口は外側に向けて広げる。登録配置�
 
 ## 部品包絡の根拠
 
-- [AA/LR6寸法図](https://www.microbattery.com/pub/media/tech-specs/energizer/energizer-alkaline-battery-003-2014.pdf): 最大長50.5mm、直径14.5mm。底面に絶縁材用0.5mm、下方へ53×15.5mmの通過空間を確保。電池の両脇を連続した壁で囲い、固定爪の受け、押し爪の覆い、端子の抜け止めを底板に一体で造形する。
+- [AA/LR6寸法図](https://www.microbattery.com/pub/media/tech-specs/energizer/energizer-alkaline-battery-003-2014.pdf): 最大長50.5mm、直径14.5mm。底面に絶縁材用0.5mm、下方へ53×15.5mmの通過空間を確保。電池室の両壁、固定爪の沈み止めと端子溝を上殻に、蓋の掛かりと端子の抜け止めを底板に一体で造形する。
 - [BMP Boost](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/tree/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost): 下面実装、2.5mmコンスルー。PCB上面はプレート上面から5mm、基板厚1.6mmを試作値とする。USB挿入包絡13×35×8mm。参考寸法: [Kailhソケット](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)、[KiSwitchフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)。
 - [統合案の電池ケース](c4-dpad.md)は[蓋の寸法](../design/aa-hatch.yaml)を左右で共有し、底板の端子支持壁は端板の下端を支える抜け止めで、ばねの反力は上殻の溝で受ける。底板を外さずに蓋を着脱できるか、保持力・繰り返し耐久性・絶縁は現物で評価する。
 - [K3-1280S-F1](https://img.iceasy.com/product/product/files/202108/123CC646CF72A23B462032535BCF4159.pdf): 本体9.1×3.5×3.5mm（±0.2）、突出・移動量各2±0.2mm。仮包絡9.5×3.9×3.7mm、操作開口幅7mm。背面から底板の合わせ目まで開き、底面には貫通しない。奥側の位置決めは部品図の穴径0.9mm・ピッチ6.8mmを使用。突起中心線を基準に手前1.85〜4.30mmの3ランドと、穴の周囲1mmの支持を位置確認板にも残す。穴と端子の対応・無調整での操作は実物で確認する。

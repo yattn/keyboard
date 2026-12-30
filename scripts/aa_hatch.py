@@ -1,7 +1,7 @@
 """C4 AA door. Insert two tabs, then snap the single folded latch into the floor."""
 from math import radians, sin, sqrt
 
-from build123d import Axis, Cylinder, Edge, Face, Pos, Rot, Wire, chamfer, extrude
+from build123d import Axis, Compound, Cylinder, Edge, Face, Pos, Rot, Wire, chamfer, extrude
 
 from scripts.candidate import default_shape
 from scripts.c4_aa import strip, supports
@@ -67,61 +67,22 @@ def tilt(door, y, t, angle, shift=0):
     return Pos(0, y+t*sin(radians(angle))+shift, t)*Rot(X=-angle)*Pos(0, -y, -t)*door
 
 
-def well_walls(d, hw, hh, low, high, t, gap, depth, deck_z, pcb_bottom):
-    """Enclose the cell on the removable floor, keeping the exchange path open."""
-    top = deck_z-d["wall_top_gap_mm"]
-    free = 2*gap  # room around moving parts, independent of the fitted catches
-    w = d["clip_width_mm"]/2+free
-    roof = d["bend_axis_z_mm"]+d["inside_radius_mm"]+t+free
+def well_sides(d, hw, hh, t, gap, play, deck_z):
+    """Two straight walls grow from the upper deck. Only the catches need relief."""
     seat = 2*t+d["end_lip_mm"]+d["tab_headroom_mm"]
-    if not 2*t < seat < roof < roof+t < min(pcb_bottom-gap, top):
-        raise ValueError("invalid AA well height")
-
-    def rail(x0, x1, y, wall):
-        # Rise from the edge of the recess on a printable 45° slope.
-        out = t if wall > 0 else -t
-        run = abs(y-wall)
-        return strip(x0, x1, [(y, t), (y+out, t), (y+out, 2*t),
-                              (wall+out, 2*t+run), (wall+out, top),
-                              (wall, top), (wall, t+run)])
-
-    # Start behind the finger opening, then step in at 45° below the MX socket.
-    back = d["catch_edge_y_mm"]+d["catch_overlap_mm"]
-    rise = depth-back
-    outer = [(depth+t, t), (depth+t, 4*t), (back+t, 4*t+rise), (back+t, roof)]
-    fixed = rail(-hw, hw, low, -hh)
-    walls = []
+    crown = d["bend_axis_z_mm"]+d["inside_radius_mm"]+t+2*gap
+    if not t+play < seat < crown < deck_z:
+        raise ValueError("invalid AA wall clearance")
+    fixed = block(-hw, hw, -hh-t, -hh, t+play, deck_z)
+    # Clear both the tab and its wider ramp on the removable floor.
+    span = d["tab_width_mm"]/2+gap+play
     for sign in (-1, 1):
-        # Bridge each tab separately. The wall above the slot stops a missed tab.
         x = sign*d["tab_pitch_mm"]/2
-        span = d["tab_width_mm"]/2+free
-        fixed -= block(x-span, x+span, low-t-gap, -hh, 0, seat)
-        # Continue the end bevels up to the shoulders below the contacts.
-        walls.append(Rot(Z=-90*sign)*strip(-hh-t, hh+t, [
-            (hw+gap, t), (hw+t, t), (hw+t, 3*t), (hw, 3*t), (hw, t+gap)]))
-        walls.append(rail(*sorted((sign*w, sign*hw)), high, hh))
-        walls.append(strip(*sorted((sign*w, sign*(w+t))), [(high, t), *outer, (high, roof)]))
-    # The button folds under the PCB. Box it in below the board, then
-    # continue the long wall through the existing PCB notch.
-    rear = strip(-w, w, [(depth, t), *outer, (back, roof), (back, 3*t+rise), (depth, 3*t)])
-    walls.extend([fixed, rear, block(-w-t, w+t, hh, back+t, roof, roof+t),
-                  block(-w, w, hh, hh+t, roof+t, top)])
-    return walls
-
-
-def well_back(d, hh, t, play, front, deck_z, cell_top, cell_gap):
-    """The upper deck closes the well. The two lips overlap the removable walls."""
-    face = deck_z-d["back_step_mm"]
-    wall_top = deck_z-d["wall_top_gap_mm"]
-    if face < max(cell_top+cell_gap, wall_top+play)-1e-6:
-        raise ValueError("insufficient clearance behind AA cell or wall")
-    # Keep the backing with the upper shell so it never crosses the contacts
-    # when the bottom is removed. Print it flat, with the lips pointing up.
-    y = hh+t+play
-    plate = block(-front, front, -y-t, y+t, face, deck_z)
-    for sign in (-1, 1):
-        plate += block(-front, front, *sorted((sign*y, sign*(y+t))), wall_top-2*t, face)
-    return plate.clean()
+        fixed -= block(x-span, x+span, -hh-t, -hh, 0, seat)
+    button = block(-hw, hw, hh, hh+t, t+play, deck_z)
+    half = d["clip_width_mm"]/2+2*gap
+    button -= block(-half, half, hh, hh+t, 0, crown)
+    return Compound(children=[fixed, button])
 
 
 def models(design, height=None, *, bare_contacts=False):
@@ -150,7 +111,7 @@ def models(design, height=None, *, bare_contacts=False):
         raise ValueError("invalid AA snap fit dimensions")
     if height is None:
         height = default_shape(design)["dimensions"]["height"]
-    walls, guides, terminals, extra = supports(design, e, floor, trial, low,
+    stops, guides, terminals, extra = supports(design, e, floor, trial, low,
                                               side+trial["lid_recess_margin_mm"],
                                               height-s.thickness, bare_contacts=bare_contacts)
     # A 45° end seat prevents inward travel. Keep the whole AA exchange opening clear.
@@ -165,8 +126,7 @@ def models(design, height=None, *, bare_contacts=False):
     frame = block(-end-3*t, end+3*t, low-3*t, edge+finger+2*t, 0, t)
     frame -= panel(hw+lip+gap, low, high, t)
     frame -= block(-half-gap, half+gap, side, edge, -t, 2*t)
-    finger_edge = edge+2*hook
-    frame -= Pos(0, finger_edge-finger, t/2)*Cylinder(finger, 3*t)
+    frame -= Pos(0, edge-finger+2*hook, t/2)*Cylinder(finger, 3*t)
     body = panel(hw+lip, low+gap, side, 0)
     # Widen only the exterior up to the start of the end bevels. The two tabs,
     # latch, internal ribs and matching floor keep their original clearances.
@@ -175,7 +135,7 @@ def models(design, height=None, *, bare_contacts=False):
     # The two tab-side corners swing into the 45° end seats as the lid tilts.
     corners = rim.edges().filter_by(Axis.Z).group_by(Axis.Y)[0]
     body += chamfer(corners, gap)
-    # Reinforce the long sides away from the cell. Continue the roll stops down to the floor.
+    # Reinforce the long sides of the lid away from the cell.
     for y in (-side+gap+t, side-gap-2*t):
         body += block(-hw+2*t, hw-2*t, y, y+t, t, 2*t)
     for sign in (-1, 1):
@@ -189,20 +149,18 @@ def models(design, height=None, *, bare_contacts=False):
                               (y+t, 2*t+lip), (y+t, t)])
         frame += strip(a-gap, b+gap, [(low, t), (low-t-gap, t),
                                         (low-t-gap, 2*t-2*gap), (low-t+2*gap, 2*t-2*gap)])
-    pcb_bottom = height-e["pcb_top_below_plate_mm"]-e["pcb_thickness_mm"]
-    depth = finger_edge+gap  # Keep the rear wall fully supported behind the finger opening.
-    walls.extend(well_walls(d, hw, hh, low, high, t, gap, depth, height-s.thickness, pcb_bottom))
-    frame = check_solid(frame.fuse(*walls).clean(), None, s)
+    frame = check_solid(frame.fuse(*stops).clean(), None, s)
     lid = check_solid((body+latch(d, t, gap, anchor)).clean(), None, s)
     insulation = e["battery_insulation_space_mm"]
     base = floor+insulation
-    backing = well_back(d, hh, t, trial["bottom_wall_gap_mm"], extra["terminal_guide_front_x_mm"],
-                        height-s.thickness, base+diameter, insulation)
-    empty(backing, frame, "AA backing meets the removable frame")
-    empty(backing, terminals, "AA backing meets terminal")
+    if height-s.thickness < base+diameter+insulation-1e-6:
+        raise ValueError("insufficient clearance behind AA cell")
+    sides = well_sides(d, hw, hh, t, gap, trial["bottom_wall_gap_mm"], height-s.thickness)
+    empty(sides, frame, "AA sides meet floor")
+    empty(sides, terminals, "AA sides meet terminals")
     sweep = block(-hw, hw, -hh, hh, -diameter, base+diameter)
+    empty(sweep, sides, "AA sides obstruct exchange")
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
-    empty(sweep, backing, "AA backing obstructs exchange")
     empty(sweep, guides, "contact guides obstruct AA exchange")
     empty(sweep, frame, "frame obstructs AA exchange")
     empty(lid, frame, "closed lid collides")
@@ -214,7 +172,7 @@ def models(design, height=None, *, bare_contacts=False):
     # Prescribed kinematics only. Pull the tabs free after lifting the latch end.
     pressed = body+latch(d, t, gap, anchor, stroke)
     def check(door):
-        for part in (frame, dummy, guides, terminals, backing):
+        for part in (frame, dummy, guides, terminals, sides):
             empty(door, part, "AA door binds during removal")
 
     for angle in (0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30):
@@ -226,8 +184,8 @@ def models(design, height=None, *, bare_contacts=False):
         check(Pos(Z=-i*t)*door)
     # Reserve space at the integrated plate, including the top of the return bend.
     service = (block(-hw-lip-gap, hw+lip+gap, low-t, high, 0, 3*t)
-               + block(-half-gap, half+gap, anchor, depth, 0, lid.bounding_box().max.Z)) - frame
-    parts = {"frame": frame, "lid": lid, "backing": backing, "guides": guides,
+               + block(-half-gap, half+gap, anchor, edge+finger, 0, lid.bounding_box().max.Z)) - frame - sides
+    parts = {"frame": frame, "lid": lid, "sides": sides, "guides": guides,
              "terminals": terminals, "service": service}
     return parts, {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
                    "trial_press_mm": stroke, "catch_overlap_mm": hook,
