@@ -85,6 +85,10 @@ def well_walls(d, hw, hh, low, high, t, gap, depth, deck_z, pcb_bottom):
                               (wall+out, 2*t+run), (wall+out, top),
                               (wall, top), (wall, t+run)])
 
+    # Start behind the finger opening, then step in at 45° below the MX socket.
+    back = d["catch_edge_y_mm"]+d["catch_overlap_mm"]
+    rise = depth-back
+    outer = [(depth+t, t), (depth+t, 4*t), (back+t, 4*t+rise), (back+t, roof)]
     fixed = rail(-hw, hw, low, -hh)
     walls = []
     for sign in (-1, 1):
@@ -96,11 +100,11 @@ def well_walls(d, hw, hh, low, high, t, gap, depth, deck_z, pcb_bottom):
         walls.append(Rot(Z=-90*sign)*strip(-hh-t, hh+t, [
             (hw+gap, t), (hw+t, t), (hw+t, 3*t), (hw, 3*t), (hw, t+gap)]))
         walls.append(rail(*sorted((sign*w, sign*hw)), high, hh))
-        walls.append(block(*sorted((sign*w, sign*(w+t))), high, depth+t, t, roof))
+        walls.append(strip(*sorted((sign*w, sign*(w+t))), [(high, t), *outer, (high, roof)]))
     # The button folds under the PCB. Box it in below the board, then
     # continue the long wall through the existing PCB notch.
-    walls.extend([fixed, block(-w, w, depth, depth+t, t, roof),
-                  block(-w-t, w+t, hh, depth+t, roof, roof+t),
+    rear = strip(-w, w, [(depth, t), *outer, (back, roof), (back, 3*t+rise), (depth, 3*t)])
+    walls.extend([fixed, rear, block(-w-t, w+t, hh, back+t, roof, roof+t),
                   block(-w, w, hh, hh+t, roof+t, top)])
     return walls
 
