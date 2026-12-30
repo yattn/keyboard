@@ -67,6 +67,44 @@ def tilt(door, y, t, angle, shift=0):
     return Pos(0, y+t*sin(radians(angle))+shift, t)*Rot(X=-angle)*Pos(0, -y, -t)*door
 
 
+def well_walls(d, hw, hh, low, high, t, gap, depth, deck_z, pcb_bottom):
+    """Enclose the cell on the removable floor, keeping the exchange path open."""
+    top = deck_z-d["wall_top_gap_mm"]
+    free = 2*gap  # room around moving parts, independent of the fitted catches
+    w = d["clip_width_mm"]/2+free
+    roof = d["bend_axis_z_mm"]+d["inside_radius_mm"]+t+free
+    seat = 2*t+d["end_lip_mm"]+d["tab_headroom_mm"]
+    if not 2*t < seat < roof < roof+t < min(pcb_bottom-gap, top):
+        raise ValueError("invalid AA well height")
+
+    def rail(x0, x1, y, wall):
+        # Rise from the edge of the recess on a printable 45° slope.
+        out = t if wall > 0 else -t
+        run = abs(y-wall)
+        return strip(x0, x1, [(y, t), (y+out, t), (y+out, 2*t),
+                              (wall+out, 2*t+run), (wall+out, top),
+                              (wall, top), (wall, t+run)])
+
+    fixed = rail(-hw, hw, low, -hh)
+    walls = []
+    for sign in (-1, 1):
+        # Bridge each tab separately. The wall above the slot stops a missed tab.
+        x = sign*d["tab_pitch_mm"]/2
+        span = d["tab_width_mm"]/2+free
+        fixed -= block(x-span, x+span, low-t-gap, -hh, 0, seat)
+        # Continue the end bevels up to the shoulders below the contacts.
+        walls.append(Rot(Z=-90*sign)*strip(-hh-t, hh+t, [
+            (hw+gap, t), (hw+t, t), (hw+t, 3*t), (hw, 3*t), (hw, t+gap)]))
+        walls.append(rail(*sorted((sign*w, sign*hw)), high, hh))
+        walls.append(block(*sorted((sign*w, sign*(w+t))), high, depth+t, t, roof))
+    # The button folds under the PCB. Box it in below the board, then
+    # continue the long wall through the existing PCB notch.
+    walls.extend([fixed, block(-w, w, depth, depth+t, t, roof),
+                  block(-w-t, w+t, hh, depth+t, roof, roof+t),
+                  block(-w, w, hh, hh+t, roof+t, top)])
+    return walls
+
+
 def models(design, height=None, *, bare_contacts=False):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch.yaml").items()}
     s = settings(design)
@@ -86,7 +124,7 @@ def models(design, height=None, *, bare_contacts=False):
     limit = half-t-gap
     if not (0 < x_gap <= gap and 0 < y_gap <= gap < lip < t == floor
             and side > anchor and hook < t
-            and length/4+2*t+gap < (pitch-width)/2 < (pitch+width)/2 < hw-t
+            and length/4 < (pitch-width)/2 < (pitch+width)/2 < hw-t
             and hook > gap and hook+gap < stroke < d["pad_slot_mm"]-gap
             and limit > finger and half+gap < length/4
             and (finger-hook+gap)**2 + (t+gap)**2 < finger**2):
@@ -108,7 +146,8 @@ def models(design, height=None, *, bare_contacts=False):
     frame = block(-end-3*t, end+3*t, low-3*t, edge+finger+2*t, 0, t)
     frame -= panel(hw+lip+gap, low, high, t)
     frame -= block(-half-gap, half+gap, side, edge, -t, 2*t)
-    frame -= Pos(0, edge-finger+2*hook, t/2)*Cylinder(finger, 3*t)
+    finger_edge = edge+2*hook
+    frame -= Pos(0, finger_edge-finger, t/2)*Cylinder(finger, 3*t)
     body = panel(hw+lip, low+gap, side, 0)
     # Widen only the exterior up to the start of the end bevels. The two tabs,
     # latch, internal ribs and matching floor keep their original clearances.
@@ -131,11 +170,9 @@ def models(design, height=None, *, bare_contacts=False):
                               (y+t, 2*t+lip), (y+t, t)])
         frame += strip(a-gap, b+gap, [(low, t), (low-t-gap, t),
                                         (low-t-gap, 2*t-2*gap), (low-t+2*gap, 2*t-2*gap)])
-        a, b = sorted((sign*length/4, sign*(length/4+2*t)))
-        for y, wall, direction in ((low, -hh, -1), (high, hh, 1)):
-            walls.append(strip(a, b, [(y, t), (y+direction*t, t), (y+direction*t, 2*t),
-                                        (wall+direction*t, 2*t+abs(y-wall)),
-                                        (wall+direction*t, 3*t), (wall, 3*t), (wall, t+abs(y-wall))]))
+    pcb_bottom = height-e["pcb_top_below_plate_mm"]-e["pcb_thickness_mm"]
+    depth = finger_edge+gap  # Keep the rear wall fully supported behind the finger opening.
+    walls.extend(well_walls(d, hw, hh, low, high, t, gap, depth, height-s.thickness, pcb_bottom))
     frame = check_solid(frame.fuse(*walls).clean(), None, s)
     lid = check_solid((body+latch(d, t, gap, anchor)).clean(), None, s)
     base = floor+e["battery_insulation_space_mm"]
@@ -164,7 +201,7 @@ def models(design, height=None, *, bare_contacts=False):
         check(Pos(Z=-i*t)*door)
     # Reserve space at the integrated plate, including the top of the return bend.
     service = (block(-hw-lip-gap, hw+lip+gap, low-t, high, 0, 3*t)
-               + block(-half-gap, half+gap, anchor, edge+finger, 0, lid.bounding_box().max.Z)) - frame
+               + block(-half-gap, half+gap, anchor, depth, 0, lid.bounding_box().max.Z)) - frame
     parts = {"frame": frame, "lid": lid, "guides": guides, "terminals": terminals, "service": service}
     return parts, {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
                    "trial_press_mm": stroke, "catch_overlap_mm": hook,

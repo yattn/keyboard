@@ -113,11 +113,6 @@ def supports(design, e, floor, trial, low, high, deck_z, *, bare_contacts=False)
     empty(holder, lead, "AA taper meets solder tail")
     guides = Compound(children=[holder, holder.mirror(Plane.YZ)])
     legs = [stop, stop.mirror(Plane.YZ)]
-    # Preserve the existing anti-roll ribs.
-    for sign in (-1, 1):
-        for side in (-1, 1):
-            legs.append(block(*sorted((sign*length/4, sign*(length/4+2*t))),
-                              *sorted((side*hh, side*(hh+t))), 3*t, axis))
     # Flatten the two contacts so containment and collision checks operate
     # on the four physical envelope solids, not nested compounds.
     clearance = Compound(children=[metal, lead, metal.mirror(Plane.YZ),

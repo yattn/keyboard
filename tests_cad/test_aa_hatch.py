@@ -37,6 +37,40 @@ class SnapHatchTests(unittest.TestCase):
         self.assertGreater(volume_intersection(Pos(Z=2*self.gap)*self.lid, self.frame), 0)
         self.assertFalse(self.report["release_force_verified"] or self.report["print_verified"])
 
+    def test_missed_tabs_stop_at_both_slot_roofs(self):
+        # Isolate each tab: the short end bevels already stop a rigid panel
+        # and must not give a false pass if the long edge bows between them.
+        low = -self.hh-2*self.gap
+        depth = self.d["tab_headroom_mm"]
+        for sign in (-1, 1):
+            x = sign*self.d["tab_pitch_mm"]/2
+            span = self.d["tab_width_mm"]/2
+            tab = self.lid & block(x-span, x+span, low-2*self.t, low+2*self.t,
+                                   self.t, 3*self.t)
+            # Shift towards the button far enough to miss the original ramp.
+            missed = Pos(Y=self.d["end_lip_mm"])*tab
+            self.assertAlmostEqual(volume_intersection(Pos(Z=depth)*missed, self.frame), 0)
+            self.assertGreater(volume_intersection(Pos(Z=depth+self.gap)*missed, self.frame), 0)
+            inclined = tilt(tab, low, self.t, 10, 3*self.gap)
+            self.assertGreater(volume_intersection(Pos(Z=depth)*inclined, self.frame), 0)
+
+    def test_well_screens_both_sides_and_button(self):
+        t, hh, hw = self.t, self.hh, self.hw
+        top = self.frame.bounding_box().max.Z
+        roof = self.d["bend_axis_z_mm"]+self.d["inside_radius_mm"]+t+2*self.gap
+        # The two continuous spans close the line of sight above the latch.
+        for y in (-hh-t, hh):
+            screen = block(-hw, hw, y, y+t, roof+t, top)
+            self.assertAlmostEqual(volume_intersection(screen, self.frame), screen.volume)
+        half = self.d["clip_width_mm"]/2
+        cover = block(-half, half, hh, self.d["catch_edge_y_mm"], roof, roof+t)
+        self.assertAlmostEqual(volume_intersection(cover, self.frame), cover.volume)
+        # Only the two tab pockets and the button need unsupported horizontal spans.
+        bridges = [f for f in self.frame.faces() if f.normal_at().Z < -.999
+                   and f.bounding_box().min.Z > 1e-6]
+        self.assertEqual(len(bridges), 3)
+        self.assertLessEqual(max(f.bounding_box().size.X for f in bridges), 10.4+1e-6)
+
     def test_outer_face_gap_on_all_four_edges(self):
         # Take a strip across each axis, clear of the finger opening.
         z = self.t-self.d["end_lip_mm"]

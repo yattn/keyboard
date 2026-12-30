@@ -4,6 +4,8 @@ long_edge_gap_mm: 0.08   # 外面の長辺と枠の片側隙間（幅方向、Y�
 end_lip_mm: 0.8        # 交換口の短辺を覆う45°の着座面
 tab_pitch_mm: 38       # 長辺の固定爪2本の中心間
 tab_width_mm: 6
+tab_headroom_mm: 0.60  # 閉じた固定爪の先端から受けの天井まで。着脱時に爪が回転する
+wall_top_gap_mm: 0.50  # 電池室の長辺の壁と上殻の間
 clip_width_mm: 9.6    # 反対の長辺の折り返し爪
 inside_radius_mm: 1.1
 bend_axis_z_mm: 7.3   # 外底面から折り返しの円弧中心まで
