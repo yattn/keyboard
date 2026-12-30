@@ -1,11 +1,11 @@
-"""C4 B6 upper perimeter around the existing floor and fitted interior."""
+"""Registered C4 perimeter and flared access to the two side controls."""
 from math import ceil, hypot
 
-from build123d import Axis, Face, GeomType, Pos, Solid, Wire, extrude
+from build123d import Face, GeomType, Solid, Wire
 from shapely.geometry import MultiPoint
 
 
-def upper_profile(foot, side, spec):
+def shell_profile(foot, side, spec):
     """Offset the two long front runs, then join the five straight sides tangentially."""
     bounds = foot.bounding_box()
     inner, outer = spec["inner_rear_extension_mm"], spec["outer_extension_mm"]
@@ -25,7 +25,7 @@ def upper_profile(foot, side, spec):
         _, m, b = max(row for row in runs if row[1] < 0)
         _, n, c = max(row for row in runs if row[1] > 0)
     except ValueError as exc:
-        raise ValueError("C4 upper needs two opposing front slopes") from exc
+        raise ValueError("C4 shell needs two opposing front slopes") from exc
     x = (c-b)/(m-n)
     face = Face(Wire.make_polygon([(left, rear), (left, m*left+b), (x, m*x+b),
                                    (right, n*right+c), (right, rear)]))
@@ -46,18 +46,10 @@ def preview_outline(profile):
     return MultiPoint(points).convex_hull
 
 
-def extend_upper(upper, foot, deck, side, trial, floor, pcb_bottom, refs):
-    """Add only the extra perimeter. The USB and switch throats stay at the old wall."""
-    spec = trial["upper_shell"]
-    profile = upper_profile(foot, side, spec)
+def flare_openings(upper, foot, side, trial, pcb_bottom, refs):
+    """Widen the two passages outward from the original straight throats."""
     base = foot.bounding_box()
-    top = deck.bounding_box()
-    stock = Pos(Z=floor)*extrude(profile, amount=top.max.Z-floor, dir=(0, 0, 1))
-    stock = stock.fillet(spec["top_edge_radius_mm"], stock.faces().sort_by(Axis.Z)[-1].edges())
-    original = deck + Pos(Z=floor)*extrude(foot, amount=top.min.Z-floor, dir=(0, 0, 1))
-    if sum(s.volume for s in (original-stock).solids()) > 1e-6:
-        raise ValueError("C4 upper would cut into the original shell")
-
+    reach = trial["upper_shell"]["inner_rear_extension_mm"]+1
     usb = refs["usb-access"].bounding_box()
     origin = base.min.X if side == "right" else base.max.X
     switch_x = refs["power-switch"].bounding_box().center().X
@@ -75,7 +67,6 @@ def extend_upper(upper, foot, deck, side, trial, floor, pcb_bottom, refs):
         return Wire.make_polygon([(switch_x-half, y, 0), (switch_x+half, y, 0),
                                   (switch_x+half, y, z), (switch_x-half, y, z)])
 
-    rim = stock-original
     for frame in (port, switch):
-        rim -= Solid.make_loft([frame(0), frame(spec["inner_rear_extension_mm"]+1)], ruled=True)
-    return (upper+rim).clean(), profile
+        upper -= Solid.make_loft([frame(0), frame(reach)], ruled=True)
+    return upper.clean()

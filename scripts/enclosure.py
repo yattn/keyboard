@@ -16,7 +16,7 @@ def cone(r0, r1, lo, hi):
     return Pos(0, 0, (lo + hi) / 2) * Cone(r0, r1, hi - lo)
 
 
-def shell_blank(core_xy, radius, wall, deck_z, plate, edge_radius, web, usb_corner=None):
+def shell_faces(core_xy, radius, wall, usb_corner=None):
     """Exact parallel arcs from the same core used by the polygon preview."""
     core = Wire.make_polygon([(x, y, 0) for x, y in core_xy], close=True)
     inner = Face(core.offset_2d(radius) if radius else core)
@@ -32,11 +32,7 @@ def shell_blank(core_xy, radius, wall, deck_z, plate, edge_radius, web, usb_corn
         outer = Face(inner.outer_wire().offset_2d(wall))
     else:
         outer = Face(core.offset_2d(radius+wall))
-    if not 0 < edge_radius < plate or wall-edge_radius < web-1e-6:
-        raise ValueError("upper fillet leaves insufficient material")
-    deck = Pos(0, 0, deck_z) * extrude(outer, amount=plate, dir=(0, 0, 1))
-    deck = deck.fillet(edge_radius, deck.faces().sort_by(Axis.Z)[-1].edges())
-    return inner, outer, deck
+    return inner, outer
 
 
 def cup_and_sensor(orbit, g, unit, deck_z, height, web, floor_gap, empty):

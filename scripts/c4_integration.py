@@ -9,11 +9,11 @@ from pathlib import Path
 
 from build123d import Axis, Box, Compound, Cylinder, Edge, Face, GeomType, Pos, Rot, Sphere, Wire, export_step, extrude, fillet
 
-from scripts.enclosure import cup_and_sensor, cup_mount_reliefs, cylinder, mount_cup, shell_blank
+from scripts.enclosure import cup_and_sensor, cup_mount_reliefs, cylinder, mount_cup, shell_faces
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output, pcb_geometry
-from scripts.c4_upper import extend_upper, preview_outline
+from scripts.c4_upper import flare_openings, preview_outline, shell_profile
 from scripts.c4_press_fit import board_relief, fasten
 from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa, wired_pair
@@ -402,7 +402,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
     report["minimum_wall_mm"] = plan["minimum_wall_mm"]  # conservative 2D chord lower bound
     report["base_wall_offset_mm"] = wall
     report["outline_chord_error_bound_mm"] = (wall+plan["inner_radius_mm"])*(1-cos(pi/20))
-    # Keep the automatic base and user-edited outlines independent of the B6 upper.
+    # Only the registered layout uses the shared rounded profile.
     standard = not manual_outlines(data) and pcb_geometry(data) == pcb_geometry(default_shape(design))
     if standard:
         spec = trial["upper_shell"]
@@ -424,11 +424,28 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
         corner_xy = plan["usb_corner"]
         if corner_xy and side == "left":
             corner_xy = (axis-corner_xy[0], corner_xy[1])
-        inner_face, outer_face, deck = shell_blank(core, plan["inner_radius_mm"], wall, deck_z, s.thickness,
-                                                   trial["outer_top_edge_radius_mm"], s.web, corner_xy)
-        uncut_deck = deck
-        perimeter = [[x, -y] for x, y in outer]
-        area = plan["outer"].area
+        inner_face, foot = shell_faces(core, plan["inner_radius_mm"], wall, corner_xy)
+        if standard:
+            outer_face = shell_profile(foot, side, spec)
+            # Keep the existing cavity except at the square USB corner, where
+            # the inside of the R16 wall follows the outside at full thickness.
+            inside = Face(outer_face.outer_wire().offset_2d(-wall))
+            inner_face, = (inner_face & inside).faces()
+            edge_radius = spec["top_edge_radius_mm"]
+            outline = preview_outline(outer_face)
+            perimeter = list(outline.exterior.coords)[:-1]
+            area = outline.area
+        else:
+            outer_face = foot
+            edge_radius = trial["outer_top_edge_radius_mm"]
+            if wall-edge_radius < s.web-1e-6:
+                raise ValueError("upper fillet leaves insufficient material")
+            perimeter = [[x, -y] for x, y in outer]
+            area = plan["outer"].area
+        if not 0 < edge_radius < s.thickness:
+            raise ValueError("upper fillet must fit within the deck")
+        deck = Pos(Z=deck_z)*extrude(outer_face, amount=s.thickness, dir=(0,0,1))
+        deck = deck.fillet(edge_radius, deck.faces().sort_by(Axis.Z)[-1].edges())
         floor_shape = extrude(outer_face, amount=floor, dir=(0,0,1))
         outside = extrude(outer_face, amount=deck_z, dir=(0,0,1))
         uncut_deck_volume = deck.volume
@@ -531,10 +548,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
             upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         if standard:
-            upper, outer_face = extend_upper(upper, outer_face, uncut_deck, side, trial, floor, pcb_bottom, references)
-            outline = preview_outline(outer_face)
-            perimeter = list(outline.exterior.coords)[:-1]
-            area = outline.area
+            upper = flare_openings(upper, foot, side, trial, pcb_bottom, references)
             empty(upper, references["usb-access"], "upper shell obstructs USB access")
         if side == "right":
             shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,
@@ -650,7 +664,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
         bb = upper.bounding_box()
         report[side] = {"switch_count": len(keys), "size_mm": [bb.size.X, bb.size.Y, bb.max.Z],
                         "outer_xy_mm": perimeter, "outer_area_mm2": area,
-                        "bottom_area_mm2": plan["outer"].area,
+                        "bottom_area_mm2": area,
                         "exact_cad_outer_area_mm2": outer_face.area,
                         "placement": placement, "pcb_edges_xy_mm": edges}
     return result, report
