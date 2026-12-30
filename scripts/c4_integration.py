@@ -13,7 +13,8 @@ from scripts.enclosure import cup_and_sensor, cup_mount_reliefs, cylinder, mount
 from scripts.candidate import default_shape, read_shape, dimension_spec, electronics_placement, normalize_shape, validate_shape, shape_dimensions, manual_outlines
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output, pcb_geometry
-from scripts.c4_upper import flare_openings, preview_outline, shell_profile
+from scripts.c4_power import guide
+from scripts.c4_upper import flare_usb, preview_outline, shell_profile
 from scripts.c4_press_fit import board_relief, fasten
 from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa, wired_pair
@@ -228,7 +229,7 @@ def fit_board(pcb, keys, pins, notch, trial, pcb_bottom, pcb_top, s):
     return board
 
 
-def trial_controls(side, axis, trial, bottom, deck, board, refs, outside, cavity, floor, pcb_bottom, pcb_top, s, sphere=None, sensor_window=None):
+def trial_controls(side, axis, trial, bottom, deck, board, refs, outside, cavity, floor, pcb_bottom, pcb_top, s, sphere=None, sensor_window=None, *, slider=False):
     """Extend rear switch access to the bottom seam and check FPC entry."""
     x = trial["power_switch_x_mm"]
     if side == "left":
@@ -273,10 +274,16 @@ def trial_controls(side, axis, trial, bottom, deck, board, refs, outside, cavity
     if volume_intersection(bottom, access) <= 1e-6:
         raise ValueError("power switch access does not reach wall")
     check_usb_exit(outside, Pos(x,-y,0), aw, 10, floor, pcb_bottom-.1)
-    bottom -= box_at(x, y-5, aw, 10, floor, pcb_bottom-.1)
+    if not slider:
+        bottom -= box_at(x, y-5, aw, 10, floor, pcb_bottom-.1)
     for item in (body, leads, actuator):
         empty(item, bottom, "power switch meets case")
     check_solid(bottom, None, s)
+    if slider:
+        # Keep the full travel envelope above. Show exactly one detent in the assembly.
+        d = trial["power_slider"]
+        actuator = box_at(x+d["lever_throw_mm"]/2, y-.9, d["lever_width_mm"], 1.8,
+                          pcb_bottom-3.3, pcb_bottom-1.8)
     refs["power-switch"] = Compound(children=[body, leads, actuator, *locators])
     if side == "right":
         x, y = trial["fpc_connector_xy_mm"]
@@ -516,7 +523,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
         board = fit_board(references["pcb"], keys, references["top-pins"], notch, trial, pcb_bottom, pcb_top, s)
         lower, board = trial_controls(side, axis, trial, lower, deck, board, references, outside, cavity,
                                       floor, pcb_bottom, pcb_top, s, sphere if side == "right" else None,
-                                      pcb_cut if side == "right" else None)
+                                      pcb_cut if side == "right" else None, slider=standard)
         bb = outside.bounding_box()
         x0, x1 = bb.min.X, bb.max.X
         y0 = bb.min.Y
@@ -549,7 +556,14 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
             upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         if standard:
-            upper = flare_openings(upper, foot, side, trial, pcb_bottom, references)
+            upper = flare_usb(upper, foot, side, trial, references)
+            power = references["power-switch"]
+            x = power.bounding_box().center().X
+            upper, slide = guide(upper, trial, x, bb.max.Y, floor, pcb_bottom)
+            slide = Pos(X=trial["power_slider"]["lever_throw_mm"]/2)*slide
+            for part in (power, upper, bottom, references["pcb"], references["sockets"]):
+                empty(slide, part, "rear power slider obstructed")
+            result[f"c4-{side}-power-slider"] = check_solid(slide, None, s)
             empty(upper, references["usb-access"], "upper shell obstructs USB access")
         if side == "right":
             shell, cup_part, mount = mount_cup(upper, optic, ball_pose, orbit, g,

@@ -18,13 +18,13 @@ function createStudioView(boot, edit) {
     "dpad-cap": "十字キー円盤（組立姿勢）", "dpad-face": "十字型操作面（組立姿勢）",
     "dpad-press": "十字押圧板（組立姿勢）", "dpad-dome": "固定ドーム（組立姿勢）", "ref-membrane": "交換ラバーの参考包絡",
     "ref-top-pins": "BMP上面ピン", "ref-ball": "球",
-    "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
+    "power-slider": "電源つまみ", "ref-power-switch": "電源スイッチ（仮）", "ref-fpc-entry": "FPC接続余裕（仮）"
   };
   const dpadLayers = ["dpad-cap", "dpad-face", "dpad-press", "dpad-dome"];
-  const layers = new Set(["upper", "bottom", "lid", "cup", "ref-caps", "ref-ball", ...dpadLayers]);
+  const layers = new Set(["upper", "bottom", "power-slider", "lid", "cup", "ref-caps", "ref-ball", ...dpadLayers]);
   let previousLayers;
   const layerInputs = new Map();
-  const cadOnly = new Set(["cup","lid","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry",
+  const cadOnly = new Set(["cup","lid","power-slider","fit-board","ref-sockets","ref-switches","ref-top-pins","ref-power-switch","ref-fpc-entry",
                            ...dpadLayers,"ref-membrane"]);
   const electronicLayers = ["ref-battery","ref-bmp","ref-usb-access","ref-hatch"];
   const visibleLayer = name => layers.has(name);
@@ -105,7 +105,7 @@ function createStudioView(boot, edit) {
     if(electronicsVisible()){
       previousLayers=new Set(layers);
       for(const name of electronicLayers)layers.add(name);
-      for(const name of ["upper","lid","cup","ref-caps",...dpadLayers])layers.delete(name);
+      for(const name of ["upper","lid","power-slider","cup","ref-caps",...dpadLayers])layers.delete(name);
     }else if(previousLayers){layers.clear();for(const name of previousLayers)layers.add(name);previousLayers=null;}
     edit.redraw2D();refresh(true);
   });

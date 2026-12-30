@@ -25,6 +25,7 @@ PARTS = {
     "ref-caps": ("#f2f2f2", "#f2f2f2"),
     "ref-top-pins": ("#ffb15a", "#ffb15a"),
     "ref-ball": (None, "#ff8b00"),
+    "power-slider": ("#ff7815", "#ff7815"),
     "ref-power-switch": ("#ff6060", "#ff6060"),
     "ref-fpc-entry": (None, "#00ed8a"),
     "dpad-cap": ("#ff9a00", None),
@@ -83,7 +84,7 @@ def _stage(integration, output, pcb):
         outlines[side] = report[side]["outer_xy_mm"]
         meshes[side] = {}
         for key, colors in PARTS.items():
-            if colors[index] is None:
+            if colors[index] is None or (key == "power-slider" and f"c4-{side}-{key}.stl" not in hashes):
                 continue
             filename = f"c4-{side}-{key}.stl"
             meshes[side][key] = {"url": publish(filename), "color": colors[index]}
