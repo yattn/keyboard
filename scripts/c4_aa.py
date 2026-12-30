@@ -113,11 +113,6 @@ def supports(design, e, floor, trial, low, high, deck_z, *, bare_contacts=False)
     empty(holder, lead, "AA taper meets solder tail")
     guides = Compound(children=[holder, holder.mirror(Plane.YZ)])
     legs = [stop, stop.mirror(Plane.YZ)]
-    # Preserve the existing anti-roll ribs.
-    for sign in (-1, 1):
-        for side in (-1, 1):
-            legs.append(block(*sorted((sign*length/4, sign*(length/4+2*t))),
-                              *sorted((side*hh, side*(hh+t))), 3*t, axis))
     # Flatten the two contacts so containment and collision checks operate
     # on the four physical envelope solids, not nested compounds.
     clearance = Compound(children=[metal, lead, metal.mirror(Plane.YZ),
@@ -178,12 +173,13 @@ def install(parts, report, side, pose, floor, outside, bottom, battery, removal,
     bb = frame.bounding_box()
     blank = block(bb.min.X, bb.max.X, bb.min.Y, bb.max.Y, 0, floor)
     cut = placed(blank-frame, side, pose)
-    walls = placed(frame-blank, side, pose)
+    stops = placed(frame-blank, side, pose)
     lid = placed(parts["lid"], side, pose)
     terminals = placed(parts["terminals"], side, pose)
     guides = placed(parts["guides"], side, pose)
-    for label, item in (("guides", guides), ("cut", cut), ("walls", walls), ("lid", lid),
-                        ("terminals", terminals)):
+    sides = placed(parts["sides"], side, pose)
+    for label, item in (("guides", guides), ("sides", sides), ("cut", cut), ("stops", stops),
+                        ("lid", lid), ("terminals", terminals)):
         # OCP common volume for nested or touching solids can be unreliable.
         # Check the actual material outside the enclosure one solid at a time.
         excess = sum(s.volume for solid in item.solids()
@@ -194,11 +190,12 @@ def install(parts, report, side, pose, floor, outside, bottom, battery, removal,
     # Only the AA additions must clear the untrimmed component envelopes.
     for item in obstacles:
         empty(lid, item, "AA lid meets component")
-        empty(walls, item, "AA tray meets component")
+        empty(stops, item, "AA tray meets component")
         empty(guides, item, "AA tray meets component")
+        empty(sides, item, "AA sides meet component")
         for terminal in terminals.solids():
             empty(terminal, item, "AA terminal envelope meets component")
-    bottom = (bottom-cut).fuse(*walls.solids()).clean()
+    bottom = (bottom-cut).fuse(*stops.solids()).clean()
     empty(removal, bottom, "AA tray obstructs downward exchange")
     empty(lid, bottom, "AA lid meets the bottom")
     empty(battery, bottom, "AA tray meets dummy")

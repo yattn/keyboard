@@ -1,7 +1,7 @@
 """C4 AA door. Insert two tabs, then snap the single folded latch into the floor."""
 from math import radians, sin, sqrt
 
-from build123d import Axis, Cylinder, Edge, Face, Pos, Rot, Wire, chamfer, extrude
+from build123d import Axis, Compound, Cylinder, Edge, Face, Pos, Rot, Wire, chamfer, extrude
 
 from scripts.candidate import default_shape
 from scripts.c4_aa import strip, supports
@@ -67,6 +67,24 @@ def tilt(door, y, t, angle, shift=0):
     return Pos(0, y+t*sin(radians(angle))+shift, t)*Rot(X=-angle)*Pos(0, -y, -t)*door
 
 
+def well_sides(d, hw, hh, t, gap, play, deck_z):
+    """Two straight walls grow from the upper deck. Only the catches need relief."""
+    seat = 2*t+d["end_lip_mm"]+d["tab_headroom_mm"]
+    crown = d["bend_axis_z_mm"]+d["inside_radius_mm"]+t+2*gap
+    if not t+play < seat < crown < deck_z:
+        raise ValueError("invalid AA wall clearance")
+    fixed = block(-hw, hw, -hh-t, -hh, t+play, deck_z)
+    # Clear both the tab and its wider ramp on the removable floor.
+    span = d["tab_width_mm"]/2+gap+play
+    for sign in (-1, 1):
+        x = sign*d["tab_pitch_mm"]/2
+        fixed -= block(x-span, x+span, -hh-t, -hh, 0, seat)
+    button = block(-hw, hw, hh, hh+t, t+play, deck_z)
+    half = d["clip_width_mm"]/2+2*gap
+    button -= block(-half, half, hh, hh+t, 0, crown)
+    return Compound(children=[fixed, button])
+
+
 def models(design, height=None, *, bare_contacts=False):
     d = {k: number(v, k, True) for k, v in read_yaml(design/"aa-hatch.yaml").items()}
     s = settings(design)
@@ -86,14 +104,14 @@ def models(design, height=None, *, bare_contacts=False):
     limit = half-t-gap
     if not (0 < x_gap <= gap and 0 < y_gap <= gap < lip < t == floor
             and side > anchor and hook < t
-            and length/4+2*t+gap < (pitch-width)/2 < (pitch+width)/2 < hw-t
+            and length/4 < (pitch-width)/2 < (pitch+width)/2 < hw-t
             and hook > gap and hook+gap < stroke < d["pad_slot_mm"]-gap
             and limit > finger and half+gap < length/4
             and (finger-hook+gap)**2 + (t+gap)**2 < finger**2):
         raise ValueError("invalid AA snap fit dimensions")
     if height is None:
         height = default_shape(design)["dimensions"]["height"]
-    walls, guides, terminals, extra = supports(design, e, floor, trial, low,
+    stops, guides, terminals, extra = supports(design, e, floor, trial, low,
                                               side+trial["lid_recess_margin_mm"],
                                               height-s.thickness, bare_contacts=bare_contacts)
     # A 45° end seat prevents inward travel. Keep the whole AA exchange opening clear.
@@ -117,7 +135,7 @@ def models(design, height=None, *, bare_contacts=False):
     # The two tab-side corners swing into the 45° end seats as the lid tilts.
     corners = rim.edges().filter_by(Axis.Z).group_by(Axis.Y)[0]
     body += chamfer(corners, gap)
-    # Reinforce the long sides away from the cell. Continue the roll stops down to the floor.
+    # Reinforce the long sides of the lid away from the cell.
     for y in (-side+gap+t, side-gap-2*t):
         body += block(-hw+2*t, hw-2*t, y, y+t, t, 2*t)
     for sign in (-1, 1):
@@ -131,15 +149,17 @@ def models(design, height=None, *, bare_contacts=False):
                               (y+t, 2*t+lip), (y+t, t)])
         frame += strip(a-gap, b+gap, [(low, t), (low-t-gap, t),
                                         (low-t-gap, 2*t-2*gap), (low-t+2*gap, 2*t-2*gap)])
-        a, b = sorted((sign*length/4, sign*(length/4+2*t)))
-        for y, wall, direction in ((low, -hh, -1), (high, hh, 1)):
-            walls.append(strip(a, b, [(y, t), (y+direction*t, t), (y+direction*t, 2*t),
-                                        (wall+direction*t, 2*t+abs(y-wall)),
-                                        (wall+direction*t, 3*t), (wall, 3*t), (wall, t+abs(y-wall))]))
-    frame = check_solid(frame.fuse(*walls).clean(), None, s)
+    frame = check_solid(frame.fuse(*stops).clean(), None, s)
     lid = check_solid((body+latch(d, t, gap, anchor)).clean(), None, s)
-    base = floor+e["battery_insulation_space_mm"]
+    insulation = e["battery_insulation_space_mm"]
+    base = floor+insulation
+    if height-s.thickness < base+diameter+insulation-1e-6:
+        raise ValueError("insufficient clearance behind AA cell")
+    sides = well_sides(d, hw, hh, t, gap, trial["bottom_wall_gap_mm"], height-s.thickness)
+    empty(sides, frame, "AA sides meet floor")
+    empty(sides, terminals, "AA sides meet terminals")
     sweep = block(-hw, hw, -hh, hh, -diameter, base+diameter)
+    empty(sweep, sides, "AA sides obstruct exchange")
     dummy = Pos(0, 0, base+diameter/2)*Rot(Y=90)*Cylinder(diameter/2, length)
     empty(sweep, guides, "contact guides obstruct AA exchange")
     empty(sweep, frame, "frame obstructs AA exchange")
@@ -152,7 +172,7 @@ def models(design, height=None, *, bare_contacts=False):
     # Prescribed kinematics only. Pull the tabs free after lifting the latch end.
     pressed = body+latch(d, t, gap, anchor, stroke)
     def check(door):
-        for part in (frame, dummy, guides, terminals):
+        for part in (frame, dummy, guides, terminals, sides):
             empty(door, part, "AA door binds during removal")
 
     for angle in (0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30):
@@ -164,8 +184,9 @@ def models(design, height=None, *, bare_contacts=False):
         check(Pos(Z=-i*t)*door)
     # Reserve space at the integrated plate, including the top of the return bend.
     service = (block(-hw-lip-gap, hw+lip+gap, low-t, high, 0, 3*t)
-               + block(-half-gap, half+gap, anchor, edge+finger, 0, lid.bounding_box().max.Z)) - frame
-    parts = {"frame": frame, "lid": lid, "guides": guides, "terminals": terminals, "service": service}
+               + block(-half-gap, half+gap, anchor, edge+finger, 0, lid.bounding_box().max.Z)) - frame - sides
+    parts = {"frame": frame, "lid": lid, "sides": sides, "guides": guides,
+             "terminals": terminals, "service": service}
     return parts, {**extra, "opening_mm": [2*hw, 2*hh], "nominal_dummy_gap_mm": base-t,
                    "trial_press_mm": stroke, "catch_overlap_mm": hook,
                    "print_verified": False, "release_force_verified": False}

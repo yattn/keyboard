@@ -17,7 +17,7 @@ class SnapHatchTests(unittest.TestCase):
     def setUpClass(cls):
         design = ROOT/"design"
         parts, cls.report = models(design)
-        cls.frame, cls.lid = parts["frame"], parts["lid"]
+        cls.frame, cls.lid, cls.sides = parts["frame"], parts["lid"], parts["sides"]
         trial = read_yaml(design/"case.yaml")["mechanical_trial"]
         cls.t, cls.gap = trial["lid_thickness_mm"], trial["lid_side_clearance_mm"]
         cls.d = read_yaml(design/"aa-hatch.yaml")
@@ -36,6 +36,36 @@ class SnapHatchTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(end, self.frame), end.volume)
         self.assertGreater(volume_intersection(Pos(Z=2*self.gap)*self.lid, self.frame), 0)
         self.assertFalse(self.report["release_force_verified"] or self.report["print_verified"])
+
+    def test_missed_tabs_stop_at_both_slot_roofs(self):
+        # Isolate each tab: the short end bevels already stop a rigid panel
+        # and must not give a false pass if the long edge bows between them.
+        low = -self.hh-2*self.gap
+        depth = self.d["tab_headroom_mm"]
+        for sign in (-1, 1):
+            x = sign*self.d["tab_pitch_mm"]/2
+            span = self.d["tab_width_mm"]/2
+            tab = self.lid & block(x-span, x+span, low-2*self.t, low+2*self.t,
+                                   self.t, 3*self.t)
+            # Shift towards the button far enough to miss the original ramp.
+            missed = Pos(Y=self.d["end_lip_mm"])*tab
+            self.assertAlmostEqual(volume_intersection(Pos(Z=depth)*missed, self.sides), 0)
+            self.assertGreater(volume_intersection(Pos(Z=depth+self.gap)*missed, self.sides), 0)
+            inclined = tilt(tab, low, self.t, 10, 3*self.gap)
+            self.assertGreater(volume_intersection(Pos(Z=depth)*inclined, self.sides), 0)
+
+    def test_upper_walls_print_directly_from_the_deck(self):
+        top = self.sides.bounding_box().max.Z
+        self.assertEqual(len(self.sides.solids()), 2)
+        # The shell prints upside down. All upward-facing ledges must be on its deck.
+        for wall in self.sides.solids():
+            for face in wall.faces():
+                if face.normal_at().Z > .001:
+                    self.assertAlmostEqual(face.center().Z, top)
+        # The floor prints flat with no bridges over the catches.
+        for face in self.frame.faces():
+            if face.normal_at().Z < -.999:
+                self.assertAlmostEqual(face.center().Z, 0)
 
     def test_outer_face_gap_on_all_four_edges(self):
         # Take a strip across each axis, clear of the finger opening.
@@ -58,6 +88,7 @@ class SnapHatchTests(unittest.TestCase):
             for y in (-y_gap, 0, y_gap):
                 seated = Pos(x, y, 0)*self.lid
                 self.assertAlmostEqual(volume_intersection(seated, self.frame), 0)
+                self.assertAlmostEqual(volume_intersection(seated, self.sides), 0)
                 # Two tabs on one edge and both sides of the finger relief on the other.
                 pulled = Pos(Z=-2.5*self.gap)*seated
                 hits = (pulled & self.frame).solids()

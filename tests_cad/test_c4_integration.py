@@ -184,6 +184,15 @@ class C4IntegrationTests(unittest.TestCase):
             # The full cell opening projects onto a continuous top deck.
             top_patch = Pos(0,0,h-floor_z)*access
             self.assertAlmostEqual(volume_intersection(top_patch,deck),top_patch.volume, places=4)
+            # Sample both long walls at a solid section, away from the three catches.
+            at = access.center()
+            t = trial["lid_thickness_mm"]
+            for sign in (-1, 1):
+                x = at.X+sign*(e["battery_opening_mm"][1]+t)/2
+                wall = box_at(x, -at.Y+e["battery_cell_mm"][0]/4, t, t,
+                              floor_z+trial["bottom_wall_gap_mm"], h-report["plate_mm"])
+                self.assertAlmostEqual(volume_intersection(deck, wall), wall.volume, places=5)
+                self.assertAlmostEqual(volume_intersection(shell, wall), 0)
             # A seated lid covers the opening and cannot simply fall straight out.
             self.assertAlmostEqual(volume_intersection(lid,access), access.volume, places=4)
             self.assertGreater(volume_intersection(Pos(0,0,-.6)*lid,shell), .01)

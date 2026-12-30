@@ -28,6 +28,23 @@ class IntegratedAATests(unittest.TestCase):
         cls.pcb_top = cls.h-cls.e["pcb_top_below_plate_mm"]
         cls.pcb_bottom = cls.pcb_top-cls.e["pcb_thickness_mm"]
 
+    def test_electronics_and_floor_slide_past_upper_walls(self):
+        sides, frame = self.parts["sides"], self.parts["frame"]
+        play = self.trial["bottom_wall_gap_mm"]
+        self.assertAlmostEqual(sides.bounding_box().min.Z, self.floor+play)
+        self.assertAlmostEqual(sides.distance_to(frame), play)
+        # A short stop remains at either end of the removable floor.
+        # Between them only the two original catches project above it.
+        half = self.e["battery_cell_mm"][0]/2
+        above = block(-half, half, -self.e["battery_hatch_mm"][1],
+                      self.e["battery_hatch_mm"][1], 2*self.floor, self.h)
+        empty(frame, above, "AA floor still has long walls")
+        for dz in (0, .5, 1, 2, 3, 5, 8, self.h):
+            for part in (frame, self.parts["terminals"]):
+                empty(Pos(Z=-dz)*part, sides, "AA side obstructs vertical exit")
+        with self.assertRaisesRegex(ValueError, "clearance behind AA"):
+            models(ROOT/"design", self.h-.3)
+
     def test_lid_clearance_and_open_contact_guides(self):
         frame, lid = self.parts["frame"], self.parts["lid"]
         r = self.report
@@ -97,7 +114,7 @@ class IntegratedAATests(unittest.TestCase):
         fit = self.trial["lid_side_clearance_mm"]
         for dx in (-play, 0, play):
             seated = Pos(contact+dx-length, 0, axis)*Rot(Y=90)*cell
-            for key in ("guides", "frame"):
+            for key in ("guides", "frame", "sides"):
                 empty(seated, self.parts[key], "seated dummy meets AA support")
             for shift in (-fit, 0, fit):
                 lid = Pos(X=shift)*self.parts["lid"]
@@ -122,7 +139,7 @@ class IntegratedAATests(unittest.TestCase):
             pose = Pos(1, -2, 0)*Rot(Z=-90*sign)
             leads, data = wired_pair(self.c, side, pose, pcb, self.pcb_bottom, self.pcb_top)
             self.assertEqual(data["pads_xy_mm"], [[1+sign*y, 2+x], [1+sign*y, 2-x]])
-            for name in ("guides", "frame", "lid"):
+            for name in ("guides", "frame", "sides", "lid"):
                 empty(leads, placed(self.parts[name], side, pose), f"lead meets {name}")
         with self.assertRaisesRegex(ValueError, "wire pad outside PCB"):
             wired_pair(self.c, "right", Pos(20, 0, 0), pcb, self.pcb_bottom, self.pcb_top)

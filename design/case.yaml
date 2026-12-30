@@ -25,7 +25,7 @@ mechanical_trial:
     usb_seat_below_deck_mm: 6.1 # 先頭だけUSBの挿入域より上で受ける
     push_slot_mm: [3.8, 0.8] # 底面から上殻を押す工具穴。長辺を合わせる
     usb_push_xy_mm: [-42.58, 27] # USB脇だけ電池蓋と重ならない側壁に置く
-  bottom_wall_gap_mm: 0.25 # 着脱底板に一体形成した電池枠と上シェルの公称隙間
+  bottom_wall_gap_mm: 0.25 # 底板と上殻の公称隙間。電池室の壁にも適用
   outer_corner_radius_mm: 7 # 自動外形の側壁を含む外周R
   outer_top_edge_radius_mm: 1 # 上縁だけを丸め、側壁上の水平肉厚1mmを残す
   upper_shell: # 登録配置の上殻・底板の共通外形。取付部は維持
