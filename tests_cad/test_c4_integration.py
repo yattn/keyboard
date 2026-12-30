@@ -33,7 +33,7 @@ class C4IntegrationTests(unittest.TestCase):
     def test_clearance_models(self):
         shapes, report = models(include_references=True)
         parts = {f"c4-{side}-{kind}" for side in ("left","right")
-                 for kind in ("upper","bottom","lid","fit-board")}
+                 for kind in ("upper","bottom","lid","power-slider","fit-board")}
         refs = {f"c4-{side}-ref-{kind}" for side in ("left", "right")
                 for kind in ("pcb", "battery", "bmp", "sockets", "usb-access",
                              "hatch", "switches", "caps", "top-pins", "power-switch")}
@@ -88,17 +88,33 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(volume_intersection(switch, shapes[f"c4-{side}-bottom"]), 0)
             x = report["mechanical_trial"]["power_switch_x_mm"]
             x = x if side == "right" else axis-x
-            rear = report["mechanical_trial"]["power_switch_body_y_mm"]
-            width = report["mechanical_trial"]["power_switch_access_width_mm"]
-            for part in ("upper", "bottom"):
-                shell_part = shapes[f"c4-{side}-{part}"]
-                depth = rear+shell_part.bounding_box().max.Y
-                opening = box_at(x, rear-depth/2, width, depth, floor_z, pcb_bottom-.1)
-                self.assertAlmostEqual(volume_intersection(opening, shell_part), 0)
-            # Probe the 22.2 mm flare within the last 0.1 mm of the rear wall.
-            mouth = box_at(x, -7.64, 21.7, .1, floor_z, pcb_bottom)
-            self.assertAlmostEqual(volume_intersection(mouth, upper), 0)
-            self.assertGreater(volume_intersection(box_at(x, -7.64, 22.4, .1, floor_z, pcb_bottom), upper), 0)
+            slide = shapes[f"c4-{side}-power-slider"]
+            d = report["mechanical_trial"]["power_slider"]
+            center = Pos(X=-d["lever_throw_mm"]/2)*slide
+            self.assertAlmostEqual(center.bounding_box().center().X, x, places=5)
+            self.assertAlmostEqual(slide.bounding_box().min.Z, floor_z, places=5)
+            self.assertAlmostEqual(slide.bounding_box().max.Y - upper.bounding_box().max.Y,
+                                   d["projection_mm"], places=5)
+            # Each fork face must pick up the lever after the designed free play.
+            play = (d["fork_slot_mm"] - d["lever_width_mm"])/2
+            self.assertGreater(play, 0)
+            self.assertLess(play + d["lever_throw_mm"]/2, d["max_offset_mm"])
+            for sign in (-1,1):
+                self.assertAlmostEqual(volume_intersection(Pos(X=sign*play)*slide, switch), 0)
+                self.assertGreater(volume_intersection(Pos(X=sign*(play+.05))*slide, switch), 0)
+            # Check both end stops, not just the displayed position. The lip
+            # and inner guide retain the plate, the floor closes its entry.
+            for dx in (-d["max_offset_mm"],0,d["max_offset_mm"]):
+                moved = Pos(X=dx)*center
+                for body in (upper, shapes[f"c4-{side}-bottom"], shapes[f"c4-{side}-ref-pcb"]):
+                    self.assertAlmostEqual(volume_intersection(moved, body), 0)
+                for sign in (-1,1):
+                    self.assertGreater(volume_intersection(Pos(Y=sign*.4)*moved, upper),0)
+            self.assertGreater(volume_intersection(Pos(Z=-.3)*center,shapes[f"c4-{side}-bottom"]),0)
+            for dz in (0,1,2,4,6,8,11,14):
+                # Withdraw the slide with the PCB still seated and the floor removed.
+                for body in (upper, switch):
+                    self.assertAlmostEqual(volume_intersection(Pos(Z=-dz)*slide,body),0)
             self.assertFalse(report[side]["placement"]["cell_removal_verified"])
             self.assertEqual(report[side]["placement"]["top_pin_conflicts"], 0)
             trial = report["mechanical_trial"]

@@ -1,4 +1,4 @@
-"""Registered C4 perimeter and flared access to the two side controls."""
+"""Registered C4 perimeter and flared USB access."""
 from math import ceil, hypot
 
 from build123d import Face, GeomType, Solid, Wire
@@ -46,13 +46,12 @@ def preview_outline(profile):
     return MultiPoint(points).convex_hull
 
 
-def flare_openings(upper, foot, side, trial, pcb_bottom, refs):
-    """Widen the two passages outward from the original straight throats."""
+def flare_usb(upper, foot, side, trial, refs):
+    """Widen the USB passage from its straight throat."""
     base = foot.bounding_box()
     reach = trial["upper_shell"]["inner_rear_extension_mm"]+1
     usb = refs["usb-access"].bounding_box()
     origin = base.min.X if side == "right" else base.max.X
-    switch_x = refs["power-switch"].bounding_box().center().X
 
     def port(d):
         x = origin-d if side == "right" else origin+d
@@ -60,13 +59,4 @@ def flare_openings(upper, foot, side, trial, pcb_bottom, refs):
                                    usb.center().Z+j*(usb.size.Z+d)/2)
                                   for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
 
-    def switch(d):
-        y = base.max.Y+d
-        half = trial["power_switch_access_width_mm"]/2 + 2*d
-        z = pcb_bottom-.1+d
-        return Wire.make_polygon([(switch_x-half, y, 0), (switch_x+half, y, 0),
-                                  (switch_x+half, y, z), (switch_x-half, y, z)])
-
-    for frame in (port, switch):
-        upper -= Solid.make_loft([frame(0), frame(reach)], ruled=True)
-    return upper.clean()
+    return (upper - Solid.make_loft([port(0), port(reach)], ruled=True)).clean()
