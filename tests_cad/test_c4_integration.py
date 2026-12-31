@@ -264,13 +264,25 @@ class C4IntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(usb.bounding_box().size.Y, 13)
             self.assertAlmostEqual(usb.bounding_box().size.Z, 8)
             self.assertGreater(place["usb_opening_volume_mm3"], 13*8*dims["wall"])
-            # Two millimetres outside the original wall, the opening is 15 x 10 mm.
+            # The old 15 x 10 mm flare must now hit material. Check both sides
+            # through the full shell thickness, including the curved rear corner.
+            spec = trial["upper_shell"]
+            width, height, radius = spec["usb_opening_mm"]
             sign = -1 if side == "right" else 1
-            wall_x = plan["outer"].bounds[0]
-            if side == "left":
-                wall_x = axis-wall_x
-            flare = Pos(wall_x+sign*2.05, usb.center().Y, usb.center().Z)*Box(.1, 15, 10)
-            self.assertAlmostEqual(volume_intersection(flare, upper), 0)
+            bounds = upper.bounding_box()
+            wall_x = bounds.min.X if side == "right" else bounds.max.X
+            station = Pos(wall_x-sign*2, usb.center().Y, usb.center().Z)
+            tail = station*Box(12,12.35,6.5)
+            self.assertAlmostEqual(volume_intersection(tail, upper),0)
+            self.assertGreaterEqual(tail.distance_to(upper),.20)
+            self.assertGreater(volume_intersection(station*Box(.1,15,10), upper),0)
+            throat = station*Box(.1,width,height)
+            self.assertGreater(volume_intersection(throat, upper),0)
+            rounded = fillet(throat.edges().filter_by(Axis.X),radius)
+            self.assertAlmostEqual(volume_intersection(rounded, upper),0)
+            for dw,dh in ((.1,0),(0,.1)):
+                limit = station*Box(.1,width+dw,height+dh)
+                self.assertGreater(volume_intersection(fillet(limit.edges().filter_by(Axis.X),radius), upper),0)
             # The board edge is flush with the mouth. Keep the PCB collision check
             # sensitive even to a small shift of the plug body into the case.
             inward = .2 if side == "right" else -.2

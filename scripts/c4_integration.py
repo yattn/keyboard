@@ -14,7 +14,7 @@ from scripts.candidate import default_shape, read_shape, dimension_spec, electro
 from scripts.layout import ROOT, overlaps, read_yaml
 from scripts.cad_output import design_hashes, fresh_output, pcb_geometry
 from scripts.c4_power import guide
-from scripts.c4_upper import flare_usb, preview_outline, shell_profile
+from scripts.c4_upper import preview_outline, round_usb_rim, shell_profile, usb_passage
 from scripts.c4_press_fit import board_relief, fasten
 from scripts.aa_hatch import models as aa_models
 from scripts.c4_aa import install as install_aa, placed as place_aa, wired_pair
@@ -80,7 +80,7 @@ def socket_envelopes(p, pcb_bottom, e):
 
 
 def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
-                bottom, deck, wall_shape, cavity, outside, aa, sphere=None, unit=None):
+                bottom, deck, wall_shape, cavity, outside, aa, sphere=None, unit=None, *, usb_spec=None):
     """Check component envelopes and cut access openings."""
     def placement(kind):
         x, y, angle = (e[kind][key] for key in ("x", "y", "angle"))
@@ -159,12 +159,15 @@ def electronics(side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
         empty(access, obstacle, "USB insertion obstructed")
     if access.bounding_box().min.Z <= floor:
         raise ValueError("USB access meets floor")
-    usb_cut_volume = volume_intersection(bottom, access)
+    bore = access
+    if usb_spec:
+        access, bore = usb_passage(access, usb_spec)
+    usb_cut_volume = volume_intersection(bottom, bore)
     if usb_cut_volume <= 0:
         raise ValueError("USB access does not reach wall")
     check_usb_exit(outside, bmp_pose, aw, al+overhang, usb_center_z-ah/2, usb_center_z+ah/2)
     revised, lid, bay = install_aa(*aa, side, battery_pose, floor, outside,
-                                   bottom-access, battery, removal,
+                                   bottom-bore, battery, removal,
                                    [wall_shape, *controller, *obstacles])
     hatch = battery_pose*box_at(0, 0, *e["battery_opening_mm"], 0, floor)
     references = {"pcb": pcb, "battery": battery,
@@ -519,7 +522,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
         lower, deck, references, removal, placement = electronics(
             side, axis, keys, e, pcb, pcb_bottom, pcb_top, floor,
             lower, deck, wall_shape, cavity, outside, aa, sphere if side == "right" else None,
-            unit if side == "right" else None)
+            unit if side == "right" else None, usb_spec=spec if standard else None)
         board = fit_board(references["pcb"], keys, references["top-pins"], notch, trial, pcb_bottom, pcb_top, s)
         lower, board = trial_controls(side, axis, trial, lower, deck, board, references, outside, cavity,
                                       floor, pcb_bottom, pcb_top, s, sphere if side == "right" else None,
@@ -556,7 +559,7 @@ def models(design=ROOT/"design", include_references=False, shape=None, *, bare_c
             upper, bottom = pad.mount(upper, bottom, board)
         upper, bottom = fasten(upper, bottom, outside, floor, deck_z, side, axis, trial, s.web)
         if standard:
-            upper = flare_usb(upper, foot, side, trial, references)
+            upper = round_usb_rim(upper, side, spec, references["usb-access"])
             power = references["power-switch"]
             x = power.bounding_box().center().X
             upper, slide = guide(upper, trial, x, bb.max.Y, floor, pcb_bottom)

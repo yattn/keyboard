@@ -32,6 +32,9 @@ mechanical_trial:
     corner_radius_mm: 16
     front_center_radius_mm: 42
     top_edge_radius_mm: 1.2
+    usb_opening_mm: [13.6, 8.2, 2] # 幅・高さ・四隅R。樹脂部が奥まで入る
+    usb_rim_mm: 0.45 # 外側の縁だけを丸める
+    usb_access_radius_mm: 1.5 # 挿入確認用の包絡の四隅R
     inner_rear_extension_mm: 3.8 # 側壁の基準外形から電池側と奥側に等しく張り出す
     outer_extension_mm: 2 # 小指側
     front_extension_mm: 1.65 # 手前の各斜辺に垂直

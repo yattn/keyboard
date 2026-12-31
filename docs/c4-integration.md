@@ -90,16 +90,18 @@ PALMは左1.5U・右2.25U。右の中心を幅の差の半分だけ球側へ寄�
 | 電池＋絶縁材用空間＋底板＋プレート | 17.7 |
 | USB挿入包絡と底板の非接触 | 14.7超 |
 
-左右のUSB-C中心は、BMPの主基板に向いた面から底板側へ0.4 mmを試作値とする（左の仮組み写真から推定）。筐体高さ18.4 mm、基板間2.5 mmでは、底面から開口中心まで8.9 mm。開口の奥は幅13 mm・高さ8 mmで、下端と底板内面の間に3.7 mm残る。プラグの樹脂部は端子の先端面から外側へ確保する。標準配置では主基板の縁と端子先端が公称で面一になるため、基板端の公差やプラグ形状によっては接触し得る。
+左右のUSB-C中心は、BMPの主基板に向いた面から底板側へ0.4 mmを試作値とする（左の仮組み写真から推定）。筐体高さ18.4 mm、基板間2.5 mmでは、底面から開口中心まで8.9 mm。登録配置は幅13.6 mm・高さ8.2 mm・四隅R2の通し穴を設け、入口の縁だけをR0.45で丸める。穴の下端と底板内面の間に3.6 mm残る。プラグの樹脂部は端子の先端面から外側へ確保する。標準配置では主基板の縁と端子先端が公称で面一になるため、基板端の公差やプラグ形状によっては接触し得る。
 
-USB開口は外側に向けて広げる。登録配置の背面には幅12 mm、高さ9.2 mmの電源つまみを設ける。突出は基準位置で0.55 mm。二股の内幅は1.90 mmで、幅1.50 mmのレバーに対して片側0.20 mmの遊びを持たせる。外形や部品配置を変更した案では、従来の直接操作用の開口を使う。
+背面側のR16にかかるため、USB端子は側面から中心軸上で約6.7 mm奥にある。ケーブルの樹脂部まで穴に入る。USB-IFの[Type-C適合資料（付録B）](https://www.usb.org/sites/default/files/USB%20Type-C_Compliance%20Document_Rev_2_1b_June_2021.pdf) にある幅12.35 mm・高さ6.5 mmを角の丸みがない断面でも通せるようにする。USBを給電源から外し、常用するケーブルで根元が当たらず最後まで挿せることを確かめる。
+
+登録配置の背面には幅12 mm、高さ9.2 mmの電源つまみを設ける。突出は基準位置で0.55 mm。二股の内幅は1.90 mmで、幅1.50 mmのレバーに対して片側0.20 mmの遊びを持たせる。外形や部品配置を変更した案では、従来の直接操作用の開口を使う。
 
 樹脂位置確認板は電池の切欠きとMX穴の間に最小肉厚を残し、底板の3つの座で支え、上側に浮き止めを設ける。球受けは別体印刷して上面シェルの裏側から圧入し、底板の当たりでセンサーの滑り落ちを防ぐ。上面シェル裏にレンズと光路を逃がし、電源スイッチ開口だけを底面境界に通す。球開口の外には最小1mmの天井を残す。球・センサーの支持寸法は [球支持部](orbit40-support.md) を参照。
 
 ## 部品包絡の根拠
 
 - [AA/LR6寸法図](https://www.microbattery.com/pub/media/tech-specs/energizer/energizer-alkaline-battery-003-2014.pdf): 最大長50.5mm、直径14.5mm。底面に絶縁材用0.5mm、下方へ53×15.5mmの通過空間を確保。電池室の両壁、固定爪の沈み止めと端子溝を上殻に、蓋の掛かりと端子の抜け止めを底板に一体で造形する。
-- [BMP Boost](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/tree/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost): 下面実装、2.5mmコンスルー。PCB上面はプレート上面から5mm、基板厚1.6mmを試作値とする。USB挿入包絡13×35×8mm。参考寸法: [Kailhソケット](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)、[KiSwitchフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)。
+- [BMP Boost](https://github.com/sekigon-gonnoc/BLE-Micro-Pro/tree/c53c3bf3d0a6a6233e8bbdc19ed481fbb3e6dec0/bmp-boost): 下面実装、2.5mmコンスルー。PCB上面はプレート上面から5mm、基板厚1.6mmを試作値とする。USB挿入包絡13×35×8mm。登録配置の包絡は断面の四隅R1.5。参考寸法: [Kailhソケット](https://mkbd.ru/datasheets/Kailh/Kailh_hotswap-socket_MX-CPG151101S11.pdf)、[KiSwitchフットプリント](https://github.com/kiswitch/kiswitch/blob/aefcf65038d48d2666ff14530d482be3c350fa6e/library/footprints/Switch_Keyboard_Hotswap_Kailh.pretty/SW_Hotswap_Kailh_MX_1.00u.kicad_mod)。
 - [統合案の電池ケース](c4-dpad.md)は[蓋の寸法](../design/aa-hatch.yaml)を左右で共有し、底板の端子支持壁は端板の下端を支える抜け止めで、ばねの反力は上殻の溝で受ける。底板を外さずに蓋を着脱できるか、保持力・繰り返し耐久性・絶縁は現物で評価する。
 - [K3-1280S-F1](https://img.iceasy.com/product/product/files/202108/123CC646CF72A23B462032535BCF4159.pdf): 本体9.1×3.5×3.5mm（±0.2）、突出・移動量各2±0.2mm。本体の仮包絡9.5×3.9×3.7mm。背面から底板の合わせ目まで開き、底面には貫通しない。奥側の位置決めは部品図の穴径0.9mm・ピッチ6.8mmを使用。突起中心線を基準に手前1.85〜4.30mmの3ランドと、穴の周囲1mmの支持を位置確認板にも残す。穴と端子の対応・無調整での操作は実物で確認する。
 - [GT-F0501SR10-06S1101](https://www.dg-switch.com/uploads/soft/231226/GT-F0501SR10-XXXXX01.pdf): 6極・0.5mmピッチ、閉じた幅4.77±0.20mm、高さ1.00±0.15mm。位置確認板には後方ランドを含む幅5.2mm、奥行4.4mmの支持を残す。CADは基板裏面から底板側への仮空間3mmと直線入口4.1×4mmを基板窓まで確認する。センサー側の溝は傾斜しており、水平のまま続けて押し込まない。[右FPC接続案](../pcb/paw-right.md)の端末・曲げ・開閉と、基板を下げる間の余長を無通電で確かめる。ケーブルを挟んだまま閉めたり、引っ張って分解したりしない。
